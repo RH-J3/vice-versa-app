@@ -569,7 +569,7 @@ class FullModelQueue(unittest.TestCase):
         body = src[src.index('  const hdJobs = new Map();'):src.index('  function areaOf(k) {')]
         out = node("""
 const started = [], hd = {done: 0, total: 0}, C = {base: {}}, NAME = 'viewer', base = {tier: 'hdp'}, baseHair = [], slots = new Map();
-const host = {}, quality = 'hdp', view = {renderer: {}}, chars = () => null, hdplus = () => true, hdWanted = () => true, areaOf = () => 0;
+const host = {}, ctx = {}, quality = 'hdp', view = {renderer: {}}, chars = () => null, hdplus = () => true, hdWanted = () => true, areaOf = () => 0;
 const emit = () => {}, emitProgress = () => {}, isAbort = () => true, overBudget = () => false, srcOf = m => m, matchMedia = undefined;
 const M = {S: {PARALLEL: {hd: 2}, hdOrder: a => a, hdplusOk: () => true, tiersFor: s => s.url ? [{tier: 'hdp', src: s}] : []}};
 const hdOne = (j, signal) => new Promise((ok, no) => { started.push(j.id); signal.addEventListener('abort', () => no(new Error('aborted'))); if (/^last/.test(j.id)) setTimeout(ok, 1); });

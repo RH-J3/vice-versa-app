@@ -9,7 +9,7 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const PIC = {w: 620, h: 1140};                  // a wall picture, in pixels
 const HERO = {w: 1120, h: 1050};                // the hair card's picture
-const PIC_V = 3;                                // raised when the pictures should be made again
+const PIC_V = 4;                                // raised when the pictures should be made again
 const KEEP = 80;                                // pictures kept
 const HEIGHTS = [1.62, 1.84, 1.84, 1.62, 1.5, 1.6];   // the cards' heights, as a share of their width
 
@@ -31,6 +31,7 @@ const TE = (s, ...a) => E(String(T(s)).replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m
 
 // ---- the pictures kept in this browser
 const mem = new Map();                          // key -> object URL
+const quick = new Map();                        // key -> object URL of a first picture, until the full one is made
 let dbp = null;
 const db = () => (dbp ||= new Promise(res => {
   try {
@@ -51,6 +52,7 @@ async function recall(k) {
 }
 async function remember(k, blob) {
   mem.set(k, URL.createObjectURL(blob));
+  if (quick.has(k)) { const u = quick.get(k); quick.delete(k); setTimeout(() => URL.revokeObjectURL(u), 4000); }
   await ask('readwrite', s => s.put({blob, at: Date.now()}, k));
   const keys = await ask('readonly', s => s.getAllKeys());
   if (keys?.length > KEEP) {
@@ -87,11 +89,12 @@ function box() {
 async function getStage(who, light) {
   clearTimeout(idleT);
   if (dead) return null;
-  if (stage) { stage.relight(light); return stage; }
-  opening ||= import('./closet-stage.js' + query()).then(m => m.open(box(), host.base, {who, light, spare: w => host.plain(w)}).then(s => ({s, m}))).then(({s, m}) => { stage = Object.assign(s, {VIEW: m.VIEW}); return stage; })
+  if (stage) { stage.relight(light); stage.rush(!big); return stage; }
+  opening ||= import('./closet-stage.js' + query()).then(m => m.open(box(), host.base, {who, light, spare: w => host.plain(w), isTop: id => host.isTop(id), rush: !big}).then(s => ({s, m}))).then(({s, m}) => { stage = Object.assign(s, {VIEW: m.VIEW}); stage.rush(!big); return stage; })
     .catch(e => { dead = String(e?.message || e); console.error('Closet:', e); return null; }).finally(() => { opening = null; });
   return opening;
 }
+export const warm = () => import('./closet-stage.js' + query()).then(m => m.warm()).catch(() => {});
 function letGo() {                              // the graphics memory back
   clearTimeout(idleT);
   stage?.dispose(); stage = null;
@@ -102,7 +105,7 @@ const rest = (ms = 15000) => { clearTimeout(idleT); idleT = setTimeout(() => { i
 // ---- making the wall's pictures, one at a time, only while no screen is open
 let making = null, queue = [];
 function want(list) {
-  queue = list;
+  queue = [...list.filter(x => !quick.has(x.key)), ...list.filter(x => quick.has(x.key))];       // no picture yet: first
   if (!making && !big && queue.length) making = make().catch(e => { console.error('Closet:', e); queue = []; wallFailed(); }).finally(() => { making = null; if (queue.length && !big && slot) want(queue); else rest(); });
 }
 async function make() {
@@ -115,24 +118,38 @@ async function make() {
     st.frame(st.VIEW[v], {instant: true});
     await st.wear(who, [...p.ids, ...ids], p.dye);
     if (big || !slot) return;
+    ahead(st, queue.slice(1).filter(x => x.who === who));
     if (!wall.listed && !head) { wall.listed = true; wall(); }                   // the 3D list is in: the names in order
-    const ok = await st.ready(40000) || await st.dressed(2000);
+    // the first time round the full body and hair may still be on their way: a picture without them now, the full one
+    // after the others have theirs
+    const first = !head && !quick.has(key);
+    const ok = first ? await st.placed() || await st.dressed(20000) : await st.ready(40000) || await st.dressed(2000);
     if (big || !slot) return;
-    const blob = ok ? await st.shot(st.VIEW[v], size.w, size.h) : null;
+    const draft = first && !st.full, blob = ok ? await st.shot(st.VIEW[v], size.w, size.h) : null, item = queue.find(x => x.key === key);
     queue = queue.filter(x => x.key !== key);
-    if (blob) { await remember(key, blob); paint(key); }
+    if (blob && draft) { quick.set(key, URL.createObjectURL(blob)); paint(key); if (item) queue.push(item); }
+    else if (blob) { await remember(key, blob); paint(key); }
     else for (const el of document.querySelectorAll(`[data-clo-pic="${CSS.escape(key)}"]`)) el.classList.add('is-off');
   }
 }
+// the next outfits' files, fetched into the browser's cache while this one is drawn (a file is only read once: seen)
+const seen = new Set();
+function ahead(st, list) {
+  for (const {ids} of list) for (const u of st.files(ids)) {
+    if (seen.has(u)) continue;
+    seen.add(u);
+    fetch(u, {credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors', priority: 'low'}).then(r => r.arrayBuffer()).catch(() => seen.delete(u));
+  }
+}
 function paint(key) {
-  const u = mem.get(key);
+  const u = mem.get(key) || quick.get(key);
   if (!u) return;
   for (const el of document.querySelectorAll(`[data-clo-pic="${CSS.escape(key)}"]`)) {
     if (el.dataset.src === u) continue;
     el.dataset.src = u; el.style.backgroundImage = `url("${u}")`; el.classList.remove('is-off'); el.classList.add('is-in');
   }
 }
-const pic = (key, cls = '') => { const u = mem.get(key); return `<i class="clo-pic${cls ? ' ' + cls : ''}${u ? ' is-in' : ''}" data-clo-pic="${E(key)}"${u ? ` data-src="${u}" style="background-image:url(&quot;${u}&quot;)"` : ''}></i>`; };
+const pic = (key, cls = '') => { const u = mem.get(key) || quick.get(key); return `<i class="clo-pic${cls ? ' ' + cls : ''}${u ? ' is-in' : ''}" data-clo-pic="${E(key)}"${u ? ` data-src="${u}" style="background-image:url(&quot;${u}&quot;)"` : ''}></i>`; };
 
 // the Lucia and Jason switch, with their faces from the hair pictures
 const FACE = {lucia: '04978c49', jason: '1a89f2ea'};
@@ -147,7 +164,7 @@ function wall() {
   const full = filled(D.rows), free = D.rows.filter(r => !r.ids.length && r.open);
   const cols = Math.max(2, Math.min(6, Math.floor((slot.clientWidth || 360) / 230)));
   const card = (r, i) => `<button type="button" class="clo-card" style="aspect-ratio:1/${HEIGHTS[i % HEIGHTS.length]}" data-clo="open" data-slot="${E(r.slot)}">
-      ${pic(picKey(who, r.ids))}<span class="clo-fade"></span>${r.status ? `<span class="clo-flag">${TE(r.status)}</span>` : ''}
+      ${r.pics ? `<span class="clo-pre">${r.pics}</span>` : ''}${pic(picKey(who, r.ids))}<span class="clo-fade"></span>${r.status ? `<span class="clo-flag">${TE(r.status)}</span>` : ''}
       <span class="clo-cap"><span class="clo-n" data-no-i18n>${r.number}</span><b>${E(r.title)}</b></span></button>`;
   const lanes = Array.from({length: cols}, () => []);
   full.forEach((r, i) => lanes[i % cols].push(card(r, i)));

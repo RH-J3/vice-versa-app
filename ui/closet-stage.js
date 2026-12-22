@@ -23,12 +23,16 @@ export const VIEW = Object.freeze({
 const query = () => { try { return new URL(import.meta.url).search; } catch { return ''; } };
 
 // root: an element the stage fills; host: the page's bridge (app.js nw3Host)
+// isTop: id => true for a piece the 3D list calls an accessory that is a top all the same (a corset)
 // spare: who => [a plain top, plain trousers], worn when what is asked for has none that can be drawn
-export async function open(root, host, {who = 'lucia', light = 'body', spare = () => []} = {}) {
+// rush: nobody is looking (the wall's pictures), so everything goes in at once with no fades and no waiting for frames
+// the code of all this, fetched before it is needed
+export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
+export async function open(root, host, {who = 'lucia', light = 'body', spare = () => [], isTop = () => false, rush = false} = {}) {
   const v = query(), abort = new AbortController();
   const [Bus, Store, Viewer, Lighting] = await Promise.all(['bus', 'store', 'viewer', 'lighting'].map(n => import(`./wardrobe/${n}.js${v}`)));
   const ctx = {
-    root, host, signal: abort.signal, rig: LIGHT[light] || LIGHT.body,
+    root, host, signal: abort.signal, rush: () => rush, rig: LIGHT[light] || LIGHT.body,
     t: (s, ...a) => String(host.T?.(s) ?? s).replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m),
     esc: host.esc,
     css(name) {
@@ -52,22 +56,24 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
   // nobody is ever shown half dressed: which of these pieces cover the top and the legs, and whether both are on (an
   // outfit of Jason's may leave his chest bare, as in the game)
   const partOf = (w, id) => { const g = host.models3d?.()?.manifest?.items?.[w]?.[id]; return g?.src?.web ? g.slot : ''; };
-  const covers = (w, ids) => { const p = ids.map(id => partOf(w, id)); return {top: w === 'jason' || p.some(x => ['full', 'top', 'outer'].includes(x)), legs: p.some(x => ['full', 'bottom'].includes(x))}; };
+  const covers = (w, ids) => { const p = ids.map(id => { const s = partOf(w, id); return s === 'accessory' && isTop(id) ? 'top' : s; }); return {top: w === 'jason' || p.some(x => ['full', 'top', 'outer'].includes(x)), legs: p.some(x => ['full', 'bottom'].includes(x))}; };
   const decent = () => { const s = viewer.stats(), c = covers(s.char, s.pieces.filter(x => !x.hidden).map(x => x.id)); return c.top && c.legs; };
-  const settled = () => { const s = viewer.stats(); return !!s.char && !s.making && !s.loading.length && decent(); };
+  const settled = () => { const s = viewer.stats(); return !!s.char && !s.making && !s.loading.length && !s.covering && decent(); };
   const full = () => { const s = viewer.stats(); return settled() && placed() && s.hd.done >= s.hd.total && !(s.queue?.running || s.queue?.queued); };
   // until test() holds for two looks in a row, or the time is up; false when it never did
   async function until(test, ms, signal) {
     for (const t0 = performance.now(); performance.now() - t0 < ms;) {
       if (closed || signal?.aborted) return false;
-      if (test()) { await sleep(90); if (!closed && test()) return true; }
-      await sleep(120);
+      if (test()) { await sleep(rush ? 30 : 90); if (!closed && test()) return true; }
+      await sleep(rush ? 25 : 120);
     }
     return false;
   }
   return {
     viewer, bus: ctx.bus,
     get who() { return viewer.stats().char || ''; },
+    rush(on) { rush = !!on; },
+    files: ids => viewer.files(ids),
     relight(name) { if (LIGHT[name] && ctx.rig !== LIGHT[name]) { ctx.rig = LIGHT[name]; ctx.bus.emit('quality:change', {}); } },
     async wear(w, ids, dye = null) {
       // the 3D list first: the viewer only waits for it when the page tells it so
@@ -83,6 +89,8 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
       await viewer.dress([...new Set(ids)].map(id => ({id})));
     },
     dressed: (ms = 20000, signal) => until(settled, ms, signal),       // every piece on, in some quality
+    placed: (ms = 6000) => until(() => settled() && placed(), ms),     // and in the room
+    get full() { return full(); },
     ready: (ms = 45000, signal) => until(full, ms, signal),            // and in the best one
     frame: (o, opts) => viewer.frame(o, opts),
     // a still picture as a Blob (JPEG), framed on its own; the view on screen goes back as it was

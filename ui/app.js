@@ -7324,6 +7324,11 @@
     // the pieces' kinds (a jacket before earrings in a title) come with the 3D list: asked for once, then drawn again
     if (el && !S.models3d?.manifest && !CLO.asked) { CLO.asked = true; Promise.resolve(m3dLoad()).catch(() => null).then(() => { if (CLO.mod) CLO.mod.sync(main.querySelector('[data-closet]'), closetHost()); }); }
     if (CLO.mod) { CLO.mod.sync(el, closetHost()); return; }
+    // a moment after the save is open: the 3D list and the code, so the closet doesn't start from nothing
+    if (!el && !CLO.warm && cloFile() && !navigator.connection?.saveData) {
+      CLO.warm = true;
+      setTimeout(() => { if (!S.models3d) m3dLoad(); import('./closet.js' + m3dVer()).then(m => m.warm()).catch(() => {}); }, 1200);
+    }
     if (!el || CLO.failed || CLO.run) return;
     CLO.run = import('./closet.js' + m3dVer()).then(m => m.load().then(() => { CLO.mod = m; closetMount(); }))
       .catch(e => { console.error('Closet:', e); CLO.failed = true; main.querySelector('[data-closet]')?.remove(); main.querySelector('.clo-list-fold')?.setAttribute('open', ''); })
@@ -7374,7 +7379,7 @@
     return {rows, limit: plan.lim, choices: () => reps.map(o => { const n = words(o.garments), t = shown(o); return {id: o.id, title: t, pieces: n.slice(0, 3).join(', '), pics: wd3Mosaic(who, o.garments.map(g => g.id)), find: `${t} ${n.join(' ')}`.toLowerCase()}; })};
   }
   function closetHost() {
-    return {base: nw3Host(), T, esc, who: cloWho, plain: who => CLO_PLAIN[who], outfits: cloOutfits, hair: cloHair, owned: cloOwned, hairWhy: cloHairWhy, toast: (m, k) => toast(m, k),
+    return {base: nw3Host(), T, esc, who: cloWho, plain: who => CLO_PLAIN[who], isTop: id => /corset|bustier/i.test(ofGarmentName({id}) || ''), outfits: cloOutfits, hair: cloHair, owned: cloOwned, hairWhy: cloHairWhy, toast: (m, k) => toast(m, k),
       wornText: who => OF_EDIT_WORN[who] || OF_EDIT_WORN.lucia,
       setWho: who => { S.wd.who = who; S.wd.limit = WD_PAGE; wdRender(true); },
       setSlot: (who, slot, v) => { if (v.startsWith('unpick:')) onOutfits('of-unpick', {dataset: {who, id: v.slice(7)}}); else onOutfitSlot({dataset: {ofSlot: `${who}|${slot}`}, value: v}); },

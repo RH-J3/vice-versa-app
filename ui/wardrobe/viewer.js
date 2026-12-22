@@ -128,6 +128,10 @@ export function create(ctx = {}) {
   // HD+ is High with the shell's 'hdplus' choice (CONTRACT.md 15), read only when the manifest's tier format is known
   let hdPlus = ctx.prefs?.get?.('hdplus', true) === true;   // EXTRAS: the full models are the default wherever High is
   const hdplus = () => !!(hdPlus && M?.S.hdplusOk(chars()));
+  // the game's masks of a piece. A corset's are made for the shirt under it: on bare skin they cut into the chest over its
+  // rim, so its masks don't count for the body (what lies under it is found by coverAll)
+  const CORSET = 'f272ee21';                     // the layer the corsets are on
+  const hidesOf = m => { const h = m.hides || []; return m.layer === CORSET && C?.layers ? h.filter(x => !Object.values(C.layers).includes(x?.[0])) : h; };
   // an Item's 3D entry (data.js), else the page's parsed manifest entry
   function itemOf(id) {
     const it = ctx.data?.item?.(id, who), g = chars()?.items?.[who]?.[id];
@@ -314,7 +318,10 @@ export function create(ctx = {}) {
     built++;
     const {THREE, S, H} = P;
     hairShared = H.sharedUniforms(THREE);
-    slicer = S.createSlicer({budget: 8});
+    // pictures made out of sight (ctx.rush, closet-stage.js) take their next slice at once instead of on the next frame
+    const lane = new MessageChannel(), turns = [];
+    lane.port1.onmessage = () => turns.shift()?.();
+    slicer = S.createSlicer({budget: 8, raf: f => { if (rush()) { turns.push(f); lane.port2.postMessage(0); } else requestAnimationFrame(f); }});
     cache ||= new S.ByteLRU(S.CACHE_BYTES[phone() && quality !== 'simple' ? 'phone' : quality === 'hdp' ? 'hd' : quality] || S.CACHE_BYTES.web, {keep: 6000, onEvict: e => freeTemplate(e)});
     queue ||= S.createQueue({fetch: (src, o) => P.V.fetchModel(src, o)});
     // the viewer's meshopt decoder, in slices: each buffer view waits for the frame's budget first
@@ -847,7 +854,7 @@ export function create(ctx = {}) {
     const waits = plan.wait.map(id => loading.get(id).promise);
     // a previewed piece being put on: the preview stays until the piece itself is drawn (no frame of the old piece)
     if (pv && adds.some(p => p.id === pv.id)) { pv.handoff = true; clearTimeout(pv.endTimer); }
-    if (!gone.length && !adds.length && !waits.length) { if (changed) afterChange(); handoffDone(); busy(); return; }
+    if (!gone.length && !adds.length && !waits.length) { if (changed) afterChange(); handoffDone(); startHd(); busy(); return; }
     adds.sort((a, b) => partRank(a.item.part) - partRank(b.item.part));
     const prog = progress = {loaded: 0, total: adds.length + waits.length};
     emitProgress();
@@ -856,6 +863,8 @@ export function create(ctx = {}) {
       // only what nobody wants now: a newer dress() may want a piece this one was replacing (stillGone)
       const off = new Set(stillGone(gone.map(([id]) => id), want));
       for (const [k, sl] of gone) { if (!off.has(k) || slots.get(k) !== sl) continue; v.removeSlot(k, false); slots.delete(k); unpin(sl.key); if (lit === sl.id) lit = null; }
+      // what lay under a piece that is gone is bare again now, not when the next comparison is done (or it is a hole)
+      if (gone.length) v.base?.root.traverse(o => { if (o.userData.sgCover) o.userData.sgCover = null; });
       gone.length = 0;
       handoffDone();
       afterChange();
@@ -921,6 +930,11 @@ export function create(ctx = {}) {
     })();
     return srcs.length;
   }
+  // the first files of these pieces, to fetch ahead
+  function files(ids = []) {
+    if (!M || !base) return [];
+    return ids.map(id => { const it = itemOf(id), src = it?.m3d?.web ? M.S.tiersFor(srcOf(it.m3d), 'web')[0]?.src : null; return src?.url; }).filter(Boolean);
+  }
   // Quick mode (1.60.0): the 3D view goes (its memory, its loads) and dress() keeps only the list; off again, the view
   // is made again wearing what is wanted
   async function pause(on) {
@@ -937,7 +951,7 @@ export function create(ctx = {}) {
       const e = await template(S.tiersFor(srcOf(p.item.m3d), 'web')[0].src, 'web', {signal, priority: i});
         if (signal.aborted || v !== view || !want.some(x => x.id === p.id) || slots.has(p.id)) return;   // a stale load never lands
       const U = L.pieceUniforms(THREE), obj = instance(e, U);
-      v.putSlot(p.id, obj, {tint: tintOf(p.item.m3d, obj), layer: p.item.m3d.layer || '', hides: p.item.m3d.hides || [], defer: true});
+      v.putSlot(p.id, obj, {tint: tintOf(p.item.m3d, obj), layer: p.item.m3d.layer || '', hides: hidesOf(p.item.m3d), defer: true});
       const hidden = !!want.find(x => x.id === p.id)?.hidden;
       slots.set(p.id, {id: p.id, key: e.key, tier: 'web', uniforms: U, hidden, item: p.item, part: p.item.part});
       if (hidden) v.setHidden(p.id, true, false);
@@ -965,11 +979,15 @@ export function create(ctx = {}) {
   // piece's edge (a hem, a cuff, an open front). A triangle with all three
   // covered isn't drawn (Viewer.cull, sgCover). Once per pair of files, in slices; see-through outer pieces never hide.
   const COVER = Object.freeze({cell: 0.02, near: 0.03, side: 0.012, under: 0.02, facing: 0.5});
-  const PATCH = Object.freeze({most: 0.12, edge: 0.12});    // the largest patch closed (its share of the piece), and how much of it may lie at an edge
+  // the largest patch closed (its share of the piece), how much of it may lie at an edge, and how much of it at least must
+  // have the outer piece beside it (at most far away, side along the surface): a bare waist between a crop top and a skirt
+  // is shut in by covered skin as well, with nothing over it (skin: the same for the body, which lies close under its clothes,
+  // past small, a patch of a few vertices)
+  const PATCH = Object.freeze({most: 0.12, edge: 0.12, over: 0.75, far: 0.06, side: 0.022, skin: 0.008, small: 16});
   const coverCache = new Map();
   let coverRun = 0, coverBusy = false, coverTimer = 0;
   let coverMiss = 0;
-  function coverSoon() { clearTimeout(coverTimer); coverTimer = setTimeout(() => { coverAll().catch(e => { coverBusy = false; if (e instanceof TypeError && coverMiss++ < 5) coverSoon();         // a piece was let go meanwhile: compare what is worn now
+  function coverSoon() { clearTimeout(coverTimer); coverTimer = setTimeout(() => { coverTimer = 0; coverAll().catch(e => { coverBusy = false; if (e instanceof TypeError && coverMiss++ < 5) coverSoon();         // a piece was let go meanwhile: compare what is worn now
     else if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
   const attrIds = new WeakMap();
   let attrNext = 0;
@@ -1027,10 +1045,22 @@ export function create(ctx = {}) {
     if (nx * S.N[best * 3] + ny * S.N[best * 3 + 1] + nz * S.N[best * 3 + 2] < COVER.facing) return 0;
     return d > -COVER.under && d2 - d * d < COVER.side * COVER.side ? 1 : 0;
   }
+  // whether an outer piece's surface (not its edge) lies in front of or behind this point, further off than covered() looks
+  function besideShell(S, x, y, z, side) {
+    const C = COVER.cell, R = Math.ceil(PATCH.far / C), cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
+    let best = -1, d2 = PATCH.far * PATCH.far;
+    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) {
+      const l = S.cells.get(hk(cx + i, cy + j, cz + k));
+      if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2) { d2 = e; best = v; } }
+    }
+    if (best < 0 || !S.normals || S.edge[best]) return false;
+    const d = (x - S.P[best * 3]) * S.N[best * 3] + (y - S.P[best * 3 + 1]) * S.N[best * 3 + 1] + (z - S.P[best * 3 + 2]) * S.N[best * 3 + 2];
+    return d2 - d * d < side * side;
+  }
   // a loose sleeve under a slim one: folds that stand out further than covered() looks come through as patches. Vertices
   // left over (cov 0) that hang together and are shut in by covered ones, away from the outer piece's edges (2), are
   // covered as well. Ends with 0 and 1 only
-  function closePatches(g, cov) {
+  function closePatches(g, cov, beside) {
     const n = cov.length, pos = g.getAttribute('position'), ix = g.userData.sgAll || g.index.array, up = new Int32Array(n), weld = new Map();
     for (let i = 0; i < n; i++) { const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`, w = weld.get(k); if (w == null) weld.set(k, i); up[i] = w ?? i; }
     const at = up.slice();                       // the vertices at one point are one
@@ -1039,7 +1069,7 @@ export function create(ctx = {}) {
     for (let n4 = 0; n4 < 4; n4++) {
       const near = new Uint16Array(n), on = new Uint16Array(n), hit = [];
       for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = at[ix[t + e]], b = at[ix[t + (e + 1) % 3]]; near[a]++; near[b]++; if (cov[b] === 1) on[a]++; if (cov[a] === 1) on[b]++; }
-      for (let i = 0; i < n; i++) if (cov[i] === 0 && on[at[i]] * 2 >= near[at[i]] && near[at[i]]) hit.push(i);
+      for (let i = 0; i < n; i++) if (cov[i] === 0 && on[at[i]] * 2 >= near[at[i]] && near[at[i]] && beside(i)) hit.push(i);
       if (!hit.length) break;
       for (const i of hit) cov[i] = 1;
     }
@@ -1048,7 +1078,8 @@ export function create(ctx = {}) {
     for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = ix[t + e], b = ix[t + (e + 1) % 3]; if ((cov[a] === 1) !== (cov[b] === 1)) shut.add(top(cov[a] === 1 ? b : a)); }
     const all = new Map();
     for (let i = 0; i < n; i++) if (cov[i] !== 1) { const k = top(i), x = all.get(k) || [0, 0]; x[0]++; if (cov[i] === 2) x[1]++; all.set(k, x); }
-    for (let i = 0; i < n; i++) if (cov[i] !== 1) { const [size, edge] = all.get(top(i)); cov[i] = shut.has(top(i)) && size < n * PATCH.most && edge <= size * PATCH.edge ? 3 : 0; }
+    for (let i = 0; i < n; i++) if (cov[i] !== 1) { const x = all.get(top(i)), [size, edge] = x; x[2] ??= shut.has(top(i)) && size < n * PATCH.most && edge <= size * PATCH.edge ? [] : null; if (x[2]) x[2].push(i); else cov[i] = 0; }
+    for (const [, , list] of all.values()) if (list) { const on = list.reduce((k, i) => k + (beside(i, list.length <= PATCH.small) ? 1 : 0), 0) >= list.length * PATCH.over; for (const i of list) cov[i] = on ? 3 : 0; }
     for (let i = 0; i < n; i++) if (cov[i] === 3) cov[i] = 1;
   }
   async function coverAll() {
@@ -1084,7 +1115,16 @@ export function create(ctx = {}) {
           if ((i & 2047) === 2047) { await slicer.yield(); if (run !== coverRun || v !== view) return; }
         }
         if (ins) for (let i = 0; i < cov.length; i++) if (ins.getX(i) < 0.5) cov[i] = 2;     // hands and face stay
-        closePatches(g, cov);
+        closePatches(g, cov, (i, small) => { p.fromBufferAttribute(pos, i).applyMatrix4(mm); return shells.some(S => besideShell(S, p.x, p.y, p.z, it.body && !small ? PATCH.skin : PATCH.side)); });
+        // skin beside bare skin stays: a corset's rim is folded over, so the vertex under it looks covered from inside
+        if (it.body) {
+          const ix = g.userData.sgAll || g.index.array;
+          for (let n = 0; n < 2; n++) {
+            const rim = new Set();
+            for (let t = 0; t < ix.length; t += 3) { const [a, b, c] = [ix[t], ix[t + 1], ix[t + 2]]; if (!cov[a] || !cov[b] || !cov[c]) rim.add(a).add(b).add(c); }
+            for (const i of rim) cov[i] = 0;
+          }
+        }
         if (coverCache.size > 64) coverCache.delete(coverCache.keys().next().value);
         coverCache.set(key, cov);
       }
@@ -1115,7 +1155,7 @@ export function create(ctx = {}) {
     if (!v?.base) return;
     const list = [], GEAR = 0.02;
     let gear = 0;
-    for (const [id, s] of v.slots) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({gear: itemOf(id)?.part === 'accessory' && onTorso(s.root), layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
+    for (const [id, s] of v.slots) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({top: itemOf(id)?.part === 'top', gear: itemOf(id)?.part === 'accessory' && onTorso(s.root), layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
     const covers = (a, layer) => a.hides.includes(layer);
     for (let n = 0; n < list.length; n++) {
       let moved = false;
@@ -1124,14 +1164,17 @@ export function create(ctx = {}) {
     }
     // a plate carrier, a bag: over the clothes though no mask says so, unless a piece covers it
     if (list.some(x => x.gear && !x.up)) gear = GEAR;
-    for (const x of list) x.U.sgInset.value = Math.min(INSET_MAX, x.up * INSET) + (x.gear ? 0 : gear);
+    // a corset is over a top only: pushed back as far, the skin would be behind the corset's own lining, and trousers
+    // behind the skin
+    const bodyGear = list.some(x => x.gear && !x.up && x.layer !== CORSET) ? GEAR : 0;
+    for (const x of list) x.U.sgInset.value = Math.min(INSET_MAX, x.up * INSET) + (x.gear ? 0 : x.top ? gear : bodyGear);
     // the body: per mesh, one step under the deepest piece that covers its layer
     v.base.root.traverse(o => {
       if (!o.isMesh || !o.material) return;
       const layer = o.userData.sgLayer;
       let up = -1;
       if (layer) for (const x of list) if (covers(x, layer)) up = Math.max(up, x.up);
-      for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = (up < 0 ? 0 : Math.min(INSET_MAX, (up + 1) * INSET) + 0.006) + gear; }
+      for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = (up < 0 ? 0 : Math.min(INSET_MAX, (up + 1) * INSET) + 0.006) + bodyGear; }
     });
   }
   // the colour a piece is dyed with. A few files say their colour is in the picture while there is none or it is plain white, and
@@ -1375,6 +1418,7 @@ export function create(ctx = {}) {
   }
   // the default hair's tier: the HD+ scalp's when it is added over the web hair, else the hair file's
   const hairTier = () => (baseHair.find(h => h.scalp) || baseHair[0])?.tier || 'web';
+  const rush = () => !!ctx.rush?.();
   const phone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
   function startHd() {
     if (!view?.renderer || !base) return;
@@ -1389,7 +1433,7 @@ export function create(ctx = {}) {
     // phone: the HD+ tier's bakes have the stitch repair (no orange bands along jeans' seams, no ticks across leather)
     const fmt = M.S.hdplusOk(chars()), repaired = m => !plus && fmt && !phone() && !m.hair && m.hdp?.size > 0 && m.hd?.size > 0 && m.hdp.size <= m.hd.size * 1.25;
     for (const [k, s] of slots) {
-      if (s.hidden) continue;
+      if (s.hidden || (rush() && !s.item.m3d.hair)) continue;          // a small picture: the clothes' small files hold all it can show
       const tt = best(srcOf(s.item.m3d), repaired(s.item.m3d) ? {hdplus: true} : {});
       // worn strand hair comes with the default hair, after the garments (brows and lashes before a hairstyle)
       const kind = s.item.m3d.hair ? (s.part === 'hair' ? 'hair' : 'face') : 'garment';
@@ -1422,7 +1466,7 @@ export function create(ctx = {}) {
   function pumpHd() {
     const count = () => { hd.total = hdJobs.size; hd.done = [...hdJobs.values()].filter(j => j.state === 'done').length; emitProgress(); if (hd.done >= hd.total) hdUnguard(); };
     const order = M.S.hdOrder([...hdJobs.values()].filter(j => j.state === 'queued'));
-    while (hdRunning.size < M.S.PARALLEL.hd && order.length) {
+    while (hdRunning.size < (rush() ? 4 : M.S.PARALLEL.hd) && order.length) {
       const j = order.shift();
       if (overBudget()) { hdJobs.delete(j.key); continue; }
       j.state = 'running'; hdRunning.add(j);
@@ -1475,7 +1519,7 @@ export function create(ctx = {}) {
       U.sgFade.value = 0;
       const tmp = `${j.id}#hd`, m3d = s.item.m3d;
       const made = instance(e, U);
-      v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
+      v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: hidesOf(m3d), defer: true});
       if (lit === s.id) setRim(U, ACCENT);
       afterChange();
       await crossFade([U], [s.uniforms]);
@@ -1516,6 +1560,7 @@ export function create(ctx = {}) {
   // one set of uniforms dissolving in while the other dissolves out, over FADE_MS
   function crossFade(ins, outs) {
     if (!view) return Promise.resolve();
+    if (rush()) { for (const U of ins) { U.sgFade.value = 1; U.sgFadeSide.value = 0; } view.render(); return Promise.resolve(); }
     return new Promise(res => {
       const f = {ins, outs, t0: performance.now(), ms: FADE_MS, done: () => { for (const U of ins) { U.sgFade.value = 1; U.sgFadeSide.value = 0; } res(); }};
       fades.add(f);
@@ -1835,7 +1880,7 @@ export function create(ctx = {}) {
       const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
       const tmp = `${s.id}#hd`, m3d = s.item.m3d;
       const made = instance(e, U);
-      v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
+      v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: hidesOf(m3d), defer: true});
       afterChange(); await crossFade([U], [s.uniforms]);
       v.removeSlot(s.id, false); v.renameSlot(tmp, s.id); unpin(s.key);
       Object.assign(s, {key: e.key, tier: 'web', uniforms: U});
@@ -1864,7 +1909,7 @@ export function create(ctx = {}) {
     still.obj?.dispose(); still.obj = null; still.go = false;
     idle.rig?.forget(); idle.rig = null; idle.roots = []; idle.active = false; idle.amp = 0; idle.rebind = true;
     clearTimeout(scalpTimer); scalpKey = '';
-    coverRun++; coverBusy = false; clearTimeout(coverTimer); coverCache.clear();
+    coverRun++; coverBusy = false; clearTimeout(coverTimer); coverTimer = 0; coverCache.clear();
     if (contact) { for (const m of [contact.body, ...contact.feet]) { m.geometry.dispose(); m.material.dispose(); } contact.tex.dispose(); contact = null; }
     if (view) { try { view.dispose(); } catch { /* gone already */ } }
     lookCtl?.abort(); lk = null;
@@ -1959,7 +2004,7 @@ export function create(ctx = {}) {
     const tiers = new Set([base?.tier, ...[...slots.values()].map(s => s.tier)].filter(Boolean));
     return {fps: perf.draws.filter(x => performance.now() - x < 1000).length, frameMs: f.ms || 0, drawCalls: f.calls || 0, triangles: f.triangles || 0,
       gpuBytes: view ? perf.bytes : 0, hd: {...hd}, tier: tiers.size > 1 ? 'mixed' : [...tiers][0] || 'web', quality, cache: cache ? {bytes: cache.bytes, entries: cache.size} : null,
-      queue: queue?.stats() || null, slicer: slicer?.stats() || null, hdJobs: [...hdJobs.values()].map(j => `${j.key}:${j.tier}:${j.state}`),
+      covering: culling || coverBusy || !!coverTimer, queue: queue?.stats() || null, slicer: slicer?.stats() || null, hdJobs: [...hdJobs.values()].map(j => `${j.key}:${j.tier}:${j.state}`),
       still: still.obj ? {passes: still.obj.count, of: still.obj.max} : null, pose: armsOut ? 'bind' : stance.key || 'bind',
       // 1.62.0: the idle animation (on: the switch; active: moving now; fps: its frame rate; holds: photos and pictures)
       idle: {on: idle.on && !calm(), active: idle.active, amp: Math.round(idle.amp * 100) / 100, fps: idle.fps, gap: M ? Math.round(view ? idleGap() : 0) : 0, cost: Math.round(idle.cost * 10) / 10, holds: idle.holds,
@@ -1984,5 +2029,5 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, dye, prefetch, pause, holdPose, idle: setIdle, dispose};
+  return {mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, dye, prefetch, files, pause, holdPose, idle: setIdle, dispose};
 }
