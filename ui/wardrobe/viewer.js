@@ -131,8 +131,8 @@ export function create(ctx = {}) {
   // an Item's 3D entry (data.js), else the page's parsed manifest entry
   function itemOf(id) {
     const it = ctx.data?.item?.(id, who), g = chars()?.items?.[who]?.[id];
-    if (it?.m3d) return {id, part: it.part || g?.slot || '', slot: it.slot || null, m3d: {...it.m3d, hdp: it.m3d.hdp || g?.src?.hdp || null}, name: it.name};
-    return g ? {id, part: g.slot || '', slot: null, m3d: {web: g.src?.web || null, hd: g.src?.hd || null, hdp: g.src?.hdp || null, tint: g.tint ?? null,
+    if (it?.m3d) return {id, part: it.part || g?.slot || '', slot: it.slot || null, m3d: {...it.m3d, hdp: it.m3d.hdp || g?.src?.hdp || null, rgb: it.m3d.rgb || g?.rgb || null}, name: it.name};
+    return g ? {id, part: g.slot || '', slot: null, m3d: {web: g.src?.web || null, hd: g.src?.hd || null, hdp: g.src?.hdp || null, tint: g.tint ?? null, rgb: g.rgb ?? null,
       layer: g.layer || '', hides: g.hides || [], hair: !!g.hair}, name: null} : null;
   }
   const srcOf = m3d => (m3d ? {web: m3d.web, hd: m3d.hd, hdp: m3d.hdp} : null);
@@ -463,7 +463,7 @@ export function create(ctx = {}) {
     idle.rig ||= I.createIdle(M.THREE);
     // the standing pose back first, unless Viewer.setStance posed every bone afresh (a new stance.ver)
     if (idle.rig.base === v.base && idle.ver === stance.ver) idle.rig.neutral(); else idle.rig.forget();
-    const grafted = [], loose = [];
+    const grafted = [...(v.base.grafted || [])], loose = [];
     for (const sl of v.slots.values()) {
       for (const b of sl.root.userData.sgGrafted || []) grafted.push(b);
       if (sl.bound) continue;
@@ -909,7 +909,7 @@ export function create(ctx = {}) {
       const e = await template(S.tiersFor(srcOf(p.item.m3d), 'web')[0].src, 'web', {signal, priority: i});
         if (signal.aborted || v !== view || !want.some(x => x.id === p.id) || slots.has(p.id)) return;   // a stale load never lands
       const U = L.pieceUniforms(THREE), obj = instance(e, U);
-      v.putSlot(p.id, obj, {tint: p.item.m3d.tint ?? null, layer: p.item.m3d.layer || '', hides: p.item.m3d.hides || [], defer: true});
+      v.putSlot(p.id, obj, {tint: tintOf(p.item.m3d, obj), layer: p.item.m3d.layer || '', hides: p.item.m3d.hides || [], defer: true});
       const hidden = !!want.find(x => x.id === p.id)?.hidden;
       slots.set(p.id, {id: p.id, key: e.key, tier: 'web', uniforms: U, hidden, item: p.item, part: p.item.part});
       if (hidden) v.setHidden(p.id, true, false);
@@ -1004,13 +1004,13 @@ export function create(ctx = {}) {
     const {THREE} = M, roots = new Set([...v.slots.values()].map(x => x.root));
     v.base.root.updateMatrixWorld(true);
     const Rinv = v.base.root.matrixWorld.clone().invert();
-    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), meshes: meshesUnder(x.root, roots)}));
+    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({slot: x, layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), meshes: meshesUnder(x.root, roots)}));
     const inner = [...pieces.flatMap(pc => pc.meshes.map(m => ({m, layer: pc.layer, self: pc}))), ...meshesUnder(v.base.root, roots).map(m => ({m, layer: m.userData.sgLayer, self: null, body: true}))];
     const p = new THREE.Vector3(), mm = new THREE.Matrix4();
     let changed = false;
     const put = (m, c) => { if (m.userData.sgCover !== c) { m.userData.sgCover = c; changed = true; } };
     for (const it of inner) {
-      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer)).flatMap(pc => pc.meshes).filter(m => m.visible !== false && !seeThrough(m)) : [];
+      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer) && !(it.self && M.V.underLeg?.(pc.slot, it.self.slot, it.layer))).flatMap(pc => pc.meshes).filter(m => m.visible !== false && !seeThrough(m)) : [];
       if (!outers.length) { put(it.m, null); continue; }
       const g = it.m.geometry, key = `${aid(g.getAttribute('position'))}|${it.body ? 'b' : ''}|${outers.map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}`;
       let cov = coverCache.get(key);
@@ -1064,11 +1064,35 @@ export function create(ctx = {}) {
       for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = up < 0 ? 0 : Math.min(INSET_MAX, (up + 1) * INSET); }
     });
   }
+  // the colour a piece is dyed with. A few files say their colour is in the picture while there is none or it is plain white, and
+  // the shop's swatch is dark: those are dyed with the swatch, or a black skirt would be drawn white
+  const plain = new WeakMap();
+  function isPlainWhite(img) {
+    if (!img?.width) return false;
+    if (plain.has(img)) return plain.get(img);
+    let white = false;
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 8;
+      const g = c.getContext('2d', {willReadFrequently: true});
+      g.drawImage(img, 0, 0, 8, 8);
+      const px = g.getImageData(0, 0, 8, 8).data;
+      white = true;
+      for (let i = 0; i < px.length && white; i += 4) if (px[i + 3] > 200 && Math.min(px[i], px[i + 1], px[i + 2]) < 170) white = false;
+    } catch { white = false; }
+    plain.set(img, white);
+    return white;
+  }
+  function tintOf(m3d, root) {
+    if (m3d.tint || !Array.isArray(m3d.rgb) || Math.max(...m3d.rgb) > 90) return m3d.tint ?? null;
+    let seen = 0, white = true;
+    root?.traverse?.(o => { for (const m of [].concat(o.isMesh ? o.material : [])) if (m && white) { seen++; white = m.map ? isPlainWhite(m.map.image) : !!m.color && Math.min(m.color.r, m.color.g, m.color.b) > 0.9; } });
+    return seen && white ? m3d.rgb : null;
+  }
   // ---- the pose. The game's idle for the character (its heels idle while a mid or high heeled shoe is on, which the
   // flat idle would push the foot through), or the bind pose when "Arms out" is picked. Then the lowest point of the
   // feet (the body's or the shoes') goes onto the floor, and what isn't skinned (strand hair, brows and lashes, a few
   // accessories) follows the head
-  const guidOf = url => (/_([0-9a-f]{8,16})\.[a-z0-9.]*glb(?:$|\?)/.exec(url || '') || [])[1] || '';
+  const guidOf = url => (/[/_]([0-9a-f]{8,16})\.[a-z0-9.]*glb(?:$|\?)/.exec(url || '') || [])[1] || '';
   function feetWorn() {
     const out = [];
     for (const [k, s] of view?.slots || []) {
@@ -1078,6 +1102,7 @@ export function create(ctx = {}) {
     }
     return out.sort();
   }
+  const HEEL = Object.freeze({mid: 21, high: 35});   // how far the foot points down in a mid or a high heel, degrees
   function stanceFor(feet) {
     if (armsOut || !M?.St) return null;
     const H = M.St.HEELS || {}, all = new Set([...(H.mid || []), ...(H.high || [])]), mine = M.St.STANCES?.[who] || {};
@@ -1090,17 +1115,21 @@ export function create(ctx = {}) {
     if (force || key !== stance.key || sig !== stance.feet) {
       const {THREE} = M, r = v.base.root, head = v.base.bones.get('SKEL_Head');
       stance.key = key; stance.feet = sig;
+      v.setHeel?.(0);
       v.setStance(null, false);
       r.position.y = stance.y0 ?? r.position.y;
       r.updateMatrixWorld(true);
       const bind = head ? head.matrixWorld.clone() : null, R0 = r.matrixWorld.clone().invert();
       stance.rel = new Map();
       for (const [n, b] of v.base.bones) stance.rel.set(n, R0.clone().multiply(b.matrixWorld));
+      const H = M.St.HEELS || {};
+      v.setHeel?.(key !== 'heels' ? 0 : feet.some(g => (H.high || []).includes(g)) ? HEEL.high : HEEL.mid);
       v.setStance(key ? M.St.STANCES[who][key] : null, false);
       standOnFloor();
       r.updateMatrixWorld(true);
       stance.follow = bind ? head.matrixWorld.clone().multiply(bind.invert()) : new THREE.Matrix4();
       stance.ver = (stance.ver || 0) + 1;
+      idle.rig?.forget();                          // it holds the last pose's bones: putting those back would mix two poses
       placeContact();
       if (lk || framed) v.render();
     }
@@ -1377,7 +1406,8 @@ export function create(ctx = {}) {
       const U = L.pieceUniforms(THREE);
       U.sgFade.value = 0;
       const tmp = `${j.id}#hd`, m3d = s.item.m3d;
-      v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
+      const made = instance(e, U);
+      v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
       if (lit === s.id) setRim(U, ACCENT);
       afterChange();
       await crossFade([U], [s.uniforms]);
@@ -1501,7 +1531,8 @@ export function create(ctx = {}) {
     const U = M.L.pieceUniforms(M.THREE);
     U.sgFade.value = 0;
     setRim(U, PREVIEW_RIM);
-    v.putSlot('preview', instance(e, U), {tint: it.m3d.tint ?? null, layer: it.m3d.layer || '', hides: it.m3d.hides || [], defer: true});
+    const shown = instance(e, U);
+    v.putSlot('preview', shown, {tint: tintOf(it.m3d, shown), layer: it.m3d.layer || '', hides: it.m3d.hides || [], defer: true});
     const parts = M.S.covers(it.part);
     const hide = [...slots.entries()].filter(([, s]) => !s.hidden && parts.includes(s.part)).map(([k]) => k);
     for (const k of hide) v.setHidden(k, true, false);
@@ -1716,7 +1747,8 @@ export function create(ctx = {}) {
       if (!e || slots.get(s.id) !== s) continue;
       const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
       const tmp = `${s.id}#hd`, m3d = s.item.m3d;
-      v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
+      const made = instance(e, U);
+      v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
       afterChange(); await crossFade([U], [s.uniforms]);
       v.removeSlot(s.id, false); v.renameSlot(tmp, s.id); unpin(s.key);
       Object.assign(s, {key: e.key, tier: 'web', uniforms: U});

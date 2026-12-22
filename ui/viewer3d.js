@@ -369,6 +369,16 @@ const sameRest = (a, b) => a.position.distanceTo(b.position) < 1e-3 && a.scale.d
   && Math.abs(a.quaternion.dot(b.quaternion)) > 0.99999;
 const HIGHLIGHT = new THREE.Color(0.22, 0.42, 1);
 
+// Trousers and a tall boot can each have a mask for the other (tucked in, or worn over it). Both at once leave a gap in
+// the leg, so the one that hides more of the other is on the outside and the other's mask doesn't count.
+const LEG = '64b4d967', FEET = new Set(['bf1f8f5f', '6593dc29']);
+const bitsFor = (x, layer) => (x.hides || []).filter(h => Array.isArray(h) && h[0] === layer).reduce((n, h) => n + [...String(h[1])].reduce((k, c) => k + [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4][parseInt(c, 16) || 0], 0), 0);
+export function underLeg(x, own, layer) {
+  if (!x.layer || !((layer === LEG && FEET.has(x.layer)) || (x.layer === LEG && FEET.has(layer)))) return false;
+  const theirs = bitsFor(x, layer), mine = bitsFor(own, x.layer);
+  return theirs > 0 && mine > theirs;
+}
+
 export class Viewer {
   // host: the element the canvas goes in. onChange(): after anything is drawn differently (for the page's status)
   // view: the direction the camera looks from, [x, y, z] (vehicles face -z, so they are looked at from the front)
@@ -732,6 +742,9 @@ export class Viewer {
     for (const o of fresh) wrap.add(o);
     // the same binding as a garment's: each skinned mesh on the worn skeleton's bones of the same names
     this.bindToBase(wrap);
+    // the finer body's own copies of the bones move with every later pose and body shape, as a garment's do
+    this.base.grafted = [...(this.base.grafted || []), ...(wrap.userData.sgGrafted || [])];
+    this.heelPose();
     for (const o of fresh) this.base.root.add(o);
     obj.traverse(o => { if (o.isMesh && !fresh.includes(o)) disposeTree(o); });
     return {fresh, old};
@@ -772,7 +785,7 @@ export class Viewer {
         const U = g.userData;
         if (!U.sgAll) U.sgAll = g.index.array.slice();
         const all = U.sgAll, keep = g.index.array, reg = g.getAttribute('color_1');
-        const masks = layer && reg ? owners.filter(x => x !== own).flatMap(x => (x.hides || []).filter(h => Array.isArray(h) && h[0] === layer).map(h => h[1])) : [];
+        const masks = layer && reg ? owners.filter(x => x !== own && !underLeg(x, own, layer)).flatMap(x => (x.hides || []).filter(h => Array.isArray(h) && h[0] === layer).map(h => h[1])) : [];
         // sgCover (the new Wardrobe): per vertex, 1 where another worn piece's surface lies over it; a triangle with all
         // three covered goes too (where the masks stop short), but doesn't count towards hiding the whole piece
         const cov = o.userData.sgCover instanceof Uint8Array && o.userData.sgCover.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgCover : null;
@@ -843,6 +856,21 @@ export class Viewer {
       if (num(x.t) && x.t.length === 3) b.position.add(new THREE.Vector3().fromArray(x.t));
     }
     for (const sl of this.slots.values()) this.poseGrafted(sl.root.userData.sgGrafted || [], list);
+    this.poseGrafted(this.base.grafted || [], list);
+    this.heelPose();
+  }
+  // the bare foot inside a heeled shoe: the body's foot points down by deg degrees and its toes stay flat. The shoe is
+  // modelled around such a foot, so only the body's bones turn, not the shoe's own copies of them
+  setHeel(deg = 0) { if (this.base) this.base.heel = deg; }
+  heelPose() {
+    const {heel = 0, bones, grafted = []} = this.base;
+    if (!heel) return;
+    const a = THREE.MathUtils.degToRad(heel) / 2, down = new THREE.Quaternion(0, -Math.sin(a), 0, Math.cos(a)), up = down.clone().invert();
+    const own = grafted.length ? grafted : [...bones.values()];
+    for (const b of own) {
+      if (/^SKEL_[LR]_Foot$/.test(b.name)) b.quaternion.multiply(down);
+      else if (/^(SKEL_[LR]_Toe\d*|BM_[LR]_Toe)$/.test(b.name) && !/Toe/.test(b.parent?.name || '')) b.quaternion.premultiply(up);
+    }
   }
   // a piece hidden from view (a preview only: the outfit keeps it); the body under it shows again
   setHidden(slot, hidden, draw = true) {
