@@ -47,6 +47,10 @@ float sgHash( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711
 const INSET_VERT = `
 uniform float sgInset; uniform float sgInsetAll; attribute float sginset;
 `;
+// the scalp under strand hair (scalpShade): how much of each skin vertex is hair roots, 0 to 1
+// sgbrow: how near a skin vertex is to the brows. A head whose brows are painted as separate dots (sgBrow 1) reads
+// them softened there, as brow hair looks from any distance
+const SCALP_VERT = 'attribute float sgscalp; varying float vSgScalp; attribute float sgbrow; varying float vSgBrow;\n';
 const INSET_PROJECT = `#include <project_vertex>
   {
     float sgK = sgInset * ( sgInsetAll > 0.5 ? 1.0 : sginset );
@@ -59,8 +63,8 @@ const INSET_PROJECT = `#include <project_vertex>
 // one piece's uniforms, shared by all its materials: fade (1 shown), fadeSide (0 fades in as fade goes 0 to 1, 1 fades
 // out), rim (the glow colour, black for none)
 // inset: how far under other pieces it is drawn (metres, viewer.js sets it from the game's layer masks)
-export function pieceUniforms(THREE) {
-  return {sgFade: {value: 1}, sgFadeSide: {value: 0}, sgRim: {value: new THREE.Color(0, 0, 0)}, sgInset: {value: 0}};
+export function pieceUniforms(THREE, {scalp = false} = {}) {
+  return {...(scalp ? {sgScalpCol: {value: new THREE.Color(0.02, 0.014, 0.01)}, sgBrow: {value: 0}} : {}), sgFade: {value: 1}, sgFadeSide: {value: 0}, sgRim: {value: new THREE.Color(0, 0, 0)}, sgInset: {value: 0}};
 }
 // the skin's wrap width per colour channel (red light travels furthest)
 export const SKIN_WRAP = Object.freeze([0.3, 0.14, 0.1]);
@@ -79,6 +83,12 @@ export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
     sh.uniforms.sgInset = inset; sh.uniforms.sgInsetAll = all;
     sh.vertexShader = sh.vertexShader.replace('void main() {', `${INSET_VERT}void main() {`).replace('#include <project_vertex>', INSET_PROJECT);
     let f = sh.fragmentShader;
+    if (skin && U.sgScalpCol) {
+      sh.uniforms.sgScalpCol = U.sgScalpCol;
+      sh.vertexShader = SCALP_VERT + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vSgScalp = sgscalp; vSgBrow = sgbrow;');
+      sh.uniforms.sgBrow = U.sgBrow;
+      f = 'uniform vec3 sgScalpCol; varying float vSgScalp; uniform float sgBrow; varying float vSgBrow;\n' + f.replace('#include <map_fragment>', '#include <map_fragment>\n  #ifdef USE_MAP\n  { vec3 sgB = texture2D( map, vMapUv, 3.0 ).rgb, sgW = texture2D( map, vMapUv, 6.2 ).rgb; float sgD = saturate( dot( sgW - sgB, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( 0.02, dot( sgW, vec3( 0.2126, 0.7152, 0.0722 ) ) ) - 0.03 ); sgB *= 1.0 - 0.75 * saturate( sgD * 2.2 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * mix( sgB, sampledDiffuseColor.rgb, 0.3 ), sgBrow * smoothstep( 0.05, 0.3, vSgBrow ) ); }\n  #endif\n  diffuseColor.rgb = mix( diffuseColor.rgb, sgScalpCol, vSgScalp * 0.86 );').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, 1.0, vSgScalp );').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor *= 1.0 - 0.9 * vSgScalp; material.specularF90 *= 1.0 - 0.9 * vSgScalp;');
+    }
     if (skin && scatter) {
       sh.uniforms.sgScatter = scatter;
       sh.uniforms.sgWrap = {value: new THREE.Vector3(...SKIN_WRAP)};
@@ -94,7 +104,7 @@ export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
   #include <opaque_fragment>`);
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (skin ? 'sgwdx-skin-2' : 'sgwdx-2');
+  m.customProgramCacheKey = () => (skin ? (U.sgScalpCol ? 'sgwdx-skin-2s' : 'sgwdx-skin-2') : 'sgwdx-2');
   m.needsUpdate = true;
   return m;
 }
@@ -117,9 +127,50 @@ export function markInset(THREE, root) {
       a[i] = names[best] ? 0 : 255;
     }
     g.setAttribute('sginset', new THREE.BufferAttribute(a, 1, true));
+    g.setAttribute('sgbrow', new THREE.BufferAttribute(new Uint8Array(pos.count), 1, true));
+    g.setAttribute('sgscalp', new THREE.BufferAttribute(new Uint8Array(pos.count), 1, true));
     n++;
   });
   return n;
+}
+
+// the scalp under strand hair: each skin vertex darkened towards the hair's colour by how many strands start within
+// SCALP.near metres of it, so a parting, a short cut and the hairline fade into the skin as they do on a head, instead
+// of bare skin between black roots. roots: [Float32Array of points in the bind space]; answers the vertices shaded
+export const SCALP = Object.freeze({near: 0.007, full: 26});
+// attr, near and full: the brows' own (BROW), which marks the skin of the brows the same way
+export const BROW = Object.freeze({near: 0.02, full: 3});
+export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.near, full = SCALP.full} = {}) {
+  const C = near, grid = new Map(), key = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0;
+  let hits = 0, n = 0;
+  for (const {points} of roots) n += points.length / 3;
+  for (const {points, scale = 1} of roots) for (let i = 0; i < points.length; i += 3) {
+    const k = key(Math.floor(points[i] / C), Math.floor(points[i + 1] / C), Math.floor(points[i + 2] / C));
+    let l = grid.get(k); if (!l) grid.set(k, l = []);
+    l.push(points[i], points[i + 1], points[i + 2], scale);
+  }
+  const v = new THREE.Vector3();
+  root.traverse(o => {
+    const a = o.isSkinnedMesh && o.geometry?.getAttribute(attr), p = o.geometry?.getAttribute('position');
+    if (!a || !p) return;
+    let any = false;
+    for (let i = 0; i < p.count; i++) {
+      let w = 0;
+      if (n) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix);
+        const x = Math.floor(v.x / C), y = Math.floor(v.y / C), z = Math.floor(v.z / C);
+        for (let dx = -1; dx < 2; dx++) for (let dy = -1; dy < 2; dy++) for (let dz = -1; dz < 2; dz++) {
+          const l = grid.get(key(x + dx, y + dy, z + dz));
+          if (l) for (let j = 0; j < l.length; j += 4) { const d = Math.hypot(l[j] - v.x, l[j + 1] - v.y, l[j + 2] - v.z); if (d < C) w += (1 - d / C) * l[j + 3]; }
+        }
+      }
+      const s = Math.round(255 * Math.min(1, w / full));
+      if (s) hits++;
+      if (a.array[i] !== s) { a.array[i] = s; any = true; }
+    }
+    if (any) a.needsUpdate = true;
+  });
+  return hits;
 }
 
 // every material of a copy patched with its piece's uniforms; hair materials (ShaderMaterial) get the piece's and the
@@ -203,7 +254,12 @@ export async function uploadTextures(renderer, root, slicer) {
   for (const t of seen) {
     const im = t.image, px = (im.naturalWidth || im.width || 0) * (im.naturalHeight || im.height || 0);
     if (px >= 1024 * 1024) await slicer.frame(); else await slicer.yield();
-    try { renderer.initTexture(t); n++; } catch { /* drawn as it comes, then */ }
+    try {
+      renderer.initTexture(t); n++;
+      // a picture made smaller for a phone (viewer3d.js shrinkTexture) is a canvas: let go once the card has it, as
+      // Safari counts every canvas against the page
+      if (im.getContext && !t.userData.sgSize) { t.userData.sgSize = [im.width, im.height]; im.width = im.height = 0; }
+    } catch { /* drawn as it comes, then */ }
   }
   return n;
 }

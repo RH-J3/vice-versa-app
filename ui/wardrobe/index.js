@@ -307,7 +307,7 @@ function drawQuality(ctx) {
   if (!sel) return;
   sel.setAttribute('aria-label', ctx.t('3D quality'));         // the page's translator leaves a <select> alone
   const hasHdp = !!ctx.host.models3d?.()?.manifest?.hdplus;
-  const now = ctx.store.get().quality === 'hd' && hasHdp && ctx.prefs.get('hdplus', false) ? 'hdp' : ctx.store.get().quality;
+  const now = ctx.store.get().quality === 'hd' && hasHdp && ctx.prefs.get('hdplus', true) ? 'hdp' : ctx.store.get().quality;
   sel.innerHTML = QUALITY_CHOICES.filter(([k]) => k !== 'hdp' || hasHdp)
     .map(([k, label]) => `<option value="${k}"${k === now ? ' selected' : ''}>${ctx.esc(ctx.t(label))}</option>`).join('');
 }

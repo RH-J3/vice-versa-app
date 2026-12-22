@@ -42,12 +42,36 @@
   function picked(store = storeOf()) { const p = get(store, KEY); return LEVELS.includes(p) ? p : null; }
   // the quality to use now: the pick, else Simple or Normal by the device. Never High unless picked.
   function current({store = storeOf(), env} = {}) { return picked(store) || (lowEnd(env) ? 'simple' : 'web'); }
+  // EXTRAS: the quality of a character's 3D view, on its own. The three levels above were chosen for cars and rooms, which
+  // are far heavier: a phone drew people at a pixel ratio of 1 with 512 px pictures and a quarter of their hair. People
+  // start on High everywhere but on a device that is really short of memory or data (viewer.js then keeps the pictures
+  // and the hair within a phone's budget). A page that ended, or a lost context, while a person was drawn steps this
+  // down by one (High, Normal, Simple) and leaves the cars' quality as it is.
+  const PEOPLE = 'sg-3d-people';
+  const shortOf = env => {
+    const e = envOf(env), n = e.navigator || {}, c = n.connection, mem = Number(n.deviceMemory);
+    return (Number.isFinite(mem) && mem > 0 && mem <= 3) || !!(c && (c.saveData || /(?:^|-)(?:2g|3g)$/.test(String(c.effectiveType || ''))));
+  };
+  const isPeople = kind => kind === 'people' || kind === 'wardrobe';
+  function people({store = storeOf(), env} = {}) {
+    const p = picked(store);
+    if (p && !why(store)) return p;
+    const down = get(store, PEOPLE);
+    return LEVELS.includes(down) ? down : shortOf(env) ? current({store, env}) : 'hd';
+  }
+  function peopleDown(q, store = storeOf()) {
+    const at = LEVELS.indexOf(q);
+    if (at < 1) return false;
+    put(store, PEOPLE, LEVELS[at - 1]);
+    if (picked(store) === q) drop(store, KEY);
+    return true;
+  }
   // the files to load for a quality: the high-detail tier on High only
   const tier = q => (q === 'hd' ? 'hd' : 'web');
   // a pick from the 3D quality menu (remembered; the note about an automatic switch goes)
   function choose(q, store = storeOf()) {
     if (!LEVELS.includes(q)) return current({store});
-    put(store, KEY, q); drop(store, WHY);
+    put(store, KEY, q); drop(store, WHY); drop(store, PEOPLE);
     return q;
   }
   // why Simple was set by Save Garage ('crash' or 'lost'), for the note under the views; null when the player picked
@@ -77,7 +101,8 @@
     let r = null;
     try { r = JSON.parse(raw); } catch { r = null; }
     if (!r || typeof r !== 'object') r = {};
-    put(store, KEY, 'simple'); put(store, WHY, 'crash');
+    if (isPeople(r.kind)) peopleDown(LEVELS.includes(r.q) ? r.q : 'hd', store);
+    else { put(store, KEY, 'simple'); put(store, WHY, 'crash'); }
     return {q: LEVELS.includes(r.q) ? r.q : null, kind: typeof r.kind === 'string' ? r.kind : '', at: Number(r.at) || 0};
   }
   // a view's WebGL context was lost (the graphics memory ran out): Simple from now on. False when it was Simple already
@@ -87,7 +112,7 @@
     put(store, KEY, 'simple'); put(store, WHY, 'lost');
     return true;
   }
-  const api = {KEY, WHY, LOADING, LEVELS, lowEnd, softwareGpu, picked, current, tier, choose, why, begin, recover, lost,
+  const api = {KEY, WHY, LOADING, LEVELS, lowEnd, softwareGpu, picked, current, tier, choose, why, begin, recover, lost, people, peopleDown,
     _reset: () => { active = 0; }};
   if (typeof window !== 'undefined') window.SGQuality3D = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

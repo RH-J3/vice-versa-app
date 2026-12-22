@@ -14,9 +14,9 @@ export const HAIR_MAX_SEGMENTS = 1500000;
 // fetches at a time: web pieces (small, wanted now), HD pieces (CONTRACT.md 11: 2 at a time)
 export const PARALLEL = Object.freeze({web: 6, hd: 2});
 // parsed models kept for putting back on, by quality (bytes of geometry and pictures, roughly)
-export const CACHE_BYTES = Object.freeze({simple: 96 << 20, web: 256 << 20, hd: 768 << 20});
+export const CACHE_BYTES = Object.freeze({simple: 96 << 20, web: 256 << 20, hd: 768 << 20, phone: 224 << 20});
 // graphics memory the view aims to stay under (CONTRACT.md 11); past it no more HD comes in
-export const GPU_BUDGET = Object.freeze({simple: 192 << 20, web: 384 << 20, hd: 1200 << 20});
+export const GPU_BUDGET = Object.freeze({simple: 192 << 20, web: 384 << 20, hd: 1200 << 20, phone: 420 << 20});
 
 // ---- tiers
 // a fixed normal map (glTF, green up) or the game's DirectX one (green down): the files fixed for 1.57 are renamed
@@ -216,7 +216,7 @@ export function estimateBytes(root, seen = new Set()) {
   const tex = t => {
     if (!t || seen.has(t)) return;
     seen.add(t);
-    const im = t.image || t.source?.data, w = im?.naturalWidth || im?.width || 0, h = im?.naturalHeight || im?.height || 0;
+    const im = t.image || t.source?.data, w = t.userData?.sgSize?.[0] || im?.naturalWidth || im?.width || 0, h = t.userData?.sgSize?.[1] || im?.naturalHeight || im?.height || 0;
     n += Math.round(w * h * 4 * (t.generateMipmaps === false ? 1 : 4 / 3));
   };
   const walk = o => {

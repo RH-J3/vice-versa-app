@@ -64,6 +64,18 @@ console.log(JSON.stringify([
 """)
         self.assertEqual(out, ['web', 'web', 'simple', 'simple', 'simple', 'simple', 'simple', 'hd', 'hd', 'hd', 'hd', 'hd', 'web', 'web'])
 
+    def test_people_have_their_own_quality(self):
+        """A character's view starts on High, steps down one level at a time, and leaves the cars' quality alone."""
+        out = self.run_js(r"""
+const phone = {navigator: {}, matchMedia: q => ({matches: true})}, short = {navigator: {deviceMemory: 2}, matchMedia: q => ({matches: true})};
+const r = [Q.current({store, env: phone}), Q.people({store, env: phone}), Q.people({store, env: short})];
+Q.begin('hd', 'people', store); Q.recover(store);
+r.push(Q.people({store, env: phone}), Q.picked(store), Q.why(store));
+r.push(Q.peopleDown('web', store), Q.people({store, env: phone}), Q.peopleDown('simple', store));
+Q.choose('hd', store); r.push(Q.people({store, env: phone}));
+console.log(JSON.stringify(r));""")
+        self.assertEqual(out, ['simple', 'hd', 'simple', 'web', None, None, True, 'simple', False, 'hd'])
+
     def test_a_load_the_page_did_not_come_back_from(self):
         out = self.run_js(r"""
 const o = {};
@@ -349,7 +361,7 @@ class ThePage(unittest.TestCase):
             self.assertIn(lost, body)
             self.assertLess(body.index(guard), body.index('loadAssembly('))
         self.assertIn("m3dGuard('view'", APP)
-        self.assertIn("m3dGuard('wardrobe')", APP)
+        self.assertIn("m3dGuard('people', m3dPeople())", APP)
         self.assertIn("host.addEventListener('sg-3d-lost', e => w3dLost(", APP)
         self.assertIn("m.setGuard?.(m3dGuard)", APP)
         self.assertEqual(APP.count('${m3dQualitySel('), 9)           # Police, two Wardrobe views, View in 3D, Help, Merge Cars, Car Editor Studio (its 3D viewer settings menu in the top bar, both views), Weapon parts' gun, Body sliders' approximate preview

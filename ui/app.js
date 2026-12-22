@@ -3211,6 +3211,7 @@
     for (const el of $$('[data-plat-out]')) swap(el, destBody(el.dataset.platOut));
     for (const el of $$('[data-plat-badge]')) swap(el, localBadge());
     for (const el of $$('[data-plat-line]')) swap(el, localLine());
+    if (!pendingEl.hidden) renderPending();                 // the bar's button names the same console
   }
   // a short line for screen readers while a file is read or a save opens (the box itself is drawn again around it)
   function platSay(text) { for (const el of $$('[data-plat-live]')) el.textContent = text ? T(text) : ''; }
@@ -3713,6 +3714,8 @@
   // a decrypted file doesn't say which console it came from: its badge and line follow the console picked for it, and
   // the pick is remembered for the next such file
   const platUnsaid = () => { const p = S.state?.platform; return !otherPlatform(p?.source || 'ps5') && (!p || p.kind === 'jsav' || !p.kind) && !S.state?.encrypted; };
+  // where a save opened on its own will be played, once the player said so (Where you'll play it); '' otherwise
+  const localDest = () => (S.state?.localEdit && platUnsaid() ? platState('local').dest || '' : '');
   const localBadge = () => { const src = S.state.platform?.source || 'ps5'; return platUnsaid() ? platTag(platState('local').dest || src) : platTag(src) + (otherPlatform(src) ? riskTag('platform') : ''); };
   const localLine = () => { const src = S.state.platform?.source || 'ps5';
     return otherPlatform(src) || (platUnsaid() && platState('local').dest !== 'ps5') ? 'You’re editing a copy on this computer. Save your edits, then choose where you’ll play it.' : 'You’re editing a decrypted copy, without the PS5.'; };
@@ -6852,7 +6855,8 @@
   // switch to Simple after a load that didn't finish (it counts as a pick); never on a phone or a PC with little memory
   let m3dHqHigh = () => false;
   const m3dQuality = () => (Q3 ? (!Q3.picked() && m3dHqHigh() ? 'hd' : Q3.current()) : 'web');
-  const m3dTier = t => (t ? (m3dQuality() === 'hd' && t.hd) || t.web : null);
+  const m3dTier = (t, q = m3dQuality()) => (t ? (q === 'hd' && t.hd) || t.web : null);
+  const m3dPeople = () => (Q3?.people ? Q3.people() : m3dQuality());   // EXTRAS: a character's view has its own quality (quality3d.js)
   // Start with the Wardrobe's HD+ setting. A local override applies only to the open preview.
   const m3dHdPlus = () => {
     if (m3dQuality() !== 'hd' || !S.models3d?.manifest?.hdplus) return false;
@@ -6948,6 +6952,11 @@
   function m3dLost(q) {
     const again = Q3 ? Q3.lost(q) : false;
     return {again, msg: again ? M3D_WHY.lost : M3D_ERR.lost};
+  }
+  // the same for a character's view: one level lower, for people only (quality3d.js)
+  function m3dLostPeople(q) {
+    const again = Q3?.peopleDown ? Q3.peopleDown(q) : m3dLost(q).again;
+    return {again, msg: again ? 'The 3D view ran out of memory, so it’s a little less detailed now.' : M3D_ERR.lost};
   }
   // a pick from a 3D quality menu: remembered, and every view on the page takes it (a load under way stops first)
   function m3dPick(q, el) {
@@ -7232,12 +7241,12 @@
       // or the Xbox cloud console was chosen on Windows (SGPlatformChoice); else the save's own source, 'ps5' by default.
       // The new Wardrobe's Write sheet uses it to warn, only on Xbox, that the Xbox game may drop an outfit holding an
       // experimental / non-wardrobe piece when it loads (a PS5 keeps the same pieces): GitHub #500, #492, #498, #491.
-      platform: () => { try { if (window.SGPlatformChoice?.getPlatform?.() === 'xbox') return 'xbox'; } catch { /* no choice made */ } return S.state?.platform?.source || 'ps5'; },
+      platform: () => { try { if (window.SGPlatformChoice?.getPlatform?.() === 'xbox') return 'xbox'; } catch { /* no choice made */ } return localDest() || S.state?.platform?.source || 'ps5'; },
       models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad(), viewerModule: () => m3dModule(),
-      quality: () => m3dQuality(), setQuality: q => m3dPick(q), guard: kind => m3dGuard(kind), toast: (msg, kind) => toast(msg, kind),
+      quality: () => m3dPeople(), setQuality: q => m3dPick(q), guard: kind => m3dGuard(kind, m3dPeople()), toast: (msg, kind) => toast(msg, kind),
       // a view's WebGL context was lost at quality q: the page's rule (ui/quality3d.js, Simple from now on); whether to
       // make the view again (false: it was Simple already)
-      lost: q => m3dLost(q).again,
+      lost: q => (Q3?.peopleDown ? Q3.peopleDown(q === 'hdp' ? 'hd' : q) : m3dLost(q).again),
       outfitEditor: async (force = false) => { const f = file(); if (!f) return null; await oeLoad(f, force); return OE.data[f] || null; },
       editorDraft: who => { const f = file(); return f ? JSON.parse(JSON.stringify(draftOf(f).outfitEditor?.[who] || {slots: {}})) : {slots: {}}; },
       // opts: the character's two switches as the Outfit editor has them (outfiteditor.py allowUntested, acknowledgeUnverified),
@@ -7408,7 +7417,7 @@
   const w3dItem = (who, id) => S.models3d?.manifest?.items?.[who]?.[id] || null;
   const w3dReady = who => !!w3dChar(who) && W3.failed !== 'webgl' && W3.failed !== 'module';
   // the game's whole look for an outfit (high detail only: on Light the outfit is put together from its pieces)
-  const w3dLook = (who, id) => (id && m3dQuality() === 'hd' && S.models3d?.manifest?.looks?.[who]?.[id]) || null;
+  const w3dLook = (who, id) => (id && m3dPeople() === 'hd' && S.models3d?.manifest?.looks?.[who]?.[id]) || null;
   // the status line's words (the page's translation turns the number into {0})
   const w3dMissingText = n => n === 1 ? '1 piece has no 3D model: it’s marked in the list.' : `${nf.format(n)} pieces have no 3D model: they’re marked in the list.`;
   // a garment row's 3D control: highlight it in the view, or say it has no model
@@ -7503,7 +7512,7 @@
     if (!W3.run) W3.run = (async () => {
       for (let n = 0; n < 8 && W3.want && W3.host; n++) {
         const want = JSON.stringify(W3.want);
-        const done = await m3dGuard('wardrobe');
+        const done = await m3dGuard('people', m3dPeople());
         try { await w3dApply(W3.want.who, W3.want.ids, W3.want.look); W3.failed = ''; m3dDrawn(done); }
         catch (e) {
           done();
@@ -7524,7 +7533,7 @@
   // the view's WebGL context lost: Simple from now on and the view made again on it; on Simple already, it says so and
   // waits for Show in 3D
   function w3dLost(q) {
-    const L = m3dLost(q || W3.viewer?.quality);
+    const L = m3dLostPeople(q || W3.viewer?.quality);
     W3.ctl?.abort(); W3.ctl = null;
     W3.viewer?.dispose(); W3.viewer = null; W3.who = ''; W3.base = ''; W3.loading = W3.done = 0;
     W3.failed = L.again ? '' : 'lost';
@@ -7532,12 +7541,12 @@
     S.mainKey = ''; renderMain();
   }
   async function w3dViewer() {
-    if (W3.viewer?.renderer && W3.quality === m3dQuality()) return W3.viewer;
+    if (W3.viewer?.renderer && W3.quality === m3dPeople()) return W3.viewer;
     if (W3.viewer) { W3.viewer.dispose(); W3.viewer = null; W3.who = ''; W3.base = ''; }
     const mod = await m3dModule();
     if (!W3.host) throw Object.assign(new Error('closed'), {name: 'AbortError'});
-    W3.quality = m3dQuality();
-    W3.viewer = new mod.Viewer(W3.host.querySelector('.opv-3d-canvas'), {view: [0.42, 0.1, 1], quality: W3.quality, lights: W3.lights});
+    W3.quality = m3dPeople();
+    W3.viewer = new mod.Viewer(W3.host.querySelector('.opv-3d-canvas'), {view: [0.42, 0.1, 1], quality: W3.quality, lights: W3.lights, maxRatio: 2.5, maxTexture: Q3?.lowEnd() ? 1024 : 0});
     W3.framed = false;
     return W3.viewer;
   }
@@ -7549,7 +7558,7 @@
     const signal = W3.ctl.signal, base = L ? `look:${look}` : who;
     if (W3.base !== base) {
       W3.loading = 1; W3.done = 0; w3dMarks();
-      await v.loadBase(m3dTier(L ? L.src : C.base), {meshLayers: L ? {} : C.layers, signal});
+      await v.loadBase(m3dTier(L ? L.src : C.base, W3.quality), {meshLayers: L ? {} : C.layers, signal});
       W3.base = base; W3.who = who; W3.framed = false; W3.lit = null; W3.broken.clear();
       if (W3.pose) await w3dPose(W3.pose, false);
     }
@@ -7561,7 +7570,7 @@
     const todo = [...want].filter(([k]) => !v.slots.has(k));
     W3.loading = todo.length; W3.done = 0; w3dMarks();
     const got = await Promise.all(todo.map(async ([k, g]) => {
-      try { const obj = await v.open(m3dTier(g.src), {signal}); W3.done++; w3dMarks(); return [k, g, obj]; }
+      try { const obj = await v.open(m3dTier(g.src, W3.quality), {signal}); W3.done++; w3dMarks(); return [k, g, obj]; }
       catch (e) { if (e?.name === 'AbortError') throw e; W3.broken.add(k); W3.done++; return null; }
     }));
     if (!v.renderer) return;
@@ -9664,7 +9673,7 @@
   // the view's WebGL context lost (out of graphics memory): Simple from now on, and the body again on it (once); on
   // Simple already it says so and waits for the open button or a quality pick (m3dLost, as the other 3D views do)
   function b3dLost(q) {
-    const L = m3dLost(q || B3.viewer?.quality);
+    const L = m3dLostPeople(q || B3.viewer?.quality);
     if (B3.choice) B3.choice.plus = false;
     B3.ctl?.abort(); B3.ctl = null;
     B3.viewer?.dispose();
@@ -9690,7 +9699,7 @@
     if (!B3.host) return;
     if (B3.failed === 'lost') { b3dMarks(); return; }        // out of memory on Simple: waits for the open button or a pick
     if (!S.models3d) m3dLoad();
-    const q = B3.choice.plus ? 'hd' : m3dQuality(), C = w3dChar(who);
+    const q = B3.choice.plus ? 'hd' : m3dPeople(), C = w3dChar(who);
     if (!C) {                                                // the real body isn't here: models still coming, offline, or none
       const M = S.models3d;
       B3.loading = !!(M?.loading || !M);
@@ -9714,7 +9723,7 @@
     b3dIdleStop();
     b3dMarks();
     (async () => {
-      const done = await m3dGuard('body', q);
+      const done = await m3dGuard('people', q);
       try {
         const [mod, preview] = await Promise.all([m3dModule(), b3dModule(), b3dIdleModule()]);
         signal.throwIfAborted();
@@ -32231,7 +32240,13 @@
     // a PS5 save opened on its own goes straight to the PS5 from the bar (pull request #87); an encrypted one (a jailbroken
     // PS5's, encrypted again on the Edit step) and one from another platform (its destinations there) keep the Edit step
     const direct = !xboxUI() && st.localEdit && !st.encrypted && !otherPlatform(st.platform?.source);
-    const html = st.localEdit && !isDirty && direct
+    // another console picked under Where you'll play it: the bar opens that console's own way back
+    const to = direct && otherPlatform(localDest()) ? localDest() : '';
+    const html = to && !isDirty
+      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${esc(`Next: get the file for ${PLAT[to]}.`)}</small></div>
+         <div class="row"><button class="btn" data-act="local-export">${ic('download')}Export the file</button>
+           <button class="btn primary" data-act="bar-plat">${ic('console')}<span>${esc(`Get the ${to === 'xbox' ? 'Xbox' : PLAT[to]} file`)}</span></button></div>`
+      : st.localEdit && !isDirty && direct
       ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>Export the file or send it straight to your PS5.</small></div>
          <div class="row"><button class="btn" data-act="local-export">${ic('download')}Export the file</button>
            <button class="btn primary" data-act="local-return">${ic('send', 1)}Send to PS5</button></div>`
@@ -32626,6 +32641,13 @@
       return;
     }
     if (['local-export','local-close','local-return'].includes(a)) { localFileAction(a); return; }
+    if (a === 'bar-plat') {                         // EXTRAS: to the picked console's part of the file panel, opened
+      const show = () => { const box = $('.lf-fold'); if (!box) return false; box.open = true; S.keep.localFile = true;
+        const at = $('[data-plat-out="local"]'); at?.scrollIntoView({block: 'start', behavior: motionOK() ? 'smooth' : 'auto'});
+        const go = at?.querySelector('[data-act="plat-export"]'); (go && !go.disabled ? go : at?.querySelector('button:not(:disabled), summary'))?.focus({preventScroll: true}); return true; };
+      if (!show()) { ($('.vm-frame [data-vm="home"]') || $('[data-tab="overview"]'))?.click(); setTimeout(show, 350); }
+      return;
+    }
     if (a === 'enc-pick') { encOpen(b.dataset.name); return; }           // an encrypted save of a folder or zip
     if (a === 'enc-export') { encExport(); return; }                    // the edited save encrypted again for the PS5
     if (a === 'saved-edit') { openLocalSave('/api/local-reopen', {id: b.dataset.id}); return; }

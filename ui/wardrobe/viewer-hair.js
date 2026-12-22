@@ -82,7 +82,7 @@ export function strandParams(index, count) {
 // the shader. View space throughout; iA/iB a segment's ends, cA/cB their colours, iW (widthA, widthB, tA, tB)
 const VERT = /* glsl */`
 attribute vec3 iA; attribute vec3 iB; attribute vec3 cA; attribute vec3 cB; attribute vec4 iW; attribute float iR; attribute vec2 iO;
-uniform vec2 sgRes; uniform float sgMinPx; uniform float sgWidth; uniform float sgTaper; uniform float sgHasOcc; uniform float sgLodWidth;
+uniform vec2 sgRes; uniform float sgMinPx; uniform float sgWidth; uniform float sgTaper; uniform float sgHasOcc; uniform float sgLodWidth; uniform float sgLift;
 varying vec3 vCol; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
 void main() {
   float k = float(gl_InstanceID % SG_CLONES);                 // 0: the strand itself, 1 and 2: its children
@@ -97,7 +97,8 @@ void main() {
   side = length(side) > 1e-6 ? normalize(side) : vec3(1.0, 0.0, 0.0);
   float t = mix(iW.z, iW.w, s);
   // the strand's own width (the game's), narrowing over its last part only; times the level of detail's widening
-  float w = mix(iW.x, iW.y, s) * sgWidth * sgLodWidth * mix(1.0, sgTaper, smoothstep(0.55, 1.0, t));
+  float w = mix(iW.x, iW.y, s) * sgWidth * sgLodWidth * mix(1.0, sgTaper, smoothstep(0.55, 1.0, t))
+    * mix(0.45, 1.0, smoothstep(0.0, 0.14, t));               // finer where it leaves the skin: a hairline, not a comb
   float px = w * projectionMatrix[1][1] * 0.5 * sgRes.y / max(1e-4, -p.z);
   float cov = clamp(px / sgMinPx, 0.0, 1.0);
   float wDraw = px < sgMinPx ? w * sgMinPx / max(px, 1e-6) : w;
@@ -111,12 +112,14 @@ void main() {
   vId = fract(iR * 0.7548777 + k * 0.5698403);
   vOcc = sgHasOcc > 0.5 ? mix(iO.x, iO.y, s) * (1.0 - abs(sideOf) * 0.12) : 1.0;
   gl_Position = projectionMatrix * vec4(p, 1.0);
+  // lashes lie on the skin: their depth is taken a little nearer, so the lids never cut them short
+  if (sgLift > 0.0) { vec4 q = projectionMatrix * vec4(p + V * sgLift, 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }
 }`;
 const FRAG = /* glsl */`
 #include <common>
 #include <lights_pars_begin>
 uniform vec3 sgAmbient; uniform vec3 sgRim; uniform float sgFade; uniform float sgFadeSide; uniform float sgSpec;
-uniform float sgStochastic; uniform float sgSeed;
+uniform float sgStochastic; uniform float sgSeed; uniform float sgTone; uniform vec4 sgDye;
 varying vec3 vCol; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
 float sgHash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 // a random number per pixel, per strand and per pass (pcg3d): strands over the same pixel draw independently
@@ -155,12 +158,16 @@ void main() {
   Vp = length(Vp) > 1e-6 ? normalize(Vp) : V;
   float x = clamp(vSide, -1.0, 1.0);
   vec3 N = normalize(side * x + Vp * sqrt(max(0.0, 1.0 - x * x)));
-  float ao = mix(0.5, 1.0, smoothstep(0.0, 0.4, vT));
+  float ao = mix(0.68, 1.0, smoothstep(0.0, 0.4, vT));
   float occ = vOcc;
   // the file's colour turned a little warmer at the same brightness: the exported strand colours are a greyish olive
   // (the game tints them again in its own hair shader); hair pigment absorbs blue and green most, so brown reads brown
   vec3 warm = vCol * SG_WARM;
   vec3 col = warm * (dot(vCol, vec3(0.2126, 0.7152, 0.0722)) / max(1e-5, dot(warm, vec3(0.2126, 0.7152, 0.0722))));
+  // sgTone: darker than the file (lashes: the export gives them the scalp hair's mean colour). sgDye: another hair
+  // colour (rgb) over the file's own light and dark (a = the file's mean brightness, 0 for none)
+  if (sgDye.a > 0.0) col = sgDye.rgb * clamp(dot(vCol, vec3(0.2126, 0.7152, 0.0722)) / sgDye.a, 0.45, 2.2);
+  col *= sgTone;
   vec3 outC = (sgAmbient + ambientLightColor) * col * ao * mix(0.35, 1.0, occ);
   IncidentLight L;
   #if NUM_DIR_LIGHTS > 0
@@ -221,7 +228,8 @@ export function sharedUniforms(THREE) {
 export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.35, spec = 1, clones = 1} = {}) {
   const U = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
     sgWidth: {value: width}, sgTaper: {value: taper}, sgSpec: {value: spec}, sgRim: {value: new THREE.Color(0, 0, 0)},
-    sgFade: {value: 1}, sgFadeSide: {value: 0}, sgStochastic: {value: 0}, sgSeed: {value: 0}, sgHasOcc: {value: 0}, sgLodWidth: {value: 1}}]);
+    sgFade: {value: 1}, sgFadeSide: {value: 0}, sgStochastic: {value: 0}, sgSeed: {value: 0}, sgHasOcc: {value: 0}, sgLodWidth: {value: 1},
+    sgLift: {value: 0}, sgTone: {value: 1}, sgDye: {value: new THREE.Vector4(0, 0, 0, 0)}}]);
   Object.assign(U, shared);
   const m = new THREE.ShaderMaterial({uniforms: U, vertexShader: VERT, fragmentShader: FRAG, lights: true, side: THREE.DoubleSide,
     transparent: false, depthWrite: true, alphaToCoverage: !!msaa, defines: {SG_CLONES: Math.max(1, clones | 0), SG_WARM: 'vec3(1.0, 0.84, 0.7)', ...(msaa ? {} : {SG_HASHED: 1})}});
@@ -327,6 +335,17 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   geo.userData.sgLod = {strands: ns, cum, w: wSum / Math.max(1, segs * 2), K, on, cap: on ? Math.min(1, liveSegs(phone) / all) : 1};
   const mesh = new THREE.Mesh(geo, hairMaterial(THREE, shared, {msaa, clones: K}));
   mesh.material.uniforms.sgHasOcc.value = O ? 1 : 0;
+  if (slot === 'lashes') { mesh.material.uniforms.sgTone.value = 0.3; mesh.material.uniforms.sgLift.value = 0.0012; }
+  // where the strands leave the skin (viewer.js shades the scalp there), their mean colour and brightness
+  const every = Math.max(1, Math.ceil(ns / 30000)), roots = new Float32Array(Math.ceil(ns / every) * 3), mean = [0, 0, 0];
+  for (let i = 0, n = 0; i < ns; i += every, n += 3) {
+    const a = idx[starts[i] * 2];
+    roots[n] = pos.getX(a); roots[n + 1] = pos.getY(a); roots[n + 2] = pos.getZ(a);
+    if (col) { mean[0] += col.getX(a); mean[1] += col.getY(a); mean[2] += col.getZ(a); }
+  }
+  const nr = roots.length / 3;
+  geo.userData.sgRoots = roots;
+  geo.userData.sgMean = col ? mean.map(x => x / nr) : [0.03, 0.02, 0.015];
   mesh.name = o.name;
   mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);
   mesh.castShadow = false; mesh.receiveShadow = false;

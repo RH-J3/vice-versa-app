@@ -126,7 +126,7 @@ export function create(ctx = {}) {
   const chars = () => host.models3d?.()?.manifest || null;
   const charOf = w => (chars()?.web3d !== false && chars()?.chars?.[w]) || null;
   // HD+ is High with the shell's 'hdplus' choice (CONTRACT.md 15), read only when the manifest's tier format is known
-  let hdPlus = ctx.prefs?.get?.('hdplus', false) === true;
+  let hdPlus = ctx.prefs?.get?.('hdplus', true) === true;   // EXTRAS: the full models are the default wherever High is
   const hdplus = () => !!(hdPlus && M?.S.hdplusOk(chars()));
   // an Item's 3D entry (data.js), else the page's parsed manifest entry
   function itemOf(id) {
@@ -301,7 +301,7 @@ export function create(ctx = {}) {
     quality = normQ(host.quality?.() || quality);
     let v;
     try {
-      v = new P.V.Viewer(dom.canvas, {view: [0.62, 0.1, 1], quality: quality === 'hdp' ? 'hd' : quality, floor: true, backdrop: 'wardrobe', backdropButton: false, backdropAuto: false, onDemand: true,
+      v = new P.V.Viewer(dom.canvas, {view: [0.62, 0.1, 1], quality: quality === 'hdp' ? 'hd' : quality, floor: true, maxRatio: phone() ? 2.5 : 2, maxTexture: phone() ? 1024 : 0, backdrop: 'wardrobe', backdropButton: false, backdropAuto: false, onDemand: true,
         hair: () => false, onTick: tick, onChange: drawn});
     } catch (e) {
       note(t(e?.code === 'webgl' ? 'This browser can’t show 3D models (WebGL is off or not supported).' : 'The 3D viewer couldn’t start in this browser.'));
@@ -315,7 +315,7 @@ export function create(ctx = {}) {
     const {THREE, S, H} = P;
     hairShared = H.sharedUniforms(THREE);
     slicer = S.createSlicer({budget: 8});
-    cache ||= new S.ByteLRU(S.CACHE_BYTES[quality === 'hdp' ? 'hd' : quality] || S.CACHE_BYTES.web, {onEvict: e => freeTemplate(e)});
+    cache ||= new S.ByteLRU(S.CACHE_BYTES[phone() && quality !== 'simple' ? 'phone' : quality === 'hdp' ? 'hd' : quality] || S.CACHE_BYTES.web, {onEvict: e => freeTemplate(e)});
     queue ||= S.createQueue({fetch: (src, o) => P.V.fetchModel(src, o)});
     // the viewer's meshopt decoder, in slices: each buffer view waits for the frame's budget first
     const dec = view.loader?.meshoptDecoder;
@@ -570,11 +570,29 @@ export function create(ctx = {}) {
         const segs = H.countSegments(obj);
         if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: v.quality !== 'simple', tier, phone: phone(), yieldFn: () => slicer.yield()});
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); }
+        // where this file's scalp hair starts, in the space every file shares (scalpShade below)
+        const roots = [];
+        if (segs) {
+          obj.updateMatrixWorld(true);
+          const p = new THREE.Vector3();
+          obj.traverse(o => {
+            const from = o.geometry?.userData?.sgRoots;
+            if (!from) return;
+            const kind = o.userData.sgHair, buzz = kind === 'brows' && from.length > 6000;   // Jason's buzz cut ships as brows
+            const at = new Float32Array(from.length);
+            for (let i = 0; i < from.length; i += 3) p.set(from[i], from[i + 1], from[i + 2]).applyMatrix4(o.matrixWorld).toArray(at, i);
+            roots.push({kind: kind === 'lashes' || (kind === 'brows' && !buzz) ? 'brow' : kind, points: at, mean: o.geometry.userData.sgMean, geometry: o.geometry});
+            o.geometry.userData.sgRoots = at;
+            // the brows sit about 2 cm over the lashes: that is where the skin is marked as brow (viewer-look.js BROW)
+            if (kind === 'lashes') for (let i = 1; i < at.length; i += 3) at[i] += 0.019 + 0.006 * ((i % 7) / 6 - 0.5);
+            o.geometry.userData.sgBrow = kind === 'lashes' ? 1 : kind === 'brows' && !buzz ? 2 : 0;
+          });
+        }
         V.shareTree(obj);
         await L.uploadTextures(v.renderer, obj, slicer);
         try { if (v.renderer && v === view) await Promise.race([v.renderer.compileAsync(obj, v.camera, v.scene), new Promise(r => setTimeout(r, 1500))]); } catch { /* compiled when drawn */ }
         const bytes = S.estimateBytes(obj);
-        const entry = {root: obj, bytes, tier, segs, url: src.url};
+        const entry = {root: obj, bytes, tier, segs, roots, url: src.url};
         if (v !== view) { freeTemplate(entry); throw abortErr(); }
         cache.set(key, entry, bytes);
         return entry;
@@ -631,8 +649,10 @@ export function create(ctx = {}) {
     if (!el || paused) return;
     C = charOf(w);
     if (!C) {
-      if (!host.models3d?.() && host.loadModels3d) { waitModels = w; note(t('Loading the 3D model…')); try { host.loadModels3d(); } catch { /* the page says why */ } }
-      else if (host.models3d?.()?.failed) note(t('Couldn’t get the model. Check your internet connection and try again.'), true);
+      const m = host.models3d?.();
+      if (!m && host.loadModels3d) { waitModels = w; note(t('Loading the 3D model…')); try { host.loadModels3d(); } catch { /* the page says why */ } }
+      else if (m && !m.manifest && !m.failed && !m.error) { waitModels = w; note(t('Loading the 3D model…')); }   // on its way already
+      else if (m?.failed || m?.error) note(t('Couldn’t get the model. Check your internet connection and try again.'), true);
       return;
     }
     waitModels = null;
@@ -663,7 +683,8 @@ export function create(ctx = {}) {
         hairT[0] ? template(hairT[0].src, 'web', {signal, priority: -5}).catch(e => { if (isAbort(e)) throw e; return null; }) : null]);
       if (cj !== charJob || v !== view) throw abortErr();
       clearAll();
-      const U = L.pieceUniforms(THREE);
+      const U = L.pieceUniforms(THREE, {scalp: true});
+      U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0;
       const obj = instance(eb, U, {base: true});
       v.useBase(obj, {meshLayers: C.layers || {}});
       base = {key: eb.key, tier: 'web', uniforms: U, src: C.base};
@@ -745,6 +766,32 @@ export function create(ctx = {}) {
       o.visible = show; o.userData.sgHidden = !show;
     });
     attachLoose();
+    scalpSoon();
+  }
+  // the skin under the hair shown, darkened towards the hair's colour where strands start (viewer-look.js scalpShade)
+  let scalpKey = '', scalpTimer = 0;
+  function scalpSoon() { clearTimeout(scalpTimer); scalpTimer = setTimeout(scalpNow, 30); }
+  function scalpNow() {
+    if (!view?.renderer || !base) return;
+    const worn = [], brows = [], seen = new Set();
+    const add = root => root?.traverse(o => {
+      const g = o.geometry, at = g?.userData?.sgRoots, k = o.userData?.sgHair;
+      if (!at || !k || o.userData.sgHidden || o.visible === false || seen.has(at)) return;
+      seen.add(at);
+      if (g.userData.sgBrow) { if (g.userData.sgBrow === 1) brows.push({points: at}); return; }
+      // the thinned tiers keep a share of the strands: each stands for more of them. A beard shades less than a scalp
+      const all = g.userData.sgLod?.strands || at.length / 3;
+      worn.push({points: at, scale: (all / (at.length / 3)) * (k === 'beard' ? 0.07 : 1) * (all < 8000 ? 3 : 1), mean: g.userData.sgMean, n: k === 'beard' ? 0 : at.length});
+    });
+    for (const s of view.slots.values()) add(s.root);
+    const key = `${base.key}|${[...worn, ...brows].map(w => aid(w.points)).join()}`;
+    if (key === scalpKey) return;
+    scalpKey = key;
+    M.L.scalpShade(M.THREE, view.base.root, worn);
+    M.L.scalpShade(M.THREE, view.base.root, brows, {attr: 'sgbrow', ...M.L.BROW});
+    const top = worn.filter(w => w.n).sort((a, b) => b.n - a.n)[0] || worn[0];
+    if (top && base.uniforms.sgScalpCol) base.uniforms.sgScalpCol.value.setRGB(...top.mean.map((x, i) => x * [0.75, 0.6, 0.5][i]));
+    view.render();
   }
 
   // ---- dressing
@@ -892,15 +939,17 @@ export function create(ctx = {}) {
   const COVER = Object.freeze({cell: 0.02, near: 0.03, side: 0.012, under: 0.02, facing: 0.5});
   const coverCache = new Map();
   let coverRun = 0, coverBusy = false, coverTimer = 0;
-  function coverSoon() { clearTimeout(coverTimer); coverTimer = setTimeout(() => { coverAll().catch(e => { coverBusy = false; if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
+  let coverMiss = 0;
+  function coverSoon() { clearTimeout(coverTimer); coverTimer = setTimeout(() => { coverAll().catch(e => { coverBusy = false; if (e instanceof TypeError && coverMiss++ < 5) coverSoon();         // a piece was let go meanwhile: compare what is worn now
+    else if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
   const attrIds = new WeakMap();
   let attrNext = 0;
-  const aid = a => { let x = attrIds.get(a); if (!x) attrIds.set(a, x = ++attrNext); return x; };
+  const aid = a => { if (!a) return 0; let x = attrIds.get(a); if (!x) attrIds.set(a, x = ++attrNext); return x; };
   const hk = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0;
   const seeThrough = m => [].concat(m.material || []).some(x => x && (x.transparent || x.alphaTest > 0 || x.opacity < 1));
   function meshesUnder(root, skip) {
     const out = [];
-    const walk = o => { if (o !== root && skip.has(o)) return; if (o.isMesh && o.geometry?.index && !o.userData.sgHair && !o.geometry.isInstancedBufferGeometry) out.push(o); for (const c of o.children) walk(c); };
+    const walk = o => { if (o !== root && skip.has(o)) return; if (o.isMesh && o.geometry?.index && o.geometry.getAttribute('position') && !o.userData.sgHair && !o.geometry.isInstancedBufferGeometry) out.push(o); for (const c of o.children) walk(c); };
     walk(root);
     return out;
   }
@@ -908,6 +957,7 @@ export function create(ctx = {}) {
   function shellOf(m, Rinv) {
     const {THREE} = M, g = m.geometry, mm = new THREE.Matrix4().multiplyMatrices(Rinv, m.matrixWorld), key = mm.elements.map(x => x.toFixed(5)).join(',');
     const pa = g.getAttribute('position');
+    if (!pa) throw abortErr();                       // let go while the pieces were being compared: the next round has it
     if (pa.sgShell?.key === key) return pa.sgShell;
     const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), n = pos.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
     const p = new THREE.Vector3(), q = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(mm);
@@ -1221,7 +1271,7 @@ export function create(ctx = {}) {
   let hdRunning = 0;
   function cancelHd() {
     for (const j of hdJobs.values()) j.ctl.abort();
-    hdJobs.clear(); hdRunning = 0;
+    hdJobs.clear(); hdRunning = 0; hdUnguard();
     hd.done = hd.total = 0;
   }
   // the default hair's tier: the HD+ scalp's when it is added over the web hair, else the hair file's
@@ -1247,9 +1297,9 @@ export function create(ctx = {}) {
       ask(k, s.tier, tt && {kind, id: s.id, piece: true, tier: tt.tier, src: tt.src, size: tt.src.size, area: kind === 'garment' ? areaOf(k) : 0});
     }
     // the default hair: HD+ as scalp and face files (scalp alone over the web hair's brows and lashes when the page
-    // has no face file), hd as one file. Never HD+ strand hair on a phone: the heaviest part of the tier
+    // has no face file), hd as one file. A phone draws a share of the strands while the view moves (viewer-hair.js liveSegs)
     if (C.hair) {
-      const ht = best(C.hair, phone() ? {hdplus: false} : {});
+      const ht = best(C.hair);
       const face = C.hair.hdpFace || C.hair.hdp?.face || null;
       ask('hair', hairTier(), ht && {kind: ht.tier === 'hdp' ? 'face' : 'hair', hair: true, tier: ht.tier, src: ht.src, face: ht.tier === 'hdp' && face?.url ? face : null, size: ht.src.size});
     }
@@ -1259,10 +1309,19 @@ export function create(ctx = {}) {
       if (!keep) { j.ctl.abort(); hdJobs.delete(k); }
     }
     for (const [k, j] of plan) if (!hdJobs.has(k)) hdJobs.set(k, {...j, key: k, ctl: new AbortController(), state: 'queued'});
+    if (plan.size) hdGuard();
     pumpHd();
   }
+  // the full models marked while they come in, as every other load is: a page that ends meanwhile starts one level lower
+  let hdMark = null;
+  function hdGuard() {
+    if (hdMark || !host.guard) return;
+    const mark = hdMark = {done: null, over: false};
+    Promise.resolve(host.guard('people')).then(d => { mark.done = typeof d === 'function' ? d : () => {}; if (mark.over) mark.done(); }, () => {});
+  }
+  function hdUnguard() { const m = hdMark; if (!m) return; hdMark = null; m.over = true; m.done?.(); }
   function pumpHd() {
-    const count = () => { hd.total = hdJobs.size; hd.done = [...hdJobs.values()].filter(j => j.state === 'done').length; emitProgress(); };
+    const count = () => { hd.total = hdJobs.size; hd.done = [...hdJobs.values()].filter(j => j.state === 'done').length; emitProgress(); if (hd.done >= hd.total) hdUnguard(); };
     const order = M.S.hdOrder([...hdJobs.values()].filter(j => j.state === 'queued'));
     while (hdRunning < M.S.PARALLEL.hd && order.length) {
       const j = order.shift();
@@ -1287,7 +1346,7 @@ export function create(ctx = {}) {
     return b.isEmpty() ? 0 : b.getSize(new M.THREE.Vector3()).length();
   }
   function overBudget() {
-    const cap = M.S.GPU_BUDGET.hd;
+    const cap = M.S.GPU_BUDGET[phone() ? 'phone' : 'hd'];
     return stats().gpuBytes > cap;
   }
   async function hdOne(j, signal) {
@@ -1295,7 +1354,8 @@ export function create(ctx = {}) {
     if (j.kind === 'base') {
       const e = await template(j.src, 'hd', {signal, priority: 0, kind: 'base'});
       if (signal.aborted || v !== view || !base) throw abortErr();
-      const U = L.pieceUniforms(THREE);
+      const U = L.pieceUniforms(THREE, {scalp: true});
+      U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0;
       U.sgFade.value = 0;
       const obj = instance(e, U, {base: true});
       const r = v.replaceBase(obj, {meshLayers: C.layers || {}});
@@ -1632,7 +1692,7 @@ export function create(ctx = {}) {
     // Simple is set when a view is made (no smoothing), so going in or out of it makes the view again
     if ((before === 'simple') !== (next === 'simple')) { await rebuild(); return; }
     view.setTier(next === 'hdp' ? 'hd' : next);
-    cache.max = M.S.CACHE_BYTES[next === 'hdp' ? 'hd' : next] || cache.max;
+    cache.max = M.S.CACHE_BYTES[phone() && next !== 'simple' ? 'phone' : next === 'hdp' ? 'hd' : next] || cache.max;
     if (hdWanted()) startHd();
     else await downToWeb();
     hdBadge();
@@ -1684,6 +1744,7 @@ export function create(ctx = {}) {
     fades.clear(); cam.tween = null;
     still.obj?.dispose(); still.obj = null; still.go = false;
     idle.rig?.forget(); idle.rig = null; idle.roots = []; idle.active = false; idle.amp = 0; idle.rebind = true;
+    clearTimeout(scalpTimer); scalpKey = '';
     coverRun++; coverBusy = false; clearTimeout(coverTimer); coverCache.clear();
     if (contact) { for (const m of [contact.body, ...contact.feet]) { m.geometry.dispose(); m.material.dispose(); } contact.tex.dispose(); contact = null; }
     if (view) { try { view.dispose(); } catch { /* gone already */ } }
@@ -1702,10 +1763,12 @@ export function create(ctx = {}) {
     try { if (typeof host.lost === 'function') again = !!host.lost(lostQ); } catch { /* the page's rule failed: keep ours */ }
     emit('viewer:lost', {quality: lostQ});
     teardown();
-    if (again) { quality = 'simple'; lostNote = t('The 3D view ran out of memory, so it’s on Simple quality now.'); note(lostNote); setTimeout(() => { if (!disposed) setCharacter(who, {shape}).then(() => setTimeout(() => { if (lostNote) { lostNote = ''; note(''); } }, 6000)); }, 0); }
+    if (again) { quality = normQ(host.quality?.() || 'simple'); if (quality === normQ(lostQ)) quality = 'simple'; lostNote = t(quality === 'simple' ? 'The 3D view ran out of memory, so it’s on Simple quality now.' : 'The 3D view ran out of memory, so it’s a little less detailed now.'); note(lostNote); setTimeout(() => { if (!disposed) setCharacter(who, {shape}).then(() => setTimeout(() => { if (lostNote) { lostNote = ''; note(''); } }, 6000)); }, 0); }
     else note(t('The 3D view ran out of memory. Close other programs or browser tabs, then load it again.'), true);
   }
   function onHostUpdate() {
+    const m3 = waitModels ? host.models3d?.() : null;
+    if (m3 && !m3.manifest && (m3.failed || m3.error)) { waitModels = null; note(t('Couldn’t get the model. Check your internet connection and try again.'), true); }
     if (waitModels && host.models3d?.()?.manifest) { const w = waitModels; waitModels = null; setCharacter(w, {shape}); return; }
     const hq = normQ(host.quality?.() || quality);
     if (hq !== quality && !(quality === 'hdp' && hq === 'hd')) setQuality(hq);

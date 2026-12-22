@@ -375,8 +375,11 @@ export class Viewer {
   // quality: 'hd' (full pixel ratio, sharper shadows) or 'web' (phones). spin: turn slowly on its own (a turntable)
   // backdrop: 'wardrobe', 'garage' or null, the game room drawn around the subject (BACKDROPS below); a viewer with a
   // floor gets the wardrobe unless it says otherwise
-  constructor(host, {onChange, view = [0.55, 0.28, 1], quality, spin = false, lights = 'studio', floor = true, backdrop, hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true} = {}) {
+  constructor(host, {onChange, view = [0.55, 0.28, 1], quality, spin = false, lights = 'studio', floor = true, backdrop, hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true, maxRatio = 0, maxTexture = 0} = {}) {
     this.host = host;
+    // EXTRAS: a view with its own limits (the character views): the most pixels per CSS pixel, the largest picture a side
+    this.maxRatio = Number(maxRatio) || 0;
+    this.maxTexture = Number(maxTexture) || 0;
     this.hairMaker = typeof hair === 'function' ? hair : null;
     this.onDemand = !!onDemand;
     this.onTick = typeof onTick === 'function' ? onTick : null;
@@ -563,7 +566,8 @@ export class Viewer {
         o.castShadow = true;
         o.receiveShadow = true;
         for (const m of [].concat(o.material || [])) {
-          if (this.quality === 'simple') for (const v of Object.values(m)) if (v?.isTexture && !small.has(v)) { small.add(v); shrinkTexture(v, SIMPLE_TEX); }
+          const most = this.quality === 'simple' ? SIMPLE_TEX : this.maxTexture;
+          if (most) for (const v of Object.values(m)) if (v?.isTexture && !small.has(v)) { small.add(v); shrinkTexture(v, most); }
           for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'specularIntensityMap', 'specularColorMap']) if (m[k]) m[k].anisotropy = this.anisotropy;
           if ('envMapIntensity' in m) m.envMapIntensity = 1;
         }
@@ -1056,7 +1060,7 @@ export class Viewer {
   }
   // the drawing's pixel ratio: 1 on Simple, else the screen's, up to 1.5 (Normal) or 2 (High, not on a weak graphics
   // chip). The car views draw finer on High (Showroom.mmRatio)
-  mmRatio() { return this.quality === 'simple' ? 1 : Math.min(window.devicePixelRatio || 1, this.quality === 'hd' && !lowEnd() ? 2 : 1.5); }
+  mmRatio() { return this.quality === 'simple' ? 1 : this.maxRatio && this.quality === 'hd' ? Math.min(window.devicePixelRatio || 1, this.maxRatio) : Math.min(window.devicePixelRatio || 1, this.quality === 'hd' && !lowEnd() ? 2 : 1.5); }
   resize() {
     if (!this.renderer) return;
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
