@@ -315,7 +315,7 @@ export function create(ctx = {}) {
     const {THREE, S, H} = P;
     hairShared = H.sharedUniforms(THREE);
     slicer = S.createSlicer({budget: 8});
-    cache ||= new S.ByteLRU(S.CACHE_BYTES[phone() && quality !== 'simple' ? 'phone' : quality === 'hdp' ? 'hd' : quality] || S.CACHE_BYTES.web, {onEvict: e => freeTemplate(e)});
+    cache ||= new S.ByteLRU(S.CACHE_BYTES[phone() && quality !== 'simple' ? 'phone' : quality === 'hdp' ? 'hd' : quality] || S.CACHE_BYTES.web, {keep: 6000, onEvict: e => freeTemplate(e)});
     queue ||= S.createQueue({fetch: (src, o) => P.V.fetchModel(src, o)});
     // the viewer's meshopt decoder, in slices: each buffer view waits for the frame's budget first
     const dec = view.loader?.meshoptDecoder;
@@ -766,7 +766,33 @@ export function create(ctx = {}) {
       o.visible = show; o.userData.sgHidden = !show;
     });
     attachLoose();
+    dyeNow();
     scalpSoon();
+  }
+  // another colour on the hair shown: {hair, beard}, each '#rrggbb' or null for the file's own (the barber's colours are
+  // a shade of their own in the game, not part of a hairstyle's file). Kept for what is put on later
+  let dyed = {hair: null, beard: null};
+  const DYE = 0.42;                              // a swatch shows hair in light; the strands themselves are darker
+  // a strong colour is taken darker still: lit, a red as light as a blonde glows
+  const tone = (x, k) => { if (!x) return null; const c = new M.THREE.Color(x), hi = Math.max(c.r, c.g, c.b); return c.multiplyScalar(k * (hi ? 1 - 0.5 * (hi - Math.min(c.r, c.g, c.b)) / hi : 1)); };
+  const isDye = x => /^#[0-9a-f]{6}$/i.test(x || '');
+  // Jason's buzz cuts ship as brows; so does the stubble of his own head (own), which keeps its colour
+  const hairKind = (o, own) => { const k = o.userData?.sgHair; return k === 'beard' ? 'beard' : k === 'hair' || (!own && k === 'brows' && o.geometry?.userData?.sgBrow === 0) ? 'hair' : ''; };
+  function dye(o = {}) {
+    dyed = {hair: isDye(o.hair) ? o.hair : null, beard: isDye(o.beard) ? o.beard : null};
+    if (!view?.renderer) return;
+    dyeNow(); scalpKey = ''; scalpNow(); view.render();
+  }
+  function dyeNow() {
+    if (!M || !view) return;
+    const rgb = {hair: tone(dyed.hair, DYE), beard: tone(dyed.beard, DYE)};
+    for (const [slot, s] of view.slots) s.root?.traverse(o => {
+      const u = o.material?.uniforms?.sgDye;
+      if (!u) return;
+      const c = rgb[hairKind(o, slot === 'base-hair')], m = o.geometry?.userData?.sgMean;
+      if (c && m) u.value.set(c.r, c.g, c.b, Math.max(1e-4, m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722));
+      else u.value.set(0, 0, 0, 0);
+    });
   }
   // the skin under the hair shown, darkened towards the hair's colour where strands start (viewer-look.js scalpShade)
   let scalpKey = '', scalpTimer = 0;
@@ -774,23 +800,25 @@ export function create(ctx = {}) {
   function scalpNow() {
     if (!view?.renderer || !base) return;
     const worn = [], brows = [], seen = new Set();
-    const add = root => root?.traverse(o => {
+    const add = (root, own) => root?.traverse(o => {
       const g = o.geometry, at = g?.userData?.sgRoots, k = o.userData?.sgHair;
       if (!at || !k || o.userData.sgHidden || o.visible === false || seen.has(at)) return;
       seen.add(at);
       if (g.userData.sgBrow) { if (g.userData.sgBrow === 1) brows.push({points: at}); return; }
       // the thinned tiers keep a share of the strands: each stands for more of them. A beard shades less than a scalp
       const all = g.userData.sgLod?.strands || at.length / 3;
+      // the skin takes one colour: under dyed hair, stubble in its own colour would get the dye's (a blue lip)
+      if (dyed.hair && (own || k === 'beard')) return;
       worn.push({points: at, scale: (all / (at.length / 3)) * (k === 'beard' ? 0.07 : 1) * (all < 8000 ? 3 : 1), mean: g.userData.sgMean, n: k === 'beard' ? 0 : at.length});
     });
-    for (const s of view.slots.values()) add(s.root);
+    for (const [slot, s] of view.slots) add(s.root, slot === 'base-hair');
     const key = `${base.key}|${[...worn, ...brows].map(w => aid(w.points)).join()}`;
     if (key === scalpKey) return;
     scalpKey = key;
     M.L.scalpShade(M.THREE, view.base.root, worn);
     M.L.scalpShade(M.THREE, view.base.root, brows, {attr: 'sgbrow', ...M.L.BROW});
     const top = worn.filter(w => w.n).sort((a, b) => b.n - a.n)[0] || worn[0];
-    if (top && base.uniforms.sgScalpCol) base.uniforms.sgScalpCol.value.setRGB(...top.mean.map((x, i) => x * [0.75, 0.6, 0.5][i]));
+    if (top && base.uniforms.sgScalpCol) base.uniforms.sgScalpCol.value.setRGB(...(dyed.hair ? tone(dyed.hair, 1).toArray() : top.mean).map((x, i) => x * [0.75, 0.6, 0.5][i]));
     view.render();
   }
 
@@ -937,6 +965,7 @@ export function create(ctx = {}) {
   // piece's edge (a hem, a cuff, an open front). A triangle with all three
   // covered isn't drawn (Viewer.cull, sgCover). Once per pair of files, in slices; see-through outer pieces never hide.
   const COVER = Object.freeze({cell: 0.02, near: 0.03, side: 0.012, under: 0.02, facing: 0.5});
+  const PATCH = Object.freeze({most: 0.12, edge: 0.12});    // the largest patch closed (its share of the piece), and how much of it may lie at an edge
   const coverCache = new Map();
   let coverRun = 0, coverBusy = false, coverTimer = 0;
   let coverMiss = 0;
@@ -991,11 +1020,36 @@ export function create(ctx = {}) {
       const l = S.cells.get(hk(cx + i, cy + j, cz + k));
       if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2) { d2 = e; best = v; } }
     }
-    if (best < 0 || S.edge[best] || !S.normals) return false;
+    if (best < 0 || !S.normals) return 0;
+    if (S.edge[best]) return 2;
     const dx = x - S.P[best * 3], dy = y - S.P[best * 3 + 1], dz = z - S.P[best * 3 + 2];
     const d = dx * S.N[best * 3] + dy * S.N[best * 3 + 1] + dz * S.N[best * 3 + 2];
-    if (nx * S.N[best * 3] + ny * S.N[best * 3 + 1] + nz * S.N[best * 3 + 2] < COVER.facing) return false;
-    return d > -COVER.under && d2 - d * d < COVER.side * COVER.side;
+    if (nx * S.N[best * 3] + ny * S.N[best * 3 + 1] + nz * S.N[best * 3 + 2] < COVER.facing) return 0;
+    return d > -COVER.under && d2 - d * d < COVER.side * COVER.side ? 1 : 0;
+  }
+  // a loose sleeve under a slim one: folds that stand out further than covered() looks come through as patches. Vertices
+  // left over (cov 0) that hang together and are shut in by covered ones, away from the outer piece's edges (2), are
+  // covered as well. Ends with 0 and 1 only
+  function closePatches(g, cov) {
+    const n = cov.length, pos = g.getAttribute('position'), ix = g.userData.sgAll || g.index.array, up = new Int32Array(n), weld = new Map();
+    for (let i = 0; i < n; i++) { const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`, w = weld.get(k); if (w == null) weld.set(k, i); up[i] = w ?? i; }
+    const at = up.slice();                       // the vertices at one point are one
+    const top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    // narrow necks first: a vertex with most of its neighbours covered goes with them
+    for (let n4 = 0; n4 < 4; n4++) {
+      const near = new Uint16Array(n), on = new Uint16Array(n), hit = [];
+      for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = at[ix[t + e]], b = at[ix[t + (e + 1) % 3]]; near[a]++; near[b]++; if (cov[b] === 1) on[a]++; if (cov[a] === 1) on[b]++; }
+      for (let i = 0; i < n; i++) if (cov[i] === 0 && on[at[i]] * 2 >= near[at[i]] && near[at[i]]) hit.push(i);
+      if (!hit.length) break;
+      for (const i of hit) cov[i] = 1;
+    }
+    for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = ix[t + e], b = ix[t + (e + 1) % 3]; if (cov[a] !== 1 && cov[b] !== 1) up[top(a)] = top(b); }
+    const shut = new Set();                      // patches with a covered vertex beside them (a button on an open front has none)
+    for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = ix[t + e], b = ix[t + (e + 1) % 3]; if ((cov[a] === 1) !== (cov[b] === 1)) shut.add(top(cov[a] === 1 ? b : a)); }
+    const all = new Map();
+    for (let i = 0; i < n; i++) if (cov[i] !== 1) { const k = top(i), x = all.get(k) || [0, 0]; x[0]++; if (cov[i] === 2) x[1]++; all.set(k, x); }
+    for (let i = 0; i < n; i++) if (cov[i] !== 1) { const [size, edge] = all.get(top(i)); cov[i] = shut.has(top(i)) && size < n * PATCH.most && edge <= size * PATCH.edge ? 3 : 0; }
+    for (let i = 0; i < n; i++) if (cov[i] === 3) cov[i] = 1;
   }
   async function coverAll() {
     const v = view, run = ++coverRun;
@@ -1026,9 +1080,11 @@ export function create(ctx = {}) {
           if (ins && ins.getX(i) < 0.5) continue;
           p.fromBufferAttribute(pos, i).applyMatrix4(mm);
           nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-          for (const S of shells) if (covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z)) { cov[i] = 1; break; }
+          for (const S of shells) { const c = covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z); if (c === 1) { cov[i] = 1; break; } if (c) cov[i] = c; }
           if ((i & 2047) === 2047) { await slicer.yield(); if (run !== coverRun || v !== view) return; }
         }
+        if (ins) for (let i = 0; i < cov.length; i++) if (ins.getX(i) < 0.5) cov[i] = 2;     // hands and face stay
+        closePatches(g, cov);
         if (coverCache.size > 64) coverCache.delete(coverCache.keys().next().value);
         coverCache.set(key, cov);
       }
@@ -1043,25 +1099,39 @@ export function create(ctx = {}) {
   // INSET for every layer of clothing over it, as the game's layer masks say (a piece covers another when it gives a
   // mask for that one's layer); the body by one more step where a piece covers its layer (not its hands and face)
   const INSET = 0.006, INSET_MAX = 0.015;
+  // an accessory the size of a chest (a plate carrier, a backpack), not a watch or a pair of glasses
+  const torso = new WeakMap();
+  function onTorso(root) {
+    if (!torso.has(root)) {
+      const b = new M.THREE.Box3(), d = new M.THREE.Vector3();
+      root.traverse(o => { if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox); } });
+      b.getSize(d); const [, mid, most] = [d.x, d.y, d.z].sort((x, y) => x - y);
+      torso.set(root, !b.isEmpty() && mid > 0.22 && most > 0.3);
+    }
+    return torso.get(root);
+  }
   function layering() {
     const v = view;
     if (!v?.base) return;
-    const list = [];
-    for (const s of v.slots.values()) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
+    const list = [], GEAR = 0.02;
+    let gear = 0;
+    for (const [id, s] of v.slots) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({gear: itemOf(id)?.part === 'accessory' && onTorso(s.root), layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
     const covers = (a, layer) => a.hides.includes(layer);
     for (let n = 0; n < list.length; n++) {
       let moved = false;
       for (const a of list) for (const b of list) if (a !== b && covers(a, b.layer) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
       if (!moved) break;
     }
-    for (const x of list) x.U.sgInset.value = Math.min(INSET_MAX, x.up * INSET);
+    // a plate carrier, a bag: over the clothes though no mask says so, unless a piece covers it
+    if (list.some(x => x.gear && !x.up)) gear = GEAR;
+    for (const x of list) x.U.sgInset.value = Math.min(INSET_MAX, x.up * INSET) + (x.gear ? 0 : gear);
     // the body: per mesh, one step under the deepest piece that covers its layer
     v.base.root.traverse(o => {
       if (!o.isMesh || !o.material) return;
       const layer = o.userData.sgLayer;
       let up = -1;
       if (layer) for (const x of list) if (covers(x, layer)) up = Math.max(up, x.up);
-      for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = up < 0 ? 0 : Math.min(INSET_MAX, (up + 1) * INSET); }
+      for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = (up < 0 ? 0 : Math.min(INSET_MAX, (up + 1) * INSET) + 0.006) + gear; }
     });
   }
   // the colour a piece is dyed with. A few files say their colour is in the picture while there is none or it is plain white, and
@@ -1599,9 +1669,28 @@ export function create(ctx = {}) {
     const bar = dom.view?.querySelector('.wdx-cams')?.offsetHeight || 0;
     return {bottom: Math.min(0.3, bar / H), top: Math.min(0.08, (H < 440 ? 24 : 40) / H)};
   }
+  // a view of a host's own instead of the presets (stage.js): {on: 'body' | 'head', fit: metres shown between the parts of
+  // the view it covers, top, bottom: those parts in pixels, az, el: degrees, fov}. Kept through resizes; null: the presets
+  let own = null;
+  function frame(o, {instant = false} = {}) {
+    own = o || null;
+    cam.moved = false;
+    if (view?.renderer && base) camera(cam.preset, {instant});
+  }
+  function ownView(at) {
+    const {THREE} = M, H = Math.max(1, dom.canvas?.clientHeight || 1), top = own.top || 0, bottom = own.bottom || 0, free = Math.max(H * 0.25, H - top - bottom);
+    const tall = own.fit * H / free, box = bodyBox(), target = box.getCenter(new THREE.Vector3());
+    if (own.on === 'head') { const p = at('SKEL_Head'); if (p) { target.copy(p); target.y += 0.07; } }
+    target.y += (own.up || 0) - tall * (bottom - top) / 2 / H;
+    const cam3 = view.camera;
+    if (cam3.fov !== own.fov) { cam3.fov = own.fov; cam3.updateProjectionMatrix(); }
+    const dist = tall / 2 / Math.tan(THREE.MathUtils.degToRad(own.fov) / 2), a = THREE.MathUtils.degToRad(own.az || 0), e = THREE.MathUtils.degToRad(own.el || 0);
+    return {target, dist, position: target.clone().add(new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(dist))};
+  }
   function viewOf(name) {
     const {THREE, C: Cm} = M;
     const at = n => { const b = view.base?.bones.get(n); return b ? b.getWorldPosition(new THREE.Vector3()) : null; };
+    if (own) return ownView(at);
     return Cm.presetView(THREE, name, {at, box: bodyBox(), fov: view.camera.fov, aspect: view.camera.aspect, side: cam.side, inset: insets()});
   }
   function camera(name, {instant = false} = {}) {
@@ -1895,5 +1984,5 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {mount, setCharacter, dress, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, dispose};
+  return {mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, dye, prefetch, pause, holdPose, idle: setIdle, dispose};
 }

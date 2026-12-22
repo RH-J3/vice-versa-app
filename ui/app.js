@@ -2784,6 +2784,7 @@
     gn3dMount();                                 // Weapon parts' gun in 3D, the same way
     b3dMount();                                  // Body sliders' approximate 3D preview (GitHub #465), the same way
     nw3Mount();                                  // the new Wardrobe (preview), moved into this drawing (or closed)
+    closetMount();                               // the outfit wall and the hair card (closet.js)
     ocatMount();                                 // the classic Outfit editor's NPC clothes catalogue, moved in (or let go)
     if (main.querySelector('[data-gp3d-host]')) gpMount(); else if (GP.viewer || S.ga.pol.want) gpClose();   // the Police section's 3D preview
     if (main.querySelector('[data-ge3d-host]')) geMount(); else if (GE.viewer || S.ga.ge.want) geClose();   // the 3D garage editor
@@ -7312,6 +7313,78 @@
     if (place === 'charlooks' || place === 'modelswap') nsOpen(who, place === 'modelswap');   // 1.59.0: NPC swap, where every look swap is
     else if (place === 'experimental') findGo({tab: 'wardrobe', find: 'Experimental options'});
   }
+  // ---- The outfit wall (Saved outfits, Your outfit slots) and the hair screen (Barber): ui/closet.js draws them into
+  // [data-closet] and stages through this bridge, with the same functions the lists under them use
+  const CLO = {mod: null, run: null, failed: false, asked: false};
+  const CLO_PLAIN = {lucia: ['d2240e19', 'f53b2587'], jason: ['1a4cbff0', '7f78bcdd']};   // a plain top and trousers under a new haircut
+  const cloFile = () => slotOf(S.slot)?.file || '';
+  const cloWho = () => (S.wd.who === 'jason' ? 'jason' : 'lucia');
+  function closetMount() {
+    const el = main.querySelector('[data-closet]');
+    // the pieces' kinds (a jacket before earrings in a title) come with the 3D list: asked for once, then drawn again
+    if (el && !S.models3d?.manifest && !CLO.asked) { CLO.asked = true; Promise.resolve(m3dLoad()).catch(() => null).then(() => { if (CLO.mod) CLO.mod.sync(main.querySelector('[data-closet]'), closetHost()); }); }
+    if (CLO.mod) { CLO.mod.sync(el, closetHost()); return; }
+    if (!el || CLO.failed || CLO.run) return;
+    CLO.run = import('./closet.js' + m3dVer()).then(m => m.load().then(() => { CLO.mod = m; closetMount(); }))
+      .catch(e => { console.error('Closet:', e); CLO.failed = true; main.querySelector('[data-closet]')?.remove(); main.querySelector('.clo-list-fold')?.setAttribute('open', ''); })
+      .finally(() => { CLO.run = null; });
+  }
+  // the hair the save will hold: the Barber's picks, else what the looks hold now
+  function cloHair(who) {
+    const f = cloFile(), R = S.items[f]?.barber, c = R?.characters?.find(x => x.key === who);
+    if (!c || c.problem) return null;
+    const picks = draftOf(f).barber?.[who] || {}, kinds = {};
+    for (const k of BB_KINDS[who]) {
+      const cur = c.current?.[k], offer = R.offer?.[who]?.[k] || [], held = cur && offer.find(x => x.id === cur.id || x.wears === cur.id);
+      const block = k === 'colour' && c.lookHair && !c.lookHair.recolour && !picks.style ? ERR.save_barber_look_hair : '';
+      if (!offer.length && !cur) continue;
+      kinds[k] = {pick: picks[k] || '', block, now: cur ? {id: held?.id || cur.id, name: held?.name || cur.name || (cur.look ? T('Hair from another character’s look') : '')} : null,
+        list: offer.map(x => ({id: x.id, name: x.name, source: x.source, model: x.model || '', flat: ['style', 'beard'].includes(k) && !!S.models3d?.manifest && !w3dItem(who, x.model), sw: R.swatches?.[x.id] || null}))};
+      if (cur && !held) kinds[k].now.model = cur.id;
+    }
+    return kinds.style ? {on: wdExp() || !!bbCount(draftOf(f).barber), kinds} : null;
+  }
+  // the hair the character owns, for a save whose looks can't be read by the Barber
+  function cloOwned(who) {
+    const R = S.items[cloFile()]?.barber, rows = R?.characters?.find(x => x.key === who)?.rows || {}, sw = k => R?.swatches?.[rows[k]?.[0]]?.[0] || null;
+    return {ids: ['style', 'beard'].map(k => rows[k]?.[0]).filter(id => id && w3dItem(who, id)), dye: {hair: sw('colour'), beard: sw('beardColour')}};
+  }
+  function cloHairWhy(who) {
+    const c = S.items[cloFile()]?.barber?.characters?.find(x => x.key === who);
+    return ERR['save_' + c?.problem] || ERR.save_barber_layout;
+  }
+  function cloOutfits(who) {
+    const f = cloFile(), c = f && ofChar(f, who), plan = c && !c.problem ? ofSlotPlan(f, who) : null;
+    if (!plan) return null;
+    const names = ofTitles(c), shown = o => (names[o.id] || `${T('Outfit')} ${o.number}`) + (o.variant && OF_VARIANT[o.variant] ? ' ' + T(OF_VARIANT[o.variant]) : '');
+    // the clothes people see first, then the rest
+    const order = ['full', 'outer', 'top', 'bottom', 'feet', 'hat', 'mask', 'eyes'], at = k => { const i = order.indexOf(w3dItem(who, k.id)?.slot); return i >= 0 ? i : /corset|bustier|bralette|jacket|hoodie|vest\b/i.test(ofGarmentName(k) || '') ? 2 : 99; };
+    const words = kits => [...new Set([...kits].sort((a, b) => at(a) - at(b)).map(k => (ofGarmentName(k) || '').replace(/\s*\([^()]*\)$/, '')).filter(Boolean))];
+    const reps = c.outfits.filter(o => !o.story && ofCan(c, o)), left = ofLeft(f, who) > 0 || ofAuto(f, who).length > 0;
+    const rows = plan.rows.map(r => {
+      const h = ofSlotHeld(c, r), w = words(h.kits), lab = h.label && !['00000000', 'cbe62f7c'].includes(h.label) ? (r.edited ? oeChar(f, who)?.labels?.find(l => l.hash === h.label)?.name : r.labelName) : '';
+      const name = h.o ? shown(h.o) : lab && lab !== 'Outfit' ? lab : '', gone = r.by === 'clear' || (r.edited && !r.target);
+      // the rail's picture until the 3D one is made: the piece people see first
+      const main = [...h.kits].sort((a, b) => at(a) - at(b)).find(k => w3eThumb(who, k.id));
+      return {slot: r.slot, number: r.number, ids: gone ? [] : h.kits.map(k => k.id), pics: main && !gone ? wd3Mosaic(who, [main.id]) : '', title: name || w[0] || `${T('Outfit')} ${r.number}`, pieces: w.filter(x => x !== name && (name || x !== w[0])).slice(0, 4),
+        status: r.by === 'clear' ? 'Emptied when you save' : r.by ? 'New when you save' : '', undo: r.by === 'clear' || r.by === 'replace' ? 'keep' : r.by === 'add' ? 'unpick:' + r.outfit : '',
+        worn: !!r.worn, open: r.listed !== false && !r.unknown && !r.worn, edit: !!r.edited || (!r.by && !r.empty && !r.unknown), canEmpty: !r.worn && !r.by && !r.empty && !r.edited,
+        share: oshCan(oshResolve(`ofs:${who}:${r.slot}`)), can: !r.edited && !r.worn && r.listed !== false && !r.unknown && r.by !== 'add' && (!r.empty || r.by || left)};
+    });
+    return {rows, limit: plan.lim, choices: () => reps.map(o => { const n = words(o.garments), t = shown(o); return {id: o.id, title: t, pieces: n.slice(0, 3).join(', '), pics: wd3Mosaic(who, o.garments.map(g => g.id)), find: `${t} ${n.join(' ')}`.toLowerCase()}; })};
+  }
+  function closetHost() {
+    return {base: nw3Host(), T, esc, who: cloWho, plain: who => CLO_PLAIN[who], outfits: cloOutfits, hair: cloHair, owned: cloOwned, hairWhy: cloHairWhy, toast: (m, k) => toast(m, k),
+      wornText: who => OF_EDIT_WORN[who] || OF_EDIT_WORN.lucia,
+      setWho: who => { S.wd.who = who; S.wd.limit = WD_PAGE; wdRender(true); },
+      setSlot: (who, slot, v) => { if (v.startsWith('unpick:')) onOutfits('of-unpick', {dataset: {who, id: v.slice(7)}}); else onOutfitSlot({dataset: {ofSlot: `${who}|${slot}`}, value: v}); },
+      share: (how, who, slot) => onShare(how === 'file' ? 'osh-file' : 'osh-copy', {dataset: {key: `ofs:${who}:${slot}`}, closest: () => null}),
+      edit: (who, slot) => oeOpen(cloFile(), who, slot),
+      pickHair: (who, kind, id) => { const f = cloFile(), d = draftOf(f); if (id) { bbSetPick(f, who, kind, id); return; }
+        if (d.barber?.[who]) { delete d.barber[who][kind]; if (!Object.keys(d.barber[who]).length) delete d.barber[who]; if (!bbCount(d.barber)) delete d.barber; } },
+      expOn: () => { S.wd.exp = true; try { localStorage.setItem(WD_EXP, '1'); } catch { /* this page only */ } },
+      redraw: () => wdRender(true)};
+  }
   // after every drawing: the editor into its place, or closed when the place isn't drawn
   function nw3Mount() {
     const ph = main.querySelector('[data-wdx-host]');
@@ -10412,7 +10485,8 @@
     const story = who === 'lucia' && draftOf(s.file).storyHair?.lucia?.style ? `<p class="note">${esc('A story hairstyle is picked under Tools & hair. Picking a hairstyle or hair colour here replaces that pick.')}</p>` : '';
     // 1.60.0 (piercings): more of the shop's face piercings than a player buys can come on her face with a hair change
     const pierce = who === 'lucia' ? clPierceHtml(c) : '';
-    return intro + how + head + beardFix + several + pierce + skipped + doubled + story + BB_KINDS[who].map(k => bbSection(s, who, k, R, c, on)).join('')
+    const lists = BB_KINDS[who].map(k => bbSection(s, who, k, R, c, on)).join('');
+    return intro + how + head + beardFix + several + pierce + skipped + doubled + story + (CLO.failed ? lists : `<div data-closet="hair"></div>${wd3Fold('cloHair', 'Everything as a list', lists, 'clo-list-fold')}`)
       + `<p class="note">${esc('After loading the save, check the hair, save in the game, load again, and visit a barber once to check it still works.')}</p>`
       + `<div class="nl-stage">${wdNailsStage(s, who)}</div>`;
   }
@@ -14797,8 +14871,8 @@
     const usedSlots = plan ? Math.min(lim, plan.filled) : Math.max(0, lim - projFree), pct = lim > 0 ? Math.min(100, Math.round(100 * usedSlots / lim)) : 0;
     // 1.53.0 redesign: the outfit slots meter, then one list at a time: Ready-made outfits, Story outfits or Your outfit
     // slots (S.wd.ofView, as big toggles; Find a feature opens the right one)
-    const nStory = ofStoryList(c).length, views = [['ready', 'Ready-made outfits', 'hanger', ready.length], ...(nStory ? [['story', 'Story outfits', 'flag', nStory]] : []), ['slots', 'Your outfit slots', 'grid', occupied.length]];
-    const view = views.some(v => v[0] === S.wd.ofView) ? S.wd.ofView : 'ready';
+    const nStory = ofStoryList(c).length, views = [['slots', 'Your outfit slots', 'grid', occupied.length], ['ready', 'Ready-made outfits', 'hanger', ready.length], ...(nStory ? [['story', 'Story outfits', 'flag', nStory]] : [])];
+    const view = views.some(v => v[0] === S.wd.ofView) ? S.wd.ofView : 'slots';
     const viewBar = `<div class="wd3-views" role="group" aria-label="${esc(T('Which outfits'))}">${views.map(([k, label, icon, n]) => `<button type="button" class="wd3-view${view === k ? ' is-on' : ''}" data-act="wd-ofview" data-v="${k}" aria-pressed="${view === k}">
         ${ic(icon)}<span class="wd3-view-lbl">${esc(label)}</span><span class="wd3-view-n" data-no-i18n>${nf.format(n)}</span></button>`).join('')}</div>`;
     const readyView = `<div class="of-ready" id="of-ready"><h4>Ready-made outfits</h4>
@@ -14824,7 +14898,7 @@
       ${c.leftovers ? `<p class="note of-leftovers">${c.leftovers === 1 ? 'One outfit slot holds a name but no garments: the game emptied it and doesn’t list it.'
         : esc(`${nf.format(c.leftovers)} outfit slots hold a name but no garments: the game emptied them and doesn’t list them.`)} Save Garage counts these as empty and may put an outfit there (not tested on a PS5 yet).</p>` : ''}
       ${viewBar}
-      <div class="wd3-view-body">${view === 'story' ? ofStory(s, c) : view === 'slots' ? (slots || `<div class="of-slots"><h4>Your outfit slots</h4>${empty('No outfit slots are in use yet.', 'hanger')}</div>`) : `${readyView}${ofModded(s, c)}`}</div>`;
+      <div class="wd3-view-body">${view === 'story' ? ofStory(s, c) : view === 'slots' ? (slots ? `${CLO.failed ? '' : '<div data-closet="outfits"></div>'}${wd3Fold('cloSlots', 'The slots as a list', slots, 'clo-list-fold')}` : `<div class="of-slots"><h4>Your outfit slots</h4>${empty('No outfit slots are in use yet.', 'hanger')}</div>`) : `${readyView}${ofModded(s, c)}`}</div>`;
   }
   // each outfit's title as Saved outfits shows it: the game's name, numbered where two ready-made outfits share it (Lucia's
   // Jumpsuit, Jason's Police), a story outfit's own title (ofStoryTitle), null for an outfit without a name ("Outfit N")
@@ -33293,7 +33367,7 @@
         W.limit = WD_PAGE; W.q = ''; W.partKind = ''; wdRender(true); return;
       }
       if (a === 'wd-ofview') {                   // Saved outfits: Ready-made, Story or Your outfit slots (1.53.0 redesign)
-        W.ofView = ['ready', 'story', 'slots'].includes(b.dataset.v) ? b.dataset.v : 'ready'; wdRender(true);
+        W.ofView = ['ready', 'story', 'slots'].includes(b.dataset.v) ? b.dataset.v : 'slots'; wdRender(true);
         $(`[data-act="wd-ofview"][data-v="${W.ofView}"]`)?.focus({preventScroll: true}); return;
       }
       if (a === 'wd-gearcat') { W.sub = 'weapons'; W.gearCat = b.dataset.cat === 'gear' ? 'gear' : 'weapons'; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; wdRender(true); return; }

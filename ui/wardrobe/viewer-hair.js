@@ -335,7 +335,7 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   geo.userData.sgLod = {strands: ns, cum, w: wSum / Math.max(1, segs * 2), K, on, cap: on ? Math.min(1, liveSegs(phone) / all) : 1};
   const mesh = new THREE.Mesh(geo, hairMaterial(THREE, shared, {msaa, clones: K}));
   mesh.material.uniforms.sgHasOcc.value = O ? 1 : 0;
-  if (slot === 'beard') mesh.material.uniforms.sgWidth.value *= 0.55;   // stubble, not bristles: close up the full width reads as dashes
+  if (slot === 'beard') mesh.material.uniforms.sgWidth.value *= 0.32;   // stubble, not bristles: close up the full width reads as dashes
   if (slot === 'lashes') { mesh.material.uniforms.sgTone.value = 0.3; mesh.material.uniforms.sgLift.value = 0.0012; }
   // where the strands leave the skin (viewer.js shades the scalp there), their mean colour and brightness
   const every = Math.max(1, Math.ceil(ns / 30000)), roots = new Float32Array(Math.ceil(ns / every) * 3), mean = [0, 0, 0];

@@ -126,7 +126,26 @@ export async function fetchModel(src, opts = {}) {
   remember(key, buf);
   return buf;
 }
-async function download(src, {onProgress, signal} = {}) {
+// a connection that goes quiet without closing would keep the page waiting for good: after QUIET_MS without a byte the
+// download is dropped and started again, TRIES times in all
+export const QUIET_MS = 20000, TRIES = 3;
+async function download(src, {onProgress, signal, quietMs = QUIET_MS} = {}) {
+  for (let n = 1; ; n++) {
+    const ctl = new AbortController(), stop = () => ctl.abort();
+    let timer = 0, quiet = false;
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => { quiet = true; ctl.abort(); }, quietMs); };
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    signal?.addEventListener('abort', stop, {once: true});
+    alive();
+    try {
+      return await downloadOnce(src, {signal: ctl.signal, onProgress: (got, total) => { alive(); onProgress?.(got, total); }});
+    } catch (e) {
+      if (!quiet || signal?.aborted) throw e;
+      if (n >= TRIES) throw new ModelError('offline', 'no answer');
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
+  }
+}
+async function downloadOnce(src, {onProgress, signal} = {}) {
   const url = new URL(src.url, location.href);
   const same = url.origin === location.origin;
   let r;

@@ -251,15 +251,21 @@ export async function uploadTextures(renderer, root, slicer) {
   const seen = new Set();
   root.traverse(o => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m || {})) if (v?.isTexture && v.image) seen.add(v); });
   let n = 0;
+  const sent = new Map(), kept = new Set();      // canvas -> its textures; those a failed upload still needs
   for (const t of seen) {
     const im = t.image, px = (im.naturalWidth || im.width || 0) * (im.naturalHeight || im.height || 0);
     if (px >= 1024 * 1024) await slicer.frame(); else await slicer.yield();
     try {
       renderer.initTexture(t); n++;
-      // a picture made smaller for a phone (viewer3d.js shrinkTexture) is a canvas: let go once the card has it, as
-      // Safari counts every canvas against the page
-      if (im.getContext && !t.userData.sgSize) { t.userData.sgSize = [im.width, im.height]; im.width = im.height = 0; }
-    } catch { /* drawn as it comes, then */ }
+      if (im.getContext) { const l = sent.get(im); if (l) l.push(t); else sent.set(im, [t]); }
+    } catch { kept.add(im); /* drawn as it comes, then */ }
+  }
+  // a picture made smaller for a phone (viewer3d.js shrinkTexture) is a canvas: let go once the card has it, as Safari
+  // counts every canvas against the page. Only after every texture that shares it is sent: one sent later would be black
+  for (const [im, l] of sent) {
+    if (kept.has(im) || !im.width) continue;
+    for (const t of l) t.userData.sgSize = [im.width, im.height];
+    im.width = im.height = 0;
   }
   return n;
 }

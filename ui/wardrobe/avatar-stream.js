@@ -74,21 +74,23 @@ export function createSlicer({budget = 8, now = () => performance.now(), raf} = 
   return {yield: yieldNow, frame, used: () => now() - start, stats: () => ({yields, frames, budget})};
 }
 
-// ---- the cache: least recently used first out, bounded by bytes; pinned entries (worn now) are never dropped
+// ---- the cache: least recently used first out, bounded by bytes; pinned entries (worn now) are never dropped,
+// nor (keep, ms) one handed out a moment ago: whoever asked for it is about to pin it
 export class ByteLRU {
-  constructor(max, {onEvict} = {}) { this.max = max; this.map = new Map(); this.bytes = 0; this.onEvict = onEvict || (() => {}); }
+  constructor(max, {onEvict, keep = 0} = {}) { this.keep = keep; this.later = 0; this.max = max; this.map = new Map(); this.bytes = 0; this.onEvict = onEvict || (() => {}); }
   get size() { return this.map.size; }
   has(k) { return this.map.has(k); }
   get(k) {
     const e = this.map.get(k);
     if (!e) return undefined;
     this.map.delete(k); this.map.set(k, e);
+    e.at = this.keep ? performance.now() : 0;
     return e.value;
   }
   set(k, value, bytes = 0) {
     const old = this.map.get(k);
     if (old) { this.bytes -= old.bytes; this.map.delete(k); if (old.value !== value) this.onEvict(old.value, k); }
-    const e = {value, bytes: Math.max(0, Number(bytes) || 0), pins: old?.pins || 0};
+    const e = {value, bytes: Math.max(0, Number(bytes) || 0), pins: old?.pins || 0, at: this.keep ? performance.now() : 0};
     this.map.set(k, e); this.bytes += e.bytes;
     this.trim();
     return value;
@@ -106,6 +108,7 @@ export class ByteLRU {
     for (const [k, e] of this.map) {
       if (this.bytes <= max) break;
       if (e.pins > 0) continue;
+      if (this.keep && performance.now() - e.at < this.keep) { this.later ||= setTimeout(() => { this.later = 0; this.trim(); }, this.keep); continue; }
       this.map.delete(k); this.bytes -= e.bytes; this.onEvict(e.value, k);
     }
   }

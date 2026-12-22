@@ -211,6 +211,8 @@
     b.classList.toggle('vm-about', !!cur?.about);
     b.classList.toggle('vm-studio', tabNow() === 'garage' && H().S.ga?.sub === 'merge');
     if (!rows.length) b.classList.remove('vm-detail');
+    // the outfit wall and the hair card are the page itself: on a phone they open at once, with the list a step back
+    else if (fresh && $('[data-closet]', p)) { fresh = false; b.classList.add('vm-detail'); }
     duo();
     draw();
   }
@@ -287,7 +289,7 @@
   }
   const prompts = list => list.map(([k, name, key]) => `<button type="button" data-vm="${k}"${k === 'menu' ? ` aria-haspopup="true" aria-expanded="${isOpen()}"` : ''}><span>${H().esc(tr(name))}</span><kbd aria-hidden="true" data-no-i18n>${key}</kbd></button>`).join('');
 
-  let shotNow = '';
+  let shotNow = '', fresh = false;             // fresh: another page since the list was last drawn
   function stage(src, cut, at) {
     if (src === shotNow) return;
     shotNow = src;
@@ -447,7 +449,7 @@
     const key = [on, tab, h.S.wd?.sub, h.S.ga?.sub, document.documentElement.lang].join('|');
     if (key === lastKey) return false;
     const other = lastKey.split('|')[1] !== tab;
-    lastKey = key;
+    lastKey = key; fresh = true;
     if (other) b.classList.remove('vm-detail');
     drawRail();
     if (on && tab === 'overview') setBar(window.SGHome.bar(prompts));

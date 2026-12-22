@@ -129,6 +129,7 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 
 export function create(ctx = {}) {
   const store = ctx.store, bus = ctx.bus;
+  const rigOf = s => ctx.rig || RIGS[s.mood];            // a host with one light of its own (stage.js) has no moods
   const emit = (n, d) => { try { bus?.emit(n, d); } catch { /* a listener's bug is not ours */ } };
   const pref = (k, d) => { try { return ctx.prefs?.get(k, d) ?? d; } catch { return d; } };
   const setPref = (k, v) => { try { ctx.prefs?.set(k, v); } catch { /* storage off */ } };
@@ -207,7 +208,7 @@ export function create(ctx = {}) {
   }
   function build() {
     if (!rig) return;
-    const {THREE, group} = rig, s = cur(), R = RIGS[s.mood];
+    const {THREE, group} = rig, s = cur(), R = rigOf(s);
     clearLights();
     const shadows = !!rig.renderer?.shadowMap?.enabled, q = rig.viewer?.quality, sm = (photoOpen ? 2 : 1) * (SHADOW[q] || 1024);
     [...R.lights, ...s.lights.map(rigLight)].forEach((d, n) => {
@@ -259,7 +260,7 @@ export function create(ctx = {}) {
   // run before every frame the scene draws (ours and the viewer's): the mood stays in force
   function enforce(renderer) {
     if (!rig) return;
-    const s = cur(), R = RIGS[s.mood], v = rig.viewer, scene = rig.scene;
+    const s = cur(), R = rigOf(s), v = rig.viewer, scene = rig.scene;
     if (rig.dirty) { rig.dirty = false; try { fit(); } catch { /* an odd scene: lights keep their places */ } }
     if (v?.lights && v.lights !== rig.group) v.lights.visible = false;
     const room = s.backdrop === 'room' && !override.noRoom && roomOn(v);
@@ -287,7 +288,7 @@ export function create(ctx = {}) {
 
   // ---- what is drawn: the rig, the element behind the canvas, the controls
   function sync() {
-    const s = cur(), R = RIGS[s.mood];
+    const s = cur(), R = rigOf(s);
     if (rig) {
       // a new mood, a light more or less, or Photo mode's sharper shadow: build again; a slider moved: change in place
       const want = `${s.mood}|${s.lights.length}|${photoOpen}`;
@@ -640,7 +641,7 @@ export function create(ctx = {}) {
         const k = Math.min(1, max / Math.max(dim.w, dim.h));
         const blob = await M.shoot({THREE: t.THREE || rig?.THREE, scene: t.scene, camera: t.camera, renderer: t.renderer},
           {w: Math.round(dim.w * k), h: Math.round(dim.h * k), ratio: a[1] / a[2], transparent: !!transparent || s.backdrop === 'transparent', hq: !!hq,
-            paint: backdropPaint(s), mono: !!RIGS[s.mood].mono, key: rig?.key, override, onProgress, signal: ctx.signal});
+            paint: backdropPaint(s), mono: !!rigOf(s).mono, key: rig?.key, override, onProgress, signal: ctx.signal});
         if (blob || ctx.signal?.aborted) return blob;
       } catch (e) { emit('error', {module: NAME, code: 'capture', detail: String(e?.message || e)}); }
     }
