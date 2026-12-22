@@ -18,6 +18,12 @@ The 94 pictures in `plates/` are the game's own licence plate designs (since 1.5
 from the plate textures of the owner's copy of the game (`sixng plates --all`), shrunk to 192 x 96 and encoded as WebP
 by `tools/gen_garageplates.py`. The file name is the game's plate definition hash. GTA VI (c) Rockstar Games.
 
+## Hair and beard pictures
+
+The 254 pictures in `hair/` show the barber's cuts and beards on Lucia and Jason. They were drawn with Vice Versa's own
+3D view from the Save Garage 3D models, which are exported from the game's files. The file name is the model's hash.
+GTA VI (c) Rockstar Games.
+
 ## GTA VI artwork
 
 From Rockstar Games' GTA VI website, resized and re-encoded as WebP. GTA VI artwork (c) Rockstar Games.
