@@ -151,6 +151,28 @@ body:not(.vv-edit) #main { padding-top: var(--sg-space-6); }
   .pending > .row .btn.primary { order: 0; flex: 1 1 auto; }
   .pending > .row .btn:not(.primary) { flex: 0 1 auto; }
 }
+/* the fold button, and the bar folded to one line: the title and the main button */
+.pending > .sum { order: -3; }
+.pending > .row { order: -2; }
+.pending > .bar-fold { order: -1; }
+.bar-fold { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; background: none; color: var(--sg-text-2); cursor: pointer; }
+.bar-fold svg { width: 1.5rem; height: 1.5rem; transition: transform var(--sg-dur-medium) var(--sg-ease-emph); }
+.bar-fold:hover { color: var(--sg-text-1); }
+.pending.is-small { flex-wrap: nowrap; gap: .5rem; padding-block: .35rem; overflow: hidden; }
+.bar-brief { display: none; }
+.pending.is-small > :not(.bar-brief, .row, .bar-fold), .pending.is-small > .row .btn:not(.primary) { display: none; }
+.pending.is-small > .bar-brief { order: -3; display: block; flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 1.25rem/1.2 var(--sg-font-display); font-stretch: 62%; }
+.pending.is-small > .row { flex: none; width: auto; }
+.pending.is-small > .row .btn.primary { flex: none; min-height: 2.5rem; font-size: 1rem; }
+.pending.is-small .bar-fold svg { transform: rotate(180deg); }
+@media (max-width: 600px) {
+  .pending:not(.is-small) > .sum { flex: 1 1 0; align-self: center; }
+  .pending:not(.is-small) > .bar-fold { order: -2; margin-block: -.4rem; }
+  .bar-fold { margin-inline-end: -.6rem; }
+  .pending:not(.is-small) > .row:has([data-act="local-export"]) .btn { flex: 1 1 auto; }
+  .pending:not(.is-small) > .row { order: -1; }
+}
+@media (prefers-reduced-motion: reduce) { .bar-fold svg { transition: none; } }
 
 /* the part column is narrower than Save Garage's own width rules think */
 body #panel#panel :is(.wd3-bulk, .wd3-fold-body) { grid-template-columns: minmax(0, 1fr); }

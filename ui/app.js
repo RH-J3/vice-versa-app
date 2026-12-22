@@ -2233,7 +2233,7 @@
       S.mainKey = '';
     } else if (job.kind === 'patch' && S.state?.localEdit) {
       if (pendingReturnAfterSave) { pendingReturnAfterSave = false; setTimeout(() => localFileAction('local-return'), 0); }
-      else passed('Edits saved', 'Edits saved on this computer');
+      else { S.reviewOpen = false; passed('Edits saved', 'Edits saved on this computer'); }   // the list has done its job: the page comes back
     } else if (job.kind === 'recover') {
       S.manualView = 'send'; S.mainKey = '';
       api('/api/state?verifyBackup=1').then(st => { if (S.manualView === 'send') onState(st); }).catch(() => {});
@@ -32242,13 +32242,14 @@
     const direct = !xboxUI() && st.localEdit && !st.encrypted && !otherPlatform(st.platform?.source);
     // another console picked under Where you'll play it: the bar opens that console's own way back
     const to = direct && otherPlatform(localDest()) ? localDest() : '';
+    const seeList = n ? `<button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>` : '';
     const html = to && !isDirty
       ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${esc(`Next: get the file for ${PLAT[to]}.`)}</small></div>
-         <div class="row"><button class="btn" data-act="local-export">${ic('download')}Export the file</button>
+         <div class="row">${seeList}<button class="btn" data-act="local-export">${ic('download')}Export the file</button>
            <button class="btn primary" data-act="bar-plat">${ic('console')}<span>${esc(`Get the ${to === 'xbox' ? 'Xbox' : PLAT[to]} file`)}</span></button></div>`
       : st.localEdit && !isDirty && direct
       ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>Export the file or send it straight to your PS5.</small></div>
-         <div class="row"><button class="btn" data-act="local-export">${ic('download')}Export the file</button>
+         <div class="row">${seeList}<button class="btn" data-act="local-export">${ic('download')}Export the file</button>
            <button class="btn primary" data-act="local-return">${ic('send', 1)}Send to PS5</button></div>`
       : st.localEdit && !isDirty
       ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
@@ -32279,7 +32280,12 @@
       : s.file === AUTOSAVE ? autosaveWarn('save') : '';     // 1.52.0: edits to it are easy to lose
     const localLine = localErrLine(gate, s) + (isDirty || S.saveAsk?.kind === 'undo' ? saveAskLine(S.saveAsk, s) : '') + (isDirty ? saveWaitLine(st) : '');
     const trunk = oeDraftMask(s.file) ? `<div class="job-line pb-trunk">${ic('car')}<span>${esc(MASK_TIP)}</span></div>` : '';   // 1.55.0: an edited outfit holds a mask
-    const full = html + localLine + jobLine + big + auto + trunk + (S.copyOpen ? copyPanel(st, s) : '') + review;
+    // folded to one line: the title and the main button. Anything that needs an answer opens it again
+    const small = S.barSmall && !S.reviewOpen && !S.copyOpen && !localLine && !skip && !(jobLine && job.status === 'error');
+    const fold = `<button type="button" class="bar-fold" data-act="bar-fold" aria-expanded="${!small}" aria-label="${esc(T(small ? 'Show the whole bar' : 'Fold the bar'))}">${ic('chevron-down')}</button>`;
+    pendingEl.classList.toggle('is-small', small);
+    const brief = `<span class="bar-brief" aria-hidden="true">${esc(isDirty ? `${nf.format(n)} not saved` : T('Edits saved'))}</span>`;
+    const full = fold + brief + html + localLine + jobLine + big + auto + trunk + (S.copyOpen ? copyPanel(st, s) : '') + review;
     if (pendingEl.dataset.html !== full) {
       const had = pendingEl.querySelector('.sv3-msg')?.outerHTML || '', back = keepLogs(pendingEl);
       pendingEl.innerHTML = full; pendingEl.dataset.html = full;
@@ -32295,6 +32301,25 @@
     if (rising && motionOK()) { pendingEl.classList.remove('is-rising'); void pendingEl.offsetWidth; pendingEl.classList.add('is-rising'); }   // the bar rises with the first change
     barHeight();
   }
+
+  // the bar folded to one line or opened, remembered in this browser; a swipe down folds it, a swipe up opens it
+  const BAR_KEY = 'vv-bar-small';
+  try { S.barSmall = localStorage.getItem(BAR_KEY) === '1'; } catch { /* storage off */ }
+  function foldBar(small) {
+    S.barSmall = small;
+    if (small) { S.reviewOpen = false; S.copyOpen = false; }
+    try { localStorage.setItem(BAR_KEY, small ? '1' : '0'); } catch { /* storage off */ }
+    renderPending();
+  }
+  let barTouch = null;
+  pendingEl.addEventListener('touchstart', e => { barTouch = e.touches.length === 1 ? {x: e.touches[0].clientX, y: e.touches[0].clientY, top: pendingEl.scrollTop} : null; }, {passive: true});
+  pendingEl.addEventListener('touchend', e => {
+    const a = barTouch, b = e.changedTouches[0];
+    barTouch = null;
+    if (!a || !b || Math.abs(b.clientX - a.x) > 60) return;
+    const dy = b.clientY - a.y, small = pendingEl.classList.contains('is-small');
+    if (dy > 45 && a.top <= 0 && !small) foldBar(true); else if (dy < -30 && small) foldBar(false);
+  }, {passive: true});
 
   // the bar leaves when everything is saved or discarded (animated), or at once when the Edit step is left
   function hideBar(animate) {
@@ -33772,6 +33797,7 @@
     if (a === 'reload') { const f = S.slot; delete S.detail[f]; delete S.stats[f]; delete S.comp[f]; delete S.trophies[f]; delete S.missions[f]; delete S.world[f]; delete S.sd[f]; delete S.preview[f]; delete S.items[f]; delete S.garage[f]; eqForget(f); oeForget(f);
       if (S.catalog?.failed) S.catalog = null; if (S.garments?.failed) { S.garments = null; GMX = null; } S.outfitArt = null; S.mainKey = ''; renderMain(); return; }
     if (a === 'more') { S.find.limit += 300; $('#allrows').innerHTML = allRows(slotOf(S.slot)); return; }
+    if (a === 'bar-fold') { foldBar(!pendingEl.classList.contains('is-small')); pendingEl.querySelector('.bar-fold')?.focus({preventScroll: true}); return; }
     if (a === 'review') { S.reviewOpen = !S.reviewOpen; renderPending(); return; }
     if (a === 'discard') {
       const s = slotOf(S.slot);
