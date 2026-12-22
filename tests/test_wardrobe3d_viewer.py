@@ -561,5 +561,29 @@ class Words(unittest.TestCase):
             self.assertNotIn(EM, delta.read_text('utf-8'))
 
 
+class FullModelQueue(unittest.TestCase):
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_dropped_downloads_give_their_place_back(self):
+        """changing clothes drops the running downloads; the ones that follow must still start"""
+        src = (WD / 'viewer.js').read_text('utf-8')
+        body = src[src.index('  const hdJobs = new Map();'):src.index('  function areaOf(k) {')]
+        out = node("""
+const started = [], hd = {done: 0, total: 0}, C = {base: {}}, NAME = 'viewer', base = {tier: 'hdp'}, baseHair = [], slots = new Map();
+const host = {}, quality = 'hdp', view = {renderer: {}}, chars = () => null, hdplus = () => true, hdWanted = () => true, areaOf = () => 0;
+const emit = () => {}, emitProgress = () => {}, isAbort = () => true, overBudget = () => false, srcOf = m => m, matchMedia = undefined;
+const M = {S: {PARALLEL: {hd: 2}, hdOrder: a => a, hdplusOk: () => true, tiersFor: s => s.url ? [{tier: 'hdp', src: s}] : []}};
+const hdOne = (j, signal) => new Promise((ok, no) => { started.push(j.id); signal.addEventListener('abort', () => no(new Error('aborted'))); if (/^last/.test(j.id)) setTimeout(ok, 1); });
+""" + body + """
+const wear = ids => { slots.clear(); for (const id of ids) slots.set(id, {id, tier: 'web', item: {m3d: {url: id}}}); startHd(); };
+const rest = () => new Promise(r => setTimeout(r, 20));
+wear(['a', 'b', 'c']); await rest();
+wear(['d', 'e', 'f']); await rest();
+wear(['last1', 'last2', 'last3']); await rest();
+console.log(JSON.stringify({started, done: hd.done, total: hd.total, busy: hdRunning.size ?? hdRunning}));
+""")
+        self.assertEqual(out['started'][-3:], ['last1', 'last2', 'last3'])
+        self.assertEqual((out['done'], out['total'], out['busy']), (3, 3, 0))
+
+
 if __name__ == '__main__':
     unittest.main()

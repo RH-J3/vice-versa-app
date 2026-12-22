@@ -1297,10 +1297,10 @@ export function create(ctx = {}) {
   // the HD jobs of what is worn now: kept across dress() calls, so a piece still worn never restarts its download;
   // a piece taken off stops its own. Two run at a time, in hdOrder
   const hdJobs = new Map();                      // key ('base', 'hair', a garment id) -> {kind, tier, src, ctl, state}
-  let hdRunning = 0;
+  const hdRunning = new Set();                   // the jobs that hold one of the parallel places, a dropped one until it has ended
   function cancelHd() {
     for (const j of hdJobs.values()) j.ctl.abort();
-    hdJobs.clear(); hdRunning = 0; hdUnguard();
+    hdJobs.clear(); hdRunning.clear(); hdUnguard();
     hd.done = hd.total = 0;
   }
   // the default hair's tier: the HD+ scalp's when it is added over the web hair, else the hair file's
@@ -1352,17 +1352,15 @@ export function create(ctx = {}) {
   function pumpHd() {
     const count = () => { hd.total = hdJobs.size; hd.done = [...hdJobs.values()].filter(j => j.state === 'done').length; emitProgress(); if (hd.done >= hd.total) hdUnguard(); };
     const order = M.S.hdOrder([...hdJobs.values()].filter(j => j.state === 'queued'));
-    while (hdRunning < M.S.PARALLEL.hd && order.length) {
+    while (hdRunning.size < M.S.PARALLEL.hd && order.length) {
       const j = order.shift();
       if (overBudget()) { hdJobs.delete(j.key); continue; }
-      j.state = 'running'; hdRunning++;
+      j.state = 'running'; hdRunning.add(j);
       hdOne(j, j.ctl.signal)
         .catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'hd', detail: String(e?.message || e)}); })
         .finally(() => {
-          if (hdJobs.get(j.key) !== j) return;
-          hdRunning = Math.max(0, hdRunning - 1);
-          j.state = 'done';
-          count();
+          if (!hdRunning.delete(j)) return;       // cancelHd has already cleared the queue
+          if (hdJobs.get(j.key) === j) j.state = 'done';
           pumpHd();
         });
     }
