@@ -1,0 +1,148 @@
+/* EXTRAS: what every page of this unofficial version of Save Garage shares inside its frame (ui/extras-shell.css): no
+   boxes in boxes, rows with a hairline between them, narrow capitals for names, one way to show what is chosen.
+   Tokens only, like Save Garage's own page styles. `body #panel#panel` only makes a rule count for more than the page's
+   own (ui/redesign/*.css), which are written with ids. The Car Editor Studio and Vice Studio have their own looks. */
+
+/* ================================================================ no boxes: the parts stand on the picture's plum */
+body #panel#panel { max-width: none; margin-inline: 0; padding: 0; }
+body #panel#panel > :is(.mx-page, .ns-page, .bs-view, .mg3, .pp3, .rx, .fix, .ga3-page) { max-width: none; margin-inline: 0; padding-block: 0 var(--sg-space-6); }
+.vm-on #panel#panel :is(.group:not(.ge), .panel, .mg3-card, .cp3-card, .cp3-fold, .pp3-field, .comp-summary, .cp3-trset, .mg3-hero, .ga-own, .ga-add, .wd-stage-card, .ga-gsec, .ga-vcard.ga3-car, .ga-vcard-body, .ga-mod-panel, .ga-mod-sec, .rx-card, .consfield, .pp3-char, .pp3-boost, .mx-fold, .wd3-fold, .mg3-about, .plat-more, .exp-fold, .st3-fix-group, .ns-pick, .bs-sec, .wd3-intro, .cl-promo, .wd3-foot, .ga-tracker, .ms-hero, .ga-up-bar, .ga-mine-bar, .gp, .vsh, .cl-sliders, .bs-code, .pp3-tools, .osh, .ga-props, .ga-eds, .ga-standouts, .ga-specials, .ga-unown, .ns-hash, .ns-addc, .ns-adv, .mg3-limits) { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin-block: 0 var(--sg-space-5); }
+.vm-on #panel#panel :is(.pp3-cards, .mg3-cards, .cp3-cards, .pp3-duo, .cp3-folds, .mg3-cons-list) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
+.vm-on #panel#panel .pp3-char { display: block; }
+.vm-on #panel#panel :is(.section-head, .mx-head) { margin-block: 0 var(--sg-space-4); padding: 0; border: 0; }
+/* names */
+.vm-on #panel#panel :is(h2, h3, .mg3-name, .pp3-field .pp3-field-head .name, .cp3-sum-t, .ms-hero-t) { font: 600 1.7rem/1.05 var(--sg-font-display); font-stretch: 62%; letter-spacing: .025em; text-transform: uppercase; color: var(--sg-text-1); }
+.vm-on #panel#panel :is(h4, h5, legend) { font: 600 1.2rem/1.1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .04em; text-transform: uppercase; color: var(--sg-text-2); }
+.vm-on #panel#panel .mg3-ammo .mg3-name { font: 400 1.0625rem/1.25 var(--sg-font-text); font-stretch: normal; letter-spacing: 0; text-transform: none; }
+.vm-on #panel#panel .wd-tool-sec > .section-head, .vm-on #panel#panel .gp-group > .section-head, .vm-on #panel#panel .ga-eds > .section-head { display: block; }
+.vm-on #panel#panel :is(.ga-sel, .row, .mc-find) > input:is(.in, [type="text"], [type="search"], :not([type])) { box-sizing: border-box; min-height: 2.75rem; padding: .4rem .75rem; border: 1px solid var(--sg-line-control); border-radius: 2px; background: var(--sg-surface-sunken); color: var(--sg-text-1); font: 400 1rem/1.3 var(--sg-font-text); max-width: 100%; }
+/* the Vice Studio button stands in the corner of the 3D view where the Wardrobe has its light controls: those go under it */
+.vm-on :has(> .vv-sn-btn) .wdx-lt { padding-top: 2.75rem; }
+.vm-wide #panel#panel .mx-eyebrow { display: none; }
+/* a fold that is the chosen part: its summary is the part's heading, with its badge and its state for this save */
+.vm-on #panel#panel [data-vm-open=""] > summary, .vm-on #panel#panel [data-vm-open="twin"] > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; margin: 0 0 .75rem; padding: 0; min-height: 0; border: 0; background: none; cursor: default; list-style: none; font: 600 1.7rem/1.05 var(--sg-font-display); font-stretch: 62%; letter-spacing: .025em; text-transform: uppercase; color: var(--sg-text-1); }
+.vm-on #panel#panel [data-vm-open] > summary::before, .vm-on #panel#panel [data-vm-open] > summary::after, .vm-on #panel#panel [data-vm-open] > summary::marker, .vm-on #panel#panel [data-vm-open] > summary > .icon { display: none; content: none; }
+.vm-on #panel#panel [data-vm-open] > summary :is(.risk, .tag, .cp3-sum-s, .note) { font: 600 .875rem/1.4 var(--sg-font-text); font-stretch: normal; letter-spacing: 0; text-transform: none; }
+.vm-on #panel#panel [data-vm-open="twin"] > summary .cp3-sum-t { display: none; }
+/* the frame has the page's name; its introduction is the list's last row, or a short head where there is no list */
+.vm-wide #panel#panel :is(.mx-head, .pp3-adv, .section-head) :is(h2, .mx-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-on #panel#panel .mx-eyebrow { font-size: 0; margin: 0 0 var(--sg-space-2); } .vm-on #panel#panel .mx-eyebrow > * { font-size: var(--sg-text-small); }
+
+/* ================================================================ rows */
+.vm-on #panel#panel :is(.mg3-ammo, .cp3-line, .pp3-stat, .pp3-item, .st3-fix, .cons > li, .rx-o, .me-event, .cl-sl, .cheat) { margin: 0; padding: .8rem .1rem; border: 0; border-bottom: 1px solid var(--sg-line-1); border-radius: 0; background: none; box-shadow: none; }
+.vm-on #panel#panel :is(.pp3-list, .cp3-list, .cons, .rx-list, .st3-fix-list, .cheat-list) { gap: 0; background: none; border: 0; border-radius: 0; padding: 0; }
+.vm-on #panel#panel .mg3-ammo { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .1rem 1rem; }
+.vm-on #panel#panel .mg3-ammo > .inputs { grid-column: 2; grid-row: 1 / span 2; margin: 0; } .vm-on #panel#panel .mg3-ammo > :is(.mg3-card-head, .mg3-now) { grid-column: 1; margin: 0; } .vm-on #panel#panel .mg3-ammo > .mg3-wait { grid-column: 1 / -1; margin: 0; }
+.vm-on #panel#panel .mg3-ammo .cell > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-on #panel#panel .ga-mod-sec { padding-top: var(--sg-space-4); border-top: 1px solid var(--sg-line-1); margin: 0 0 var(--sg-space-4); }
+/* the amount, as large as it matters */
+.vm-on #panel#panel .mg3-money .mg3-card .with-unit > input { font: 900 2.5rem/1 var(--sg-font-display); font-stretch: 80%; min-height: 4.25rem; font-variant-numeric: tabular-nums; }
+.vm-on #panel#panel .mg3-money .mg3-card .cell.wide, .vm-on #panel#panel .mg3-money .mg3-card .with-unit { width: 100%; max-width: none; }
+.vm-on #panel#panel .mg3-money .with-unit { display: flex; flex-wrap: wrap; gap: .5rem; } .vm-on #panel#panel .mg3-money .with-unit > input { flex: 1 0 100%; width: 100%; max-width: none; }
+.vm-on #panel#panel .mg3-money .with-unit > .btn { flex: 1; }
+
+/* ================================================================ chosen: white with ink on it, everywhere the same */
+body #panel#panel :is(.ga-tab.is-on, .ga-pill.is-on, .pp3-sw[aria-pressed="true"], .ms-chip[aria-pressed="true"], .ms-seg-b[aria-pressed="true"], .wd-cat[aria-pressed="true"], .wd3-view.is-on, .oe-chip[aria-pressed="true"], .chip-btn[aria-pressed="true"], .chip-btn[aria-selected="true"], .cp3-seg .btn[aria-pressed="true"], .gtr-sz.is-on, .cl-chip[aria-pressed="true"]),
+body #panel#panel .rx .btn.primary[aria-pressed="true"], body #panel#panel .tp-level input:checked + span {
+  --_fg: var(--vv-on-fg); background: var(--vv-on-bg); border-color: var(--vv-on-bg); color: var(--vv-on-fg); box-shadow: none; }
+body #panel#panel :is(.ga-tab.is-on, .ga-pill.is-on, .pp3-sw[aria-pressed="true"], .ms-chip[aria-pressed="true"], .wd-cat[aria-pressed="true"], .wd3-view.is-on, .oe-chip[aria-pressed="true"], .chip-btn[aria-pressed="true"]) :is(span, small, b, .icon):not(.tag):not(.risk *) { color: inherit; border-color: transparent; }
+body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pressed="true"], .wd-gun-card.is-on, .pa-card.is-on, .gtr-veh.is-on, .cl-promo-who.is-on) { background: var(--sg-surface-2); border-color: var(--vv-on-bg); box-shadow: inset 0 0 0 1px var(--vv-on-bg); }
+
+/* ================================================================ flat buttons in narrow capitals */
+.vm-on #main .btn { border-radius: 0; font: 600 1.1rem/1.1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .035em; text-transform: uppercase; }
+.vm-on #main .btn.small { font-size: 1rem; }
+.btn.primary, .btn.primary:hover:not(:disabled), .toggle input:checked + .track { box-shadow: none; }
+@media (hover: hover) and (pointer: fine) { .btn.primary:hover:not(:disabled) { background: var(--sg-sunset-hi); } }
+:is(.cell.changed .capbar span, .upd-dot, .save .m::before, .cheat .will::before, .copy-to .m::before, .st3-dots li.is-here, .stages li[aria-current]::before, .pending::before, .mg3-card:has(.cell.changed), .levels .cell.changed .stepper) { box-shadow: none; }
+.ms-page .ms-ring-lit, .ms-band-n { filter: none; }
+
+/* the switch to the experimental tools: one line */
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-block: 0 var(--sg-space-4); padding: 0 0 .6rem; border: 0; border-bottom: 1px solid var(--sg-line-1); border-radius: 0; background: none; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top) .note { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: var(--sg-text-label); }
+/* what the switch does: one line, all of it once the switch is on or the line is pressed */
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top):not(:has(input:checked), .is-read) .note { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top) .note :is(br) { display: none; }
+
+/* ================================================================ the list on the left has these already */
+.vm-on #panel :is(.ga-subtabs, .wd3-tabs, .wd3-what-h) { display: none; }
+.vm-has #panel :is(.ms-road, .rx-subs, .wd3-views, .gtr-rail, .pp3-jump, .gp-groups, #wd-stage > .wd-mode-bar) { display: none; }
+.vm-has #panel .wd-layout > nav { display: none; }
+.vm-has #panel#panel .wd-layout, .vm-has #panel#panel .gtr-wrap { display: block; }
+.vm-has #panel#panel .ms-ch-head h3 { font-size: 2.4rem; }
+
+/* who: two faces on one line, above everything that is about one of them */
+.vm-on #panel#panel :is(.wd3-who-row, .ns-step) { margin: 0 0 var(--sg-space-4); }
+.vm-on #panel#panel :is(.wd3-who-row, .ns-step) > :is(h3, .wd3-step-h) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-on #panel#panel :is(.wd3-who, .ns-who) { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 100%; max-width: 34rem; } .vm-on #panel#panel :is(.wd-who-card, .ns-who-card) { width: 100%; max-width: none; margin: 0; }
+.vm-on #panel#panel :is(.wd-who-card, .ns-who-card) { min-height: 3.75rem; padding: .35rem .75rem; border: 0; border-radius: 0; box-shadow: none; background: color-mix(in srgb, var(--sg-text-1) 9%, transparent); color: var(--sg-text-1); }
+.vm-on #panel#panel :is(.wd-who-card, .ns-who-card).is-on { background: var(--vv-on-bg); color: var(--vv-on-fg); }
+.vm-on #panel#panel :is(.wd-who-card, .ns-who-card).is-on :is(span, .icon) { color: inherit; }
+.vm-on #panel#panel .wd-who-bg, .vm-on #panel#panel .wd-who-card::after, .vm-on #panel#panel .wd-who-card::before { display: none; }
+
+/* its settings are open already: the button that closes them is only in the way */
+.vm-has #panel .ga3-car.is-open .ga-cust-btn { display: none; }
+/* a car: its name and plate, then what can be changed; its picture is the whole screen */
+@media (min-width: 900px) {
+  /* the car itself fills the screen: here its picture is a small button that opens it large, next to its spot and what is waiting */
+  .vm-has #panel#panel .ga3-car .ga-vcard-media { display: flex; align-items: center; gap: .75rem; width: auto; height: auto; min-height: 0; margin: 0 0 1rem; background: none; border: 0; overflow: visible; aspect-ratio: auto; }
+  .vm-has #panel#panel .ga3-car .ga-vcard-media::after { content: none; }
+  .vm-has #panel#panel .ga3-car .ga-vcard-pic { flex: none; width: 5.5rem; height: 3.1rem; aspect-ratio: auto; }
+  .vm-has #panel#panel .ga3-car .ga-vcard-media > :is(.ga-spot-badge, .ga-vcard-badges) { position: static; inset: auto; }
+}
+.vm-has #panel#panel .ga-own > .section-head > :is(h3, p, .risk), .vm-has #panel#panel :is(#ga3-cars-h, .ga-gsec:not(.ga-loose-sec) > .ga-gsec-head) { display: none; }
+.vm-has #panel#panel :is(.ga-spot-grid, .ga3-cars) { display: block; margin: 0; }
+.vm-has #panel#panel .ga3-car .ga-vcard-title .nm { font: 600 2.4rem/1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .02em; text-transform: uppercase; }
+.vm-has #panel#panel .ga3-car .ga-vcard-top { display: block; }
+@media (max-width: 899.98px) { .vm-has #panel#panel .ga3-car .ga-vcard-media { margin-bottom: 1rem; } }
+
+/* ================================================================ Missions: the mission's own picture is the screen's */
+.vm-on #panel#panel .ms-hero { display: block; } .vm-on #panel#panel .ms-hero-art { display: none; }
+
+/* ================================================================ the map fills the page */
+body[data-vv-tab="teleport"] #panel#panel :is(.tp3d, .tp3d .lm3) { height: calc(100vh - var(--vm-top) - var(--vm-bar) - 6.5rem); min-height: 26rem; }
+
+/* ================================================================ home: the opened file's box is one line until it is asked for */
+.edit-local { margin-block: 0 .5rem; }
+.edit-local .local-file { margin: 0; border: 0; border-top: 1px solid var(--sg-line-1); border-radius: 0; background: none; box-shadow: none; padding: .35rem 0; }
+.edit-local .lf-body { padding-block: .5rem 1rem; }
+.edit-local .lf-head { min-height: 2.75rem; padding: 0; margin: 0; }
+
+/* ================================================================ the map's own controls take this version's colours */
+body .lm3 { --m-bg: #130e1d; --m-raised: #282036; --m-over: #352b46; --m-strong: #463a5b; --m-line: #6b5c86; --m-accent: #ff8fb8; --m-accent2: #ff8fb8; --m-radius: 0px; }
+body .lm3 .lm3-seg { border-radius: 0; background: #130e1d; }
+body .lm3 .lm3-seg button { border-radius: 0; }
+body .lm3 .lm3-seg button[aria-pressed="true"] { background: #fff; color: #221a30; box-shadow: none; }
+
+/* ================================================================ the pages before and after editing */
+body:not(.vv-edit) #main h1 { font: italic 900 clamp(3rem, 1.7rem + 4vw, 6rem)/.86 var(--sg-font-display); font-stretch: 66%; letter-spacing: -.01em; text-transform: uppercase; }
+body:not(.vv-edit) #main { padding-top: var(--sg-space-6); }
+
+/* ================================================================ the save bar: a strip over the buttons */
+.pending { background: var(--sg-surface-3); border-top: 0; }
+.pending .review { background: var(--sg-surface-1); }
+.pending .btn { border-radius: 0; font: 600 1.1rem/1.1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .035em; text-transform: uppercase; }
+.pending .btn.primary { background: var(--vv-pop); color: var(--vv-pop-ink); --_fg: var(--vv-pop-ink); }
+@media (max-width: 600px) {
+  .pending { padding-block: .6rem; gap: .5rem; }
+  .pending .slot-line { display: none; }
+  .pending > .row { gap: .25rem; }
+  .pending > .row .btn { min-height: 2.75rem; padding-inline: .6rem; white-space: nowrap; }
+  .pending > .row .btn.primary { order: 0; flex: 1 1 auto; }
+  .pending > .row .btn:not(.primary) { flex: 0 1 auto; }
+}
+
+/* the part column is narrower than Save Garage's own width rules think */
+body #panel#panel :is(.wd3-bulk, .wd3-fold-body) { grid-template-columns: minmax(0, 1fr); }
+.vm-on:not(.vm-full, .vm-wide) #panel#panel :is(.pp3-stat, .cp3-line) { grid-template-columns: minmax(0, 1fr); }
+.vm-on:not(.vm-full, .vm-wide) #panel#panel .pp3-stat:not(:has(.cell + .cell)) { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.shell-main .search { min-width: 0; max-width: 100%; }
+:root[data-text-size] details.note-fold > summary span { white-space: normal; }
+body #panel#panel .pp3-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+body #panel#panel :is(.rx, .rx-card) { grid-template-columns: minmax(0, 1fr); }
+body #panel#panel .rx :is(.rx-card, .rx-list, .rx-o, .rx-h, .field, label) { min-width: 0; max-width: 100%; }
+body #panel#panel .rx select { max-width: 100%; }
+.vm-on .sv3-keep.sv3-keep .sv3-keep-row { max-width: none; margin-inline: 0; }
+/* the outfit editor needs the height: its introduction is on the other tabs' last row */
+body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { display: none; }
+.pending .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--vv-pop) 80%, #fff); }
+.vv-edit:has(.pending:not([hidden])) .vm-bar { background: var(--vm-shade); }

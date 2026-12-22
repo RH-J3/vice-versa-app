@@ -1,0 +1,1 @@
+three-gpu-pathtracer 0.0.31 (npm, MIT, see LICENSE), unmodified: src/webgpu/WebGPUPathTracer.js and the files it imports, for Studio Next's Photo mode. The denoiser and upscaler (which need other packages) are not included.

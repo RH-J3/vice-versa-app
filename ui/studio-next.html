@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vice Studio · Vice Versa</title>
+  <!-- EXTRAS (Vice Versa only): three.js r187 (ui/vendor/three187, MIT) with its WebGPU renderer, three-mesh-bvh and
+       three-gpu-pathtracer (MIT) for Photo mode. Plain JavaScript modules: no WebAssembly, no workers. -->
+  <script type="importmap">{"imports": {"three": "./vendor/three187/build/three.module.js", "three/webgpu": "./vendor/three187/build/three.webgpu.js", "three/tsl": "./vendor/three187/build/three.tsl.js", "three/addons/": "./vendor/three187/examples/jsm/", "three/addons-next/": "./vendor/three-next/examples/jsm/", "three/examples/jsm/": "./vendor/three187/examples/jsm/", "three-mesh-bvh": "./vendor/three-mesh-bvh/src/index.js", "three-mesh-bvh/webgpu": "./vendor/three-mesh-bvh/src/webgpu/index.js"}}</script>
+  <link rel="stylesheet" href="studio-next.css">
+  <script type="module" src="studio-next.js"></script>
+</head>
+<body>
+  <main id="sn" class="sn">
+    <canvas id="sn-view" aria-label="3D view"></canvas>
+    <div class="sn-split" id="sn-split" hidden><span>Effects off</span><span>Vice Studio</span></div>
+    <nav class="sn-top" aria-label="Vice Studio">
+      <button type="button" class="sn-tab sn-leave" id="sn-leave" hidden title="Close Vice Studio and go back to the editor">← Back to the editor</button>
+      <b class="sn-word">VICE STUDIO</b>
+      <button type="button" class="sn-tab" data-show="car" aria-pressed="true" disabled>Garage</button>
+      <button type="button" class="sn-tab" data-show="person" aria-pressed="false" disabled>Wardrobe</button>
+      <button type="button" class="sn-tab" data-show="both" aria-pressed="false" disabled>Together</button>
+      <button type="button" class="sn-tab sn-edit-tab" id="sn-edit-tab" aria-pressed="false" hidden title="Change parts, wheels and paint here, with the editor’s own lists (E)">✎ Edit car</button>
+      <button type="button" class="sn-tab" id="sn-photo-tab">Photo</button>
+      <span class="sn-acts" id="sn-acts" hidden>
+        <label class="sn-room" title="The room the car stands in (looks only)"><span>Room</span>
+          <select id="sn-room" aria-label="Room">
+            <option value="emerald">Emerald hall</option><option value="cove">Bahia House</option>
+            <option value="garage-sunset">Garage · sunset</option><option value="garage-night">Garage · night</option>
+            <option value="garage-day">Garage · day</option><option value="studio">Photo studio</option>
+            <option value="neon">Neon night</option><option value="sunset">Open sunset</option>
+          </select></label>
+        <button type="button" class="sn-chip" id="sn-scene-tab" aria-pressed="false" title="Light, camera and graphics (GPU) settings (L)">☀ Light &amp; graphics</button>
+        <button type="button" class="sn-chip" id="sn-undo" disabled title="Undo the last change">Undo</button>
+        <button type="button" class="sn-chip" id="sn-redo" disabled title="Redo">Redo</button>
+        <button type="button" class="sn-chip sn-save" id="sn-save" disabled title="Write every change into this save">Save</button>
+      </span>
+    </nav>
+    <div class="sn-title"><small id="sn-kicker">GARAGE</small><b id="sn-place">Emerald hall</b></div>
+    <div class="sn-msg" id="sn-msg" role="status">Starting Vice Studio…</div>
+    <div class="sn-hud" id="sn-hud" aria-live="off"></div>
+    <aside class="sn-edit" id="sn-edit" hidden aria-label="Edit this car">
+      <header class="vd-head">
+        <div class="vd-kick"><span>Editing</span><span class="sn-small" id="sn-edit-busy" hidden>Updating the car…</span><button type="button" class="vd-x" id="sn-edit-close" title="Close the Edit panel (E)" aria-label="Close the Edit panel">×</button></div>
+        <div class="vd-name"><b id="sn-edit-name">✎ Edit car</b><button type="button" class="vd-btn" id="sn-edit-cars" aria-pressed="false" hidden title="Pick another car from your garages">⇄ Switch car</button></div>
+        <div class="vd-where" id="vd-where" hidden></div>
+        <div class="vd-stats" id="vd-stats"></div>
+        <p class="vd-ro" id="vd-ro" hidden></p>
+      </header>
+      <div class="vd-tools" id="vd-tools" role="group" aria-label="Tools"></div>
+      <nav class="vd-tabs" id="vd-tabs" aria-label="Parts of the car"></nav>
+      <nav class="vd-subs" id="vd-subs" hidden></nav>
+      <div class="vd-exp" id="vd-exp" role="status" hidden></div>
+      <div class="vd-quick" id="vd-quick" role="group" aria-label="Stance in one tap" hidden></div>
+      <p class="sn-small" id="sn-edit-note" hidden></p>
+      <div class="vd-body"><iframe id="sn-edit-frame" title="The editor’s parts, wheels and paint lists"></iframe><div class="vd-fac" id="vd-fac" role="region" aria-label="Factory parts and wear" hidden></div><div class="vd-wait" id="vd-wait" hidden><i></i><i></i><i></i></div></div>
+      <footer class="sn-small"><span id="sn-edit-foot">Picks go into Vice Versa’s unsaved changes. Save or send to Xbox there, as always.</span> <b>Before</b> (B) shows the car as it came in. <button type="button" class="sn-link" id="sn-edit-plain" hidden>Plain editor</button></footer>
+    </aside>
+    <!-- EXTRAS: while a car is edited the showroom's own panel is put away, and with it every camera view,
+         place and light. This bar keeps the ones used most at hand, over the picture (the same buttons as the panel's) -->
+    <nav class="sn-scene" id="sn-scene" aria-label="View">
+      <div class="sn-scene-g" role="group" aria-label="Camera">
+        <button type="button" class="sn-sc" data-view="hero" data-for="car both" title="Three quarters (1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15v-3l2.5-5h9l4 5H21v3"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></svg><span>Hero</span></button>
+        <button type="button" class="sn-sc" data-view="side" data-for="car both" title="Side (2)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15v-2l3-5h11l4 4h2v3"/><circle cx="6.5" cy="16" r="2"/><circle cx="17.5" cy="16" r="2"/></svg><span>Side</span></button>
+        <button type="button" class="sn-sc" data-view="front" data-for="car both" title="Front (3)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M6 8l2-3h8l2 3"/><circle cx="7.5" cy="12" r="1.2"/><circle cx="16.5" cy="12" r="1.2"/><path d="M6 16v3M18 16v3"/></svg><span>Front</span></button>
+        <button type="button" class="sn-sc" data-view="rear" data-for="car both" title="Rear (4)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M6 8l2-3h8l2 3"/><path d="M6 12h3M15 12h3"/><path d="M6 16v3M18 16v3"/></svg><span>Rear</span></button>
+        <button type="button" class="sn-sc" data-view="wheel-front" data-for="car both" title="Close on the front wheel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5M12 15v5M4 12h5M15 12h5"/></svg><span>Wheel</span></button>
+        <button type="button" class="sn-sc" data-view="inside" data-for="car both" title="Inside the car"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M4.5 10h15M12 14v6"/></svg><span>Inside</span></button>
+      </div>
+      <span class="sn-scene-sep" aria-hidden="true"></span>
+      <div class="sn-scene-g">
+        <button type="button" class="sn-sc" id="sn-sc-place" aria-haspopup="true" aria-expanded="false" title="Where the car stands"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg><span id="sn-sc-place-n">Place</span></button>
+        <button type="button" class="sn-sc" id="sn-sc-lamps" aria-pressed="false" title="Headlights and tail lights on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a6 6 0 0 1 0 12h-2V6z"/><path d="M3 8l6 1M3 12h6M3 16l6-1"/></svg><span>Lights</span></button>
+        <button type="button" class="sn-sc" id="sn-sc-spin" aria-pressed="false" title="Turn the car slowly"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg><span>Spin</span></button>
+        <button type="button" class="sn-sc" id="sn-sc-ba" aria-pressed="false" title="Hold to see the car as it came in (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16"/><path d="M4 7h5v10H4zM15 7h5v10h-5z"/></svg><span>Before</span></button>
+      </div>
+      <div class="sn-scene-pop" id="sn-scene-pop" role="menu" hidden>
+        <button type="button" class="sn-sc-p" data-env="emerald" role="menuitemradio">Emerald hall</button>
+        <button type="button" class="sn-sc-p" data-env="cove" role="menuitemradio">Bahia House</button>
+        <button type="button" class="sn-sc-p" data-env="studio" role="menuitemradio">Photo studio</button>
+        <button type="button" class="sn-sc-p" data-env="garage-sunset" role="menuitemradio">Coastal dusk</button>
+        <button type="button" class="sn-sc-p" data-env="garage-night" role="menuitemradio">City night</button>
+        <button type="button" class="sn-sc-p" data-env="garage-day" role="menuitemradio">Bay daylight</button>
+        <button type="button" class="sn-sc-p" data-env="neon" role="menuitemradio">Neon night</button>
+        <button type="button" class="sn-sc-p" data-env="sunset" role="menuitemradio">Open sunset</button>
+      </div>
+    </nav>
+    <aside class="sn-panel" id="sn-panel">
+      <header><b class="sn-logo">✦ Vice Studio</b><button type="button" id="sn-hide" class="sn-chip" title="Hide the panel (H)">Hide</button></header>
+      <section>
+        <h3>On show</h3>
+        <p class="sn-small" id="sn-src">Press <b>Vice Studio</b> on a car and on a character in Vice Versa: the last of each is kept, so they can stand together.</p>
+        <div class="sn-row">
+          <label class="sn-file">Open a car .glb<input type="file" id="sn-file-car" accept=".glb,model/gltf-binary"></label>
+          <label class="sn-file">Open a character .glb<input type="file" id="sn-file-person" accept=".glb,model/gltf-binary"></label>
+        </div>
+        <div class="sn-row" id="sn-babox" hidden>
+          <button type="button" id="sn-ba" class="sn-chip" aria-pressed="false" title="Show the car as it was the time before you pressed Vice Studio, in the same light and view (B)">Before</button>
+          <span class="sn-small" id="sn-ba-note">Change a part in Vice Versa, press Vice Studio again, then compare here.</span>
+        </div>
+        <div id="sn-standbox" hidden>
+          <label class="sn-range">Stand <input autocomplete="off" type="range" id="sn-stand" min="-180" max="180" value="20" aria-label="Where the character stands around the car"></label>
+          <label class="sn-range">Turn <input autocomplete="off" type="range" id="sn-turn" min="-180" max="180" value="0" aria-label="Which way the character faces"></label>
+        </div>
+      </section>
+      <section id="sn-more">
+        <h3>More models</h3>
+        <p class="sn-small">Creatures, the story cast, people, animals, and the game’s own moves to pose them.</p>
+        <label class="sn-range">Show <select autocomplete="off" id="sn-more-group" aria-label="Which list"></select></label>
+        <input autocomplete="off" type="search" id="sn-more-q" class="sn-more-q" placeholder="Search (dog, alien, Raul, lean, selfie…)" aria-label="Search the list">
+        <p class="sn-small"><span id="sn-more-group-note"></span> <b id="sn-more-count"></b></p>
+        <div class="sn-more-pose" id="sn-more-pose" hidden>
+          <b id="sn-more-posename"></b>
+          <div class="sn-row">
+            <button type="button" class="sn-chip" id="sn-more-play" aria-pressed="true" title="Play or hold the move">Play</button>
+            <button type="button" class="sn-chip" id="sn-more-stop" title="Back to the model’s own stance">Stand normal</button>
+          </div>
+          <label class="sn-range">Frame <input autocomplete="off" type="range" id="sn-more-time" min="0" max="100" value="0" aria-label="Where in the move"></label>
+        </div>
+        <div class="sn-more-list" id="sn-more-list"></div>
+        <button type="button" class="sn-chip" id="sn-more-moreb" hidden>Show more</button>
+        <p class="sn-small" id="sn-more-note" role="status"></p>
+        <p class="sn-small" id="sn-more-kept"></p>
+        <p class="sn-small sn-more-src" id="sn-more-src"></p>
+      </section>
+      <section data-ed>
+        <h3>Place</h3>
+        <div class="sn-row" role="group" aria-label="Place">
+          <button type="button" class="sn-chip" data-env="cove" aria-pressed="false">Bahia House</button>
+          <button type="button" class="sn-chip" data-env="garage-sunset" aria-pressed="false">Garage · sunset</button>
+          <button type="button" class="sn-chip" data-env="garage-night" aria-pressed="false">Garage · night</button>
+          <button type="button" class="sn-chip" data-env="garage-day" aria-pressed="false">Garage · day</button>
+          <button type="button" class="sn-chip" data-env="studio" aria-pressed="false">Photo studio</button>
+          <button type="button" class="sn-chip" data-env="emerald" aria-pressed="true">Emerald hall</button>
+          <button type="button" class="sn-chip" data-env="neon" aria-pressed="false">Neon night</button>
+          <button type="button" class="sn-chip" data-env="sunset" aria-pressed="false">Open sunset</button>
+        </div>
+      </section>
+      <section data-ed>
+        <h3>Camera</h3>
+        <div class="sn-row" role="group" aria-label="Camera views">
+          <button type="button" class="sn-chip" data-view="hero" data-for="car both">Hero</button>
+          <button type="button" class="sn-chip" data-view="side" data-for="car both">Side</button>
+          <button type="button" class="sn-chip" data-view="front" data-for="car both">Front</button>
+          <button type="button" class="sn-chip" data-view="rear" data-for="car both">Rear</button>
+          <button type="button" class="sn-chip" data-view="low" data-for="car both">Low</button>
+          <button type="button" class="sn-chip" data-view="top" data-for="car both">Top</button>
+          <button type="button" class="sn-chip" data-view="wheel-front" data-for="car both">Front wheel</button>
+          <button type="button" class="sn-chip" data-view="wheel-rear" data-for="car both">Rear wheel</button>
+          <button type="button" class="sn-chip" data-view="inside" data-for="car both">Interior</button>
+          <button type="button" class="sn-chip" data-view="body" data-for="person both">Full body</button>
+          <button type="button" class="sn-chip" data-view="portrait" data-for="person both">Portrait</button>
+          <button type="button" class="sn-chip" data-view="face" data-for="person both">Face</button>
+        </div>
+        <div class="sn-row">
+          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-spin"> Turntable</label>
+          <button type="button" class="sn-chip" id="sn-reset">Reset view</button>
+        </div>
+      </section>
+      <section data-ed>
+        <h3>Light</h3>
+        <div class="sn-row">
+          <button type="button" class="sn-go" id="sn-sweep-go" aria-pressed="false">▶ Light sweep</button>
+          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-sweep-on"> Keep the sweep light</label>
+        </div>
+        <label class="sn-range">Slide it <input autocomplete="off" type="range" id="sn-sweep" min="0" max="100" value="24" aria-label="Sweep light position, nose to tail"></label>
+        <label class="sn-range">Light above <input autocomplete="off" type="range" id="sn-top" min="0" max="200" value="100" aria-label="Brightness of the light above the car, and of the roof lamp in the Interior view"></label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-lamps"> Headlights and tail lights</label>
+        <div class="sn-row" id="sn-flames-row" hidden title="The car's Exhaust flames, as the game shows them when it backfires">
+          <button type="button" class="sn-go" id="sn-rev">🔥 Rev</button>
+          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-flames-hold"> Hold flames (for photos)</label>
+        </div>
+      </section>
+      <section id="sn-paintbox">
+        <h3>Paint</h3>
+        <div class="sn-row">
+          <input autocomplete="off" type="color" id="sn-colour" value="#b0101a" aria-label="Paint colour">
+          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-recolour"> Use this colour</label>
+        </div>
+        <div class="sn-row" role="group" aria-label="Paint finish">
+          <button type="button" class="sn-chip" data-finish="metallic" aria-pressed="true">Metallic flake</button>
+          <button type="button" class="sn-chip" data-finish="gloss" aria-pressed="false">Gloss</button>
+          <button type="button" class="sn-chip" data-finish="pearl" aria-pressed="false">Pearl</button>
+          <button type="button" class="sn-chip" data-finish="satin" aria-pressed="false">Satin</button>
+          <button type="button" class="sn-chip" data-finish="matte" aria-pressed="false">Matte</button>
+          <button type="button" class="sn-chip" data-finish="file" aria-pressed="false">As made</button>
+        </div>
+      </section>
+      <section>
+        <h3>Wallpaper</h3>
+        <div class="sn-row">
+          <button type="button" class="sn-go" data-wall="3840x2160">4K desktop</button>
+          <button type="button" class="sn-chip" data-wall="1440x3120">Phone</button>
+          <button type="button" class="sn-chip" data-wall="2160x2160">Square</button>
+        </div>
+        <p class="sn-small" id="sn-wall-note">Saves the view as it is, as a PNG. Hide the sweep light first if you don’t want it in the shot.</p>
+      </section>
+      <section>
+        <h3>Photo mode</h3>
+        <div class="sn-row">
+          <button type="button" class="sn-go" id="sn-photo">📸 Photo</button>
+          <button type="button" class="sn-chip" id="sn-save-picture" disabled>Save picture</button>
+        </div>
+        <p class="sn-small" id="sn-photo-note">Path traced, like a film render: real soft shadows and reflections. Hold still and it sharpens. Needs WebGPU (switch under Effects).</p>
+      </section>
+      <section data-ed>
+        <h3>Effects</h3>
+        <label class="sn-range">Quality <select autocomplete="off" id="fx-level" title="Auto picks a level for this graphics card and steps down if it runs slow"><option value="auto" selected>Auto</option><option value="lite">Lite (any computer)</option><option value="balanced">Balanced</option><option value="full">Full (gaming card)</option></select></label>
+        <p class="sn-small" id="fx-level-note"></p>
+        <p class="sn-small sn-warn" id="fx-gpu-warn" hidden></p>
+        <div class="sn-row"><button type="button" class="sn-chip" id="fx-bench" title="Times this computer: turning, lights, places. Copy the result to share it">Speed test</button><button type="button" class="sn-chip" id="fx-bench-copy" hidden>Copy result</button></div>
+        <pre class="sn-small sn-bench" id="fx-bench-out" hidden></pre>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-gi"> Bounce light + soft shading (experimental: can look worse)</label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-ssr"> Reflections in the paint (SSR; experimental: can look worse)</label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-bloom" checked> Glow on lights (bloom)</label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-aa" checked> Smooth edges (TRAA)</label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-gpu"> Use WebGPU (cars appear faster; needed for Photo mode). Goes back by itself if it can’t draw</label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-auto" checked> Keep it smooth (lowers sharpness while moving if needed)</label>
+        <label class="sn-range" title="Photo: the room's lamps as bright as a real studio's, so the paint shows them as crisp bright shapes">Studio light <select autocomplete="off" id="fx-light"><option value="classic" selected>Classic</option><option value="photo">Photo</option></select></label>
+        <label class="sn-range" title="How colours are turned into the picture">Colour <select autocomplete="off" id="fx-tone"><option value="aces" selected>Punchy (film)</option><option value="neutral">True colour</option><option value="agx">Soft</option></select></label>
+        <label class="sn-range">Sharpness <select autocomplete="off" id="fx-res"><option value="0.75">Fast</option><option value="1" selected>Normal</option><option value="1.5">Ultra</option></select></label>
+        <label class="sn-range">Now vs New <input autocomplete="off" type="range" id="sn-cmp" min="0" max="100" value="0" aria-label="Split: left side with effects off"></label>
+      </section>
+      <footer class="sn-small">Keys: 1 to 7 camera views, H hides this panel. three.js r187 · three-gpu-pathtracer · Poly Haven HDRIs (CC0) · <a href="./">Back to Vice Versa</a></footer>
+    </aside>
+    <button type="button" id="sn-show" class="sn-chip sn-show" hidden>Show panel</button>
+  </main>
+</body>
+</html>

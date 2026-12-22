@@ -1,0 +1,372 @@
+// EXTRAS (Vice Versa only, not part of Save Garage by NotHGM): Vice Studio takes the model straight from the editor.
+// The editor's 3D view (ui/viewer3d.js, in the Vice Versa tab that opened this page) already holds the car or the
+// character in memory: every mesh, its colours, its pictures. This file reads that and builds the same thing for this
+// page's renderer. Nothing is written to a file and read back (that was the slow part: every picture was packed into a
+// PNG and unpacked again), the vertex lists and pictures are used as they are, and what was taken before is kept, so
+// after a pick in the Edit panel only what changed is made anew.
+// The two pages run different versions of three.js, so nothing of the editor's is put into this page's scene: each
+// mesh, material and texture is made here, from the plain numbers and pictures of the editor's.
+import * as THREE from 'three/webgpu';
+
+const QS = new URLSearchParams(location.search || (() => { try { return window.parent !== window ? window.parent.location.search : ''; } catch { return ''; } })());
+const ARRAYS = {Float32Array, Float64Array, Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array};
+const kindOf = a => Object.prototype.toString.call(a).slice(8, -1);
+// the same numbers as an array of this page's own kind (the other tab's arrays are not "instanceof" this tab's)
+function mine(a, copy) {
+  const T = ARRAYS[kindOf(a)];
+  if (!T) throw new Error('a vertex list of an unknown kind (' + kindOf(a) + ')');
+  const v = new T(a.buffer, a.byteOffset, a.length);
+  return copy ? v.slice() : v;
+}
+
+const KEEP = ['position', 'normal', 'tangent', 'uv', 'uv1', 'uv2', 'color'];
+// THE GAME'S LOOK OF A CAR. The editor draws a high-quality car the way the save describes it with numbers it keeps
+// on every vertex (viewer3d.js mmApplyLook): the finish of its zone (roughness, metalness, a carbon weave), whether
+// the livery's picture lies on it and where (mmDec, mmUv), its clear coat, flakes and pearl (mmFx) and the colour of
+// its highlights (mmSpec). They come along, so the showroom can draw the same car (studio-next.js lookOf); and the
+// stickers a livery prints on the body, glass or tyres come along as the thin layers the editor made of them
+const LOOK = ['mmFin', 'mmDec', 'mmUv', 'mmFx', 'mmSpec', 'mmPrUv'];
+const lookVer = g => LOOK.map(k => g.attributes[k]?.version ?? '').join('.');
+const decOf = m => { const U = m?.userData?.mmFinPatched ? m.userData.mmU : null; return U ? {tex: U.mmDecOn.value ? U.mmDecTex.value : null, xf: U.mmDecXf.value} : null; };
+const decSig = d => (d ? (d.tex ? d.tex.uuid + ':' + d.tex.version + ':' + (d.tex.image ? 1 : 0) + ':' + [d.xf.x, d.xf.y, d.xf.z, d.xf.w].join() : 'look') : '');
+const prSig = P => (P ? P.mmPrTex.value.uuid + ':' + P.mmPrTex.value.version + ':' + (P.mmPrTex.value.image ? 1 : 0) + ':' + P.mmPrKind.value + ':' + P.mmPrXf.value.elements.join() + ':' + P.mmPrT.value.map(v => [v.x, v.y, v.z, v.w].join()).join() : '');
+const NUM = ['opacity', 'alphaTest', 'side', 'roughness', 'metalness', 'aoMapIntensity', 'emissiveIntensity', 'envMapIntensity', 'clearcoat',
+  'clearcoatRoughness', 'specularIntensity', 'ior', 'transmission', 'thickness', 'sheen', 'sheenRoughness', 'polygonOffsetFactor', 'polygonOffsetUnits'];
+const FLAG = ['transparent', 'vertexColors', 'depthWrite', 'depthTest', 'flatShading', 'polygonOffset', 'toneMapped', 'visible'];
+const MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap'];
+const COLOURS = ['color', 'emissive', 'specularColor', 'sheenColor'];
+const TEX = ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'flipY', 'colorSpace', 'generateMipmaps', 'premultiplyAlpha', 'unpackAlignment', 'channel', 'format', 'type'];
+
+// what was made before, by what it was made from: a geometry or a texture of the editor's that hasn't changed is not
+// made (and not sent to the graphics card) a second time
+const cache = new Map();
+let waiting = [];
+
+const skip = o => !o.visible || o.userData?.sgRef || (o.userData?.mmPrint && ![].concat(o.material)[0]?.userData?.mmPr);
+const drawn = o => o.isMesh && o.geometry?.attributes?.position && !o.isLineSegments2 && !o.geometry.isInstancedBufferGeometry
+  && ![].concat(o.material).some(m => m?.isLineMaterial);
+const posed = o => (o.isSkinnedMesh && o.skeleton && o.geometry.attributes.skinIndex) || (o.morphTargetInfluences || []).some(x => x);
+
+// the neon the editor hung on the car (viewer3d.js mmNeon): which colour on which mount point
+const neonSig = viewer => (viewer.vehicle?.root?.userData?.mmNeon || []).map(t => t.col + t.along + t.p.toArray().map(v => v.toFixed(3)).join()).join('|');
+
+// a short fingerprint of everything on show: when it is the same as last time, nothing changed and nothing is taken
+export function fingerprint(viewer) {
+  let h = 2166136261, n = 0;
+  const add = s => { s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } };
+  const walk = o => {
+    if (skip(o)) return;
+    if (drawn(o)) {
+      n++;
+      const g = o.geometry;
+      add(g.uuid); add(g.attributes.position.version); add(g.attributes.color?.version ?? '-'); add(g.index?.version ?? '-'); add(lookVer(g));
+      for (const e of o.matrixWorld.elements) add(e.toFixed(4));
+      for (const m of [].concat(o.material)) {
+        if (!m) continue;
+        add(m.uuid); add(m.version); add(decSig(decOf(m))); add(prSig(m.userData?.mmPr));
+        for (const k of COLOURS) if (m[k]?.isColor) add(m[k].getHex());
+        for (const k of NUM) if (typeof m[k] === 'number') add(m[k].toFixed(3));
+        for (const k of FLAG) add(m[k] ? 1 : 0);
+        for (const k of MAPS) if (m[k]) { add(m[k].uuid); add(m[k].version); add(m[k].image ? 1 : 0); }
+      }
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(viewer.root);
+  add('flame:' + JSON.stringify(viewer.mmLookState?.flame || null));   // the exhaust flames' colour: another colour, another look
+  add('neon:' + neonSig(viewer));   // the neon is lamps, not meshes: its colours count by themselves
+  return n + ':' + (h >>> 0).toString(36);
+}
+
+// WHAT THE CAR LOOKS LIKE, by what it is made of rather than by which objects the editor made this time: a car picked
+// again comes back from the editor as new objects with the same numbers. A few hundred values of each list, the
+// pictures' sources and every material setting. Two cars with the same key look the same (studio-next.js keeps the last
+// few cars it showed by this key, so going back to one shows it at once)
+const sample = a => {
+  if (!a) return '-';
+  const n = a.length, k = Math.max(1, Math.floor(n / 256));
+  let h = n;
+  for (let i = 0; i < n; i += k) h = (Math.imul(h, 31) + Math.round(a[i] * 4096)) | 0;
+  return h;
+};
+// a picture by its address, or (one read out of a car's file, the same each time) by its size and name
+const srcOf = t => t?.image?.currentSrc || t?.image?.src || (t?.image ? t.image.width + 'x' + t.image.height + ':' + (t.name || '') : t?.uuid || '');
+export function lookKey(viewer) {
+  let h = 2166136261, n = 0;
+  const add = s => { s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } };
+  const walk = o => {
+    if (skip(o)) return;
+    if (drawn(o)) {
+      n++;
+      const g = o.geometry;
+      add(o.name);
+      for (const k of [...KEEP, ...LOOK]) { const a = g.attributes[k]; if (a) add(k + sample(a.isInterleavedBufferAttribute ? a.data.array : a.array)); }
+      add(sample(g.index?.array)); add(g.drawRange.start + ',' + g.drawRange.count);
+      for (const e of o.matrixWorld.elements) add(e.toFixed(4));
+      for (const m of [].concat(o.material)) {
+        if (!m) continue;
+        add(m.type); add(m.name); add(m.userData?.mmFinPatched ? 1 : 0);
+        const d = decOf(m); add(d ? (d.tex ? srcOf(d.tex) : 'look') + [d.xf.x, d.xf.y, d.xf.z, d.xf.w].join() : '');
+        const P = m.userData?.mmPr; add(P ? srcOf(P.mmPrTex.value) + P.mmPrKind.value + P.mmPrXf.value.elements.join() + P.mmPrT.value.map(v => [v.x, v.y, v.z, v.w].join()).join() : '');
+        for (const k of COLOURS) if (m[k]?.isColor) add(m[k].getHex());
+        for (const k of NUM) if (typeof m[k] === 'number') add(m[k].toFixed(3));
+        for (const k of FLAG) add(m[k] ? 1 : 0);
+        for (const k of MAPS) if (m[k]) add(k + srcOf(m[k]));
+      }
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(viewer.root);
+  add('flame:' + JSON.stringify(viewer.mmLookState?.flame || null));   // the exhaust flames' colour: another colour, another look
+  add('neon:' + neonSig(viewer));   // the neon is lamps, not meshes: its colours count by themselves
+  return n + ':' + (h >>> 0).toString(36);
+}
+
+function attrOf(a, copy) {
+  if (a.isInterleavedBufferAttribute) {
+    // a few values of each vertex out of a mixed list: picked out into a list of their own
+    const src = a.data.array, T = ARRAYS[kindOf(src)], out = new T(a.count * a.itemSize), st = a.data.stride;
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = src[i * st + a.offset + c];
+    return new THREE.BufferAttribute(out, a.itemSize, a.normalized);
+  }
+  return new THREE.BufferAttribute(mine(a.array, copy), a.itemSize, a.normalized);
+}
+
+// ONE LIST FOR THE LOOK. WebGPU takes at most 8 lists of numbers per vertex for one drawing, and a high-quality piece
+// comes with 9 or more (position, normal, picture place, colour and the look's own five). So the look's numbers
+// travel woven into one list, which counts as one
+function packLook(out) {
+  const ks = LOOK.filter(k => out.attributes[k]);
+  if (ks.length < 2) return;
+  const n = out.attributes[ks[0]].count;
+  if (ks.some(k => out.attributes[k].count !== n)) return;
+  const stride = ks.reduce((t, k) => t + out.attributes[k].itemSize, 0), arr = new Float32Array(n * stride);
+  let off = 0;
+  const at = [];
+  for (const k of ks) {
+    const a = out.attributes[k];
+    for (let i = 0; i < n; i++) for (let c = 0; c < a.itemSize; c++) arr[i * stride + off + c] = a.getComponent(i, c);
+    at.push([k, a.itemSize, off]);
+    off += a.itemSize;
+  }
+  const buf = new THREE.InterleavedBuffer(arr, stride);
+  for (const [k, size, o] of at) out.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, size, o, false));
+}
+
+function geometryOf(o, used) {
+  const g = o.geometry, live = posed(o);
+  let key = 'g' + g.uuid + ':' + g.attributes.position.version + ':' + (g.attributes.color?.version ?? '') + ':' + (g.index?.version ?? '') + ':' + g.groups.length + ':' + lookVer(g);
+  // a posed mesh is the same as last time while its bones and shape keys stand as they stood
+  if (live) {
+    let h = 2166136261;
+    const mix = x => { h ^= Math.round(x * 1e4); h = Math.imul(h, 16777619); };
+    for (const x of o.skeleton?.boneMatrices || []) mix(x);
+    for (const x of o.bindMatrix?.elements || []) mix(x);
+    for (const x of o.morphTargetInfluences || []) mix(x);
+    key += ':p' + (h >>> 0).toString(36);
+  }
+  used.add(key);
+  const had = cache.get(key);
+  if (had) return had;
+  const out = new THREE.BufferGeometry();
+  for (const k of KEEP) if (g.attributes[k]) out.setAttribute(k, attrOf(g.attributes[k], k === 'color'));   // colours are rewritten in place by the editor: a copy
+  for (const k of LOOK) if (g.attributes[k]) out.setAttribute(k, attrOf(g.attributes[k], k !== 'mmUv' && k !== 'mmPrUv'));   // rewritten in place by the editor: copies
+  packLook(out);
+  if (g.index) out.setIndex(attrOf(g.index));
+  for (const gr of g.groups) out.addGroup(gr.start, gr.count, gr.materialIndex);
+  if (Number.isFinite(g.drawRange.count)) out.setDrawRange(g.drawRange.start, g.drawRange.count);
+  if (live) bake(o, out);
+  cache.set(key, out);
+  return out;
+}
+
+// a mesh that bones or shape keys move (a character in a pose, a car's soft top): the editor's graphics card moves its
+// vertices on every frame. Here it stands still, so each vertex is moved once, by the editor's own code, and kept
+function bake(o, out) {
+  const src = o.geometry.attributes.position, n = src.count, V = o.position.constructor;
+  const p = new V(), q = new V(), nrm = o.geometry.attributes.normal;
+  const P = new Float32Array(n * 3), N = nrm ? new Float32Array(n * 3) : null;
+  o.geometry.computeBoundingSphere?.();
+  const e = (o.geometry.boundingSphere?.radius || 1) * 1e-3;
+  for (let i = 0; i < n; i++) {
+    o.getVertexPosition(i, p);
+    P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z;
+    if (!N) continue;
+    // the normal goes the way a point a hair's breadth off the surface goes
+    if (o.isSkinnedMesh) {
+      p.fromBufferAttribute(src, i); q.fromBufferAttribute(nrm, i).multiplyScalar(e).add(p);
+      o.applyBoneTransform(i, p); o.applyBoneTransform(i, q);
+      q.sub(p).normalize();
+    } else q.fromBufferAttribute(nrm, i);
+    N[i * 3] = q.x; N[i * 3 + 1] = q.y; N[i * 3 + 2] = q.z;
+  }
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  if (N) out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  else out.computeVertexNormals();
+  out.deleteAttribute('tangent');
+}
+
+function textureOf(t, used) {
+  const img = t?.image;
+  if (!img) return null;
+  if (t.isCompressedTexture || t.isCubeTexture || t.isData3DTexture) throw new Error('a picture of a kind this page can’t take over');
+  const key = 't' + t.uuid + ':' + t.version;
+  used.add(key);
+  const had = cache.get(key);
+  if (had) return had;
+  const raw = img.data && !img.tagName;
+  const out = raw ? new THREE.DataTexture(mine(img.data, true), img.width, img.height) : new THREE.Texture();
+  for (const k of TEX) if (k in t && k in out) out[k] = t[k];
+  // a picture element of the other tab is not one this page's renderer knows: the same pixels as a bitmap of this
+  // page's own (the picture is already unpacked, so this is quick). Until it is there the material is plain
+  if (!raw) {
+    out.flipY = false;
+    waiting.push(createImageBitmap(img, {premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: t.flipY ? 'flipY' : 'from-image'})
+      .then(b => { out.image = b; out.needsUpdate = true; }));
+  }
+  for (const k of ['offset', 'repeat', 'center']) if (t[k]) out[k].set(t[k].x, t[k].y);
+  out.rotation = t.rotation || 0;
+  out.name = t.name || '';
+  if (raw) out.needsUpdate = true;
+  cache.set(key, out);
+  return out;
+}
+
+function materialOf(m, used, done) {
+  if (!m) return null;
+  if (done.has(m.uuid)) return done.get(m.uuid);
+  // the editor gives every mesh a material of its own, most of them alike to the last number. Each one this page has to
+  // draw costs a shader to build (the slow part of showing a car), so materials that are alike are one material here
+  let sig = (m.isMeshPhysicalMaterial ? 'P' : m.isMeshBasicMaterial ? 'B' : 'S') + '|' + (m.name || '');
+  for (const k of NUM) sig += '|' + (typeof m[k] === 'number' ? +m[k].toFixed(4) : '');
+  for (const k of FLAG) sig += typeof m[k] === 'boolean' ? (m[k] ? 1 : 0) : '-';
+  for (const k of COLOURS) sig += '|' + (m[k]?.isColor ? m[k].getHexString() : '');
+  for (const k of MAPS) sig += '|' + (m[k]?.image ? m[k].uuid + ':' + m[k].version : '');
+  const dec = decOf(m), pr = m.userData?.mmPr || null;
+  sig += '|' + (m.normalScale ? m.normalScale.x + ',' + m.normalScale.y : '') + '|' + decSig(dec) + '|' + prSig(pr);
+  if (done.has(sig)) { done.set(m.uuid, done.get(sig)); return done.get(sig); }
+  const p = m.isMeshPhysicalMaterial ? new THREE.MeshPhysicalMaterial() : m.isMeshBasicMaterial ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial();
+  p.name = String(m.name || '');
+  for (const k of NUM) if (typeof m[k] === 'number' && k in p) p[k] = m[k];
+  for (const k of FLAG) if (typeof m[k] === 'boolean' && k in p) p[k] = m[k];
+  for (const k of COLOURS) if (m[k]?.isColor && p[k]?.isColor) p[k].setRGB(m[k].r, m[k].g, m[k].b);
+  for (const k of MAPS) if (m[k] && k in p) p[k] = textureOf(m[k], used);
+  // A CHOSEN HEADLIGHT BULB. The editor shows a bulb option by making the headlight's lit surface glow in its colour at
+  // six times full strength and the lens at half, lights on or off. Here the lamp keeps the file's own unlit look; the
+  // bulb's
+  // colour is the colour it shines in when the lamps are on (lampTints). ?bulb=old: as the editor draws it
+  const b0 = m.userData?.mmBulb0;
+  if (b0?.e?.isColor && QS.get('bulb') !== 'old') { if (p.emissive) p.emissive.setRGB(b0.e.r, b0.e.g, b0.e.b); p.emissiveIntensity = b0.i ?? 1; }
+  if (m.normalScale && p.normalScale) p.normalScale.set(m.normalScale.x, m.normalScale.y);
+  if (m.clearcoatNormalScale && p.clearcoatNormalScale) p.clearcoatNormalScale.set(m.clearcoatNormalScale.x, m.clearcoatNormalScale.y);
+  // the look's own parts: the livery's picture and where it lies; a printed layer's picture, its place and its tints
+  if (dec) p.userData.mm = {dec: dec.tex ? textureOf(dec.tex, used) : null, xf: [dec.xf.x, dec.xf.y, dec.xf.z, dec.xf.w]};
+  if (pr) p.userData.mmPr = {tex: textureOf(pr.mmPrTex.value, used), xf: Array.from(pr.mmPrXf.value.elements), kind: pr.mmPrKind.value ? 1 : 0, tints: pr.mmPrT.value.map(v => [v.x, v.y, v.z, v.w]),
+    blend: true, offset: [m.polygonOffsetFactor, m.polygonOffsetUnits]};
+  done.set(m.uuid, p); done.set(sig, p);
+  return p;
+}
+
+// THE MODEL ON SHOW in an editor's 3D view, made for this page: one flat group, each mesh where the editor has it.
+// used: what it is made of (for tidy); pieces: how many meshes; fresh: how many of them had to be made anew
+export async function take(viewer) {
+  const top = viewer.root, used = new Set(), done = new Map(), root = new THREE.Group();
+  top.updateMatrixWorld(true);
+  top.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.update(); });
+  const inv = new THREE.Matrix4().fromArray(top.matrixWorld.elements).invert(), m4 = new THREE.Matrix4();
+  let pieces = 0, fresh = 0;
+  // the pieces are listed first and then made a few at a time, with a breath between: a big car doesn't hold the page
+  // while it is taken over
+  const list = [];
+  const walk = o => {
+    if (skip(o)) return;
+    if (drawn(o)) list.push(o);
+    for (const c of o.children) walk(c);
+  };
+  walk(top);
+  let t = performance.now();
+  for (const o of list) {
+    const before = cache.size, g = geometryOf(o, used);
+    if (cache.size !== before) fresh++;
+    const mats = [].concat(o.material).map(m => materialOf(m, used, done));
+    const x = new THREE.Mesh(g, Array.isArray(o.material) ? mats : mats[0]);
+    // its own name and its parent's: the wheels are found by these
+    x.name = (o.name || '') + ' ' + (o.parent?.name || '');
+    x.renderOrder = o.renderOrder || 0;
+    // whether it sits beside a painted piece in the editor's own tree (this page's tree is flat): body trim does, the cabin does not
+    x.userData.snBeside = !!o.parent?.children.some(c => c.isMesh && [].concat(c.material).some(m => /#paint$|^paint_P/i.test(m?.name || '')));
+    x.matrixAutoUpdate = false;
+    x.matrix.copy(m4.fromArray(o.matrixWorld.elements).premultiply(inv));
+    // the wheel it turns with, and whether it is that wheel's rim or tyre: the Edit panel's size sliders move these
+    // while they are dragged (studio-preview.js)
+    let wc = null, rim = false;
+    for (let p = o; p && p !== top; p = p.parent) {
+      if (p.userData?.mmSwapRim || /_stock_rim$/.test(p.name || '')) rim = true;
+      const m = /^wheel_(lf|rf|lr|rr|lm\d*|rm\d*)$/.exec(p.name || '');
+      if (m) { wc = m[1]; break; }
+    }
+    if (wc) { x.userData.snWheel = wc; x.userData.snRim = rim; x.userData.snTyre = !rim && /tyre|tire|rubber|tread|sidewall/i.test(o.name || ''); }
+    root.add(x);
+    pieces++;
+    if (performance.now() - t > 50) { await new Promise(r => setTimeout(r, 0)); t = performance.now(); }
+  }
+  // WHERE THE LAMPS ARE. A car's file marks each lamp with a named point (headlight_l, taillight_r, brakelight_l…)
+  // that carries no shape of its own. The showroom puts a glow and a beam at these, so the lamps light up where they
+  // really are, whatever the lamp's glass is called
+  const spots = [], e0 = inv.elements;
+  top.traverse(o => {
+    const n = String(o.name || '').toLowerCase();
+    if (o.isMesh || /glass|case/.test(n)) return;
+    const kind = /headlight(_hi)?_[lr]/.test(n) ? 'head' : /(taillight|brakelight)_[lrm]/.test(n) ? 'tail' : '';
+    if (!kind) return;
+    const w = o.matrixWorld.elements, x = w[12], y = w[13], z = w[14];
+    spots.push({kind, p: [e0[0] * x + e0[4] * y + e0[8] * z + e0[12], e0[1] * x + e0[5] * y + e0[9] * z + e0[13], e0[2] * x + e0[6] * y + e0[10] * z + e0[14]]});
+  });
+  root.userData.snSpots = spots;
+  // each wheel's hub, in this model's own space
+  const hubs = {};
+  top.traverse(o => {
+    const m = /^wheel_(lf|rf|lr|rr|lm\d*|rm\d*)$/.exec(o.name || '');
+    if (!m || hubs[m[1]]) return;
+    const w = o.matrixWorld.elements, x = w[12], y = w[13], z = w[14];
+    hubs[m[1]] = [e0[0] * x + e0[4] * y + e0[8] * z + e0[12], e0[1] * x + e0[5] * y + e0[9] * z + e0[13], e0[2] * x + e0[6] * y + e0[10] * z + e0[14]];
+  });
+  root.userData.snHubs = hubs;
+  // WHERE THE EXHAUSTS END. The car's file marks each pipe's end with a point (exhaust, exhaust_2…, side pipes too) that
+  // looks out of the pipe along its own -Z. The showroom puts the exhaust flames there, in the colour the car's
+  // Exhaust flames pick gives them (app.js mmHqSpec look.flame). Points of hidden pieces don't count; two at one place are one
+  const flame = viewer.mmLookState?.flame || null, tips = [];
+  if (flame) top.traverse(o => {
+    if (o.isMesh || !/^exhaust(_\d+)?$/.test(o.name || '')) return;
+    for (let p = o; p && p !== top; p = p.parent) if (p.visible === false) return;
+    const w = o.matrixWorld.elements, x = w[12], y = w[13], z = w[14];
+    const p = [e0[0] * x + e0[4] * y + e0[8] * z + e0[12], e0[1] * x + e0[5] * y + e0[9] * z + e0[13], e0[2] * x + e0[6] * y + e0[10] * z + e0[14]];
+    const dx = -w[8], dy = -w[9], dz = -w[10];
+    const d = [e0[0] * dx + e0[4] * dy + e0[8] * dz, e0[1] * dx + e0[5] * dy + e0[9] * dz, e0[2] * dx + e0[6] * dy + e0[10] * dz];
+    const l = Math.hypot(...d) || 1;
+    if (!tips.some(t => Math.hypot(t.p[0] - p[0], t.p[1] - p[1], t.p[2] - p[2]) < 0.03)) tips.push({p, d: d.map(v => v / l)});
+  });
+  root.userData.snFlames = tips.length ? {tips, ...flame} : null;
+  // THE NEON (the game's underglow, viewer3d.js mmNeon): each lamp a line of light along its mount point, front, back
+  // or a side, in its own colour. Brought as the two ends of each line, in this model's own space
+  const neon = [], car = viewer.vehicle?.root;
+  for (const t of car?.userData?.mmNeon || []) {
+    if (!/^[0-9a-f]{6}$/i.test(t.col || '')) continue;
+    const h = t.L / 2, a = t.p.clone(), b = t.p.clone();
+    if (t.along === 'z') { a.z -= h; b.z += h; } else { a.x -= h; b.x += h; }
+    const to = v => { car.localToWorld(v); return [e0[0] * v.x + e0[4] * v.y + e0[8] * v.z + e0[12], e0[1] * v.x + e0[5] * v.y + e0[9] * v.z + e0[13], e0[2] * v.x + e0[6] * v.y + e0[10] * v.z + e0[14]]; };
+    neon.push({a: to(a), b: to(b), c: t.col});
+  }
+  root.userData.snNeon = neon.length ? neon : null;
+  if (!pieces) throw new Error('nothing is on show in the editor’s 3D view yet');
+  const w = waiting; waiting = [];
+  await Promise.all(w);
+  root.userData.snDirect = true;
+  root.updateMatrixWorld(true);
+  return {root, used, pieces, fresh, materials: new Set(done.values()).size};
+}
+
+// let go of what no model on show (or kept for Before) is made of any more
+export function tidy(sets) {
+  for (const [k, v] of cache) if (!sets.some(s => s?.has(k))) { v.dispose(); cache.delete(k); }
+}

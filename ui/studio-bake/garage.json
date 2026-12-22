@@ -1,0 +1,17 @@
+{
+ "hash": "1024-20-9d83abef",
+ "tods": {
+  "sunset": {
+   "file": "garage-sunset.webp",
+   "scale": 7.5516
+  },
+  "night": {
+   "file": "garage-night.webp",
+   "scale": 8.3058
+  },
+  "day": {
+   "file": "garage-day.webp",
+   "scale": 6.0601
+  }
+ }
+}

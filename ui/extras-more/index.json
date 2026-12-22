@@ -1,0 +1,160 @@
+{
+ "format": "vv-more-models/1",
+ "built": "2026-12-16",
+ "sources": {
+  "lp": {
+   "name": "LeonidaPedia",
+   "site": "https://leonidapedia.wiki/downloads/3d-models",
+   "base": "https://leonidapedia.wiki/media/",
+   "build": "game 1.0.2.1, files built 2026-12-04"
+  },
+  "six": {
+   "name": "GTA VI Explorer (Mic Scripts)",
+   "site": "https://six.mics.dev/",
+   "base": "https://six.mics.dev/explorer/",
+   "build": "game 1.0.2.1"
+  }
+ },
+ "groups": {
+  "creatures": {
+   "title": "Creatures",
+   "note": "The alien and the demons, as the game files have them.",
+   "kind": "person",
+   "src": "lp",
+   "n": 5
+  },
+  "story": {
+   "title": "Story characters",
+   "note": "The cast, Jason and Lucia included, in the looks the files hold. Some come without hair.",
+   "kind": "person",
+   "src": "lp",
+   "n": 2386
+  },
+  "people": {
+   "title": "People of Leonida",
+   "note": "Street people in each outfit. Hair is missing on most of them.",
+   "kind": "person",
+   "src": "lp",
+   "n": 464
+  },
+  "animals": {
+   "title": "Animals",
+   "note": "Every species in each of its looks: gators, dogs, birds, fish...",
+   "kind": "person",
+   "src": "lp",
+   "n": 1148
+  },
+  "vehicles": {
+   "title": "Vehicles not in Save Garage",
+   "note": "The few the editor has no 3D model of (tractor, airport carts...).",
+   "kind": "car",
+   "src": "six",
+   "n": 9
+  },
+  "pose-ambient-scenarios": {
+   "title": "Scenarios (sit, lean, phone, drink...)",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 4357
+  },
+  "pose-gameplay-combat": {
+   "title": "Combat",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 1422
+  },
+  "pose-gameplay-gestures": {
+   "title": "Gestures",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 8648
+  },
+  "pose-gameplay-interaction-prop": {
+   "title": "Using things",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 72
+  },
+  "pose-gameplay-locomotion": {
+   "title": "Walk, run, crouch",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 2067
+  },
+  "pose-gameplay-shared": {
+   "title": "Shared",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 21
+  },
+  "pose-mega-female-character-lucia": {
+   "title": "Lucia’s own moves",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 164
+  },
+  "pose-mega-female-generic-normal": {
+   "title": "Moves (woman)",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 437
+  },
+  "pose-mega-gameplay-combat": {
+   "title": "Combat (more)",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 1348
+  },
+  "pose-mega-male-character-jason": {
+   "title": "Jason’s own moves",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 289
+  },
+  "pose-mega-male-generic-normal": {
+   "title": "Moves (man)",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 1565
+  },
+  "pose-scripted-businesses": {
+   "title": "Jobs and businesses",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 2605
+  },
+  "pose-scripted-cameras": {
+   "title": "Phone camera and selfies",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 510
+  },
+  "pose-scripted-mini-game": {
+   "title": "Mini games",
+   "note": "Plays on Jason, Lucia and every person of the game (one skeleton).",
+   "kind": "pose",
+   "src": "lp",
+   "n": 77
+  },
+  "animal-poses": {
+   "title": "Animal moves",
+   "note": "Each species’ own clips.",
+   "kind": "animal-pose",
+   "src": "lp",
+   "n": 5279
+  }
+ }
+}

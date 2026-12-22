@@ -1,0 +1,78 @@
+/* EXTRAS: the colours and shapes of this unofficial version of Save Garage (not in official Save Garage). Only token
+   values (ui/tokens.css) change here, so every page, and every page a Save Garage update adds, takes the look by itself.
+   Linked after redesign/system.css and before colour-vision.css, appearance.css and themes.css, so a player's own
+   Colours, Light theme, text size or colour theme still win.
+
+   Where it comes from: Grand Theft Auto VI's own menus and cover art. The menus are plum over a full picture, plain
+   rows with a hairline between them, and one white bar on the row that is chosen; pink fills the sliders and switches;
+   titles are narrow capitals. The cover art gives the home page its slant, its heavy italics and the one yellow, which
+   is kept for the cash and the way out (Send). */
+:root {
+  --sg-night-950: #130e1d;
+  --sg-night-900: #1d1729;
+  --sg-night-850: #282036;
+  --sg-night-800: #352b46;
+  --sg-night-750: #463a5b;
+  --sg-night-700: #6b5c86;
+
+  --sg-shell: #ffffff;
+  --sg-haze: #d8d1e2;
+  --sg-smoke: #b3a8c4;
+
+  --sg-vice-magenta: #ff8fb8;
+  --sg-coral: #ff8fb8;
+  --sg-tangerine: #ff8fb8;
+  --sg-sun-gold: #ffe14a;
+  --sg-flamingo: #ffadcb;
+  --sg-sunset-ink: #1d1729;
+  --sg-orchid: #cda4ff;
+  --sg-lagoon: #6fdfe0;
+  --sg-cash: #7fe6a8;
+
+  --sg-sunset: linear-gradient(var(--sg-coral), var(--sg-coral));        /* from the token, so a colour theme's accent follows */
+  --sg-sunset-hi: linear-gradient(#ffadcb, #ffadcb);
+  --sg-horizon: linear-gradient(var(--sg-coral), var(--sg-coral));
+  --sg-sky-night: linear-gradient(var(--sg-night-900), var(--sg-night-900));
+  --sg-changed: #ffe14a;
+  --sg-focus: #ffe14a;
+
+  --sg-line-1: rgb(255 255 255 / .13);
+  --sg-line-2: rgb(255 255 255 / .22);
+  --sg-line-control: rgb(255 255 255 / .46);
+  --sg-tube-off: rgb(255 255 255 / .2);
+  --sg-bar-bg: #282036;
+  --sg-input-border-hover: rgb(230 218 255 / .7);
+
+  --sg-radius-xs: 2px;
+  --sg-radius-sm: 2px;
+  --sg-radius-md: 3px;
+  --sg-radius-lg: 3px;
+  --sg-radius-xl: 3px;
+  --sg-radius-pill: 3px;
+
+  --sg-elev-2: 0 2px 0 rgb(10 6 26 / .4);
+  --sg-elev-3: 0 18px 40px -12px rgb(8 4 22 / .8);
+  --sg-elev-bar: 0 -18px 40px -18px rgb(8 4 22 / .9);
+  --sg-glow-sunset: none; --sg-glow-orchid: none; --sg-glow-lagoon: none; --sg-glow-cash: none; --sg-glow-horizon: none;
+  --sg-glow-filter-sunset: none; --sg-glow-filter-orchid: none; --sg-glow-filter-lagoon: none;
+
+  --sg-display-weight: 600;
+  --sg-display-stretch: 62%;
+  --sg-text-h2: 2rem;
+  --sg-lift: 0px;
+
+  /* what is chosen: white with ink on it, as in the game */
+  --vv-on-bg: #ffffff;
+  --vv-on-fg: #221a30;
+  --vv-pop: #ffe14a;
+  --vv-pop-ink: #160a26;
+  --vv-hot: #ff5f8f;
+  --vv-scrim: 19 14 29;
+}
+@media (color-gamut: p3) { :root { --sg-vice-magenta: #ff8fb8; --sg-tangerine: #ff8fb8; --sg-flamingo: #ffadcb; } }
+:root[data-theme="light"] { --vv-on-bg: #221a30; --vv-on-fg: #ffffff; }
+/* a colour theme stays flat too (ui/themes.css rebuilds the glows and the gradient in its own colours) */
+:root[data-palette]:not([data-theme="light"], [data-cv="high-contrast"]) {
+  --sg-sunset-hi: linear-gradient(var(--sg-tangerine), var(--sg-tangerine));
+  --sg-glow-sunset: none; --sg-glow-filter-sunset: none; --sg-glow-horizon: none;
+}
