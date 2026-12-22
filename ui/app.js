@@ -3209,6 +3209,8 @@
     for (const el of $$('[data-keys]')) swap(el, keysBody());
     for (const el of $$('[data-keys-pill]')) swap(el, keysPill());
     for (const el of $$('[data-plat-out]')) swap(el, destBody(el.dataset.platOut));
+    for (const el of $$('[data-plat-badge]')) swap(el, localBadge());
+    for (const el of $$('[data-plat-line]')) swap(el, localLine());
   }
   // a short line for screen readers while a file is read or a save opens (the box itself is drawn again around it)
   function platSay(text) { for (const el of $$('[data-plat-live]')) el.textContent = text ? T(text) : ''; }
@@ -3444,10 +3446,11 @@
 
   // where an edited save goes (where: local, the file open on its own; download, a save of the PS5 download): the
   // platform, then how, its slot and its one action, with the steps on the other side
+  const platLast = () => { try { const d = localStorage.getItem('vv-play-on'); return PLAT[d] ? d : null; } catch { return null; } };
   function platState(where) {
     const st = S.state, sel = where === 'local' ? st.selectionId : S.slot + '|' + S.sig;
     let P = S.plat[where];
-    if (!P || P.sel !== sel) P = S.plat[where] = {sel, dest: where === 'local' ? st.platform?.source || 'ps5' : null, how: null, bases: {}, slot: null, busy: null, error: null, result: null};
+    if (!P || P.sel !== sel) P = S.plat[where] = {sel, dest: where === 'local' ? (platUnsaid() && platLast()) || st.platform?.source || 'ps5' : null, how: null, bases: {}, slot: null, busy: null, error: null, result: null};
     // a saved edit since the last export: its download is out of date, so it goes (the destination picked stays).
     // The save's applied edits change with every save, a file on this computer's too; the slot list's signature doesn't.
     const mark = S.sig + '|' + JSON.stringify(slotOf(S.slot)?.applied || null);
@@ -3707,16 +3710,22 @@
   }
   // the Edit step for a file open on its own: what it is and what can be done with it
   // (with saves from other platforms: where it is from, then where it goes, PS5 first, each with its steps)
+  // a decrypted file doesn't say which console it came from: its badge and line follow the console picked for it, and
+  // the pick is remembered for the next such file
+  const platUnsaid = () => { const p = S.state?.platform; return !otherPlatform(p?.source || 'ps5') && (!p || p.kind === 'jsav' || !p.kind) && !S.state?.encrypted; };
+  const localBadge = () => { const src = S.state.platform?.source || 'ps5'; return platUnsaid() ? platTag(platState('local').dest || src) : platTag(src) + (otherPlatform(src) ? riskTag('platform') : ''); };
+  const localLine = () => { const src = S.state.platform?.source || 'ps5';
+    return otherPlatform(src) || (platUnsaid() && platState('local').dest !== 'ps5') ? 'You’re editing a copy on this computer. Save your edits, then choose where you’ll play it.' : 'You’re editing a decrypted copy, without the PS5.'; };
   const localPanel = s => {
     const p = S.state.platform, src = p?.source || 'ps5', at = p && p.kind !== 'download' && p.kind !== 'jsav';
     // 1.52.0 (the owner: "not overwhelming"): on a phone the box took a whole screen before every section, so there it
     // is one line that opens on tap; on a computer it starts open. Opened or closed by hand, it stays that way
     const open = S.keep.localFile ?? !(globalThis.SGHome || matchMedia('(max-width: 600px)').matches);   // EXTRAS: closed on this version's home page
     return `<section class="panel local-file" aria-labelledby="lf-h"><details class="lf-fold" data-keep="localFile" ${open ? 'open' : ''}>
-      <summary class="lf-head"><h2 class="h3" id="lf-h">A save file on this computer</h2>${platTag(src)}${otherPlatform(src) ? riskTag('platform') : ''}<span class="lf-hint">Send, export or close</span>${ic('chevron-down')}</summary>
+      <summary class="lf-head"><h2 class="h3" id="lf-h">A save file on this computer</h2><span class="lf-plat" data-plat-badge>${localBadge()}</span><span class="lf-hint">Send, export or close</span>${ic('chevron-down')}</summary>
       <div class="lf-body">
       ${at ? `<p class="detail lf-from"><span>${kindText(p.kind, src)}</span>${p.fileName ? ` <span class="fn" data-no-i18n>${esc(p.fileName)}</span>` : ''}</p>` : ''}
-      <p class="detail">${otherPlatform(src) ? 'You’re editing a copy on this computer. Save your edits, then choose where you’ll play it.' : 'You’re editing a decrypted copy, without the PS5.'}</p>
+      <p class="detail" data-plat-line>${localLine()}</p>
       ${S.state.encrypted ? `${encPanel(s)}<details class="other-save" data-keep="encOther" ${S.keep.encOther ? 'open' : ''}><summary>${ic('chevron-down')}Other ways to use this save</summary>` : ''}
       <fieldset class="plat-dest"><legend>Where you’ll play it</legend><div class="plat-picks">${['ps5', ...XBOX_FORMAT, ...vodkaDests()].map(d => destPick('local', d, platState('local').dest)).join('')}</div></fieldset>
       <div class="plat-out" data-plat-out="local">${destBody('local')}</div>${S.state.encrypted ? '</details>' : ''}
@@ -12241,24 +12250,24 @@
   }
   const WD_EXP_GO = 'Turn on Experimental options at the top of Wardrobe and gear to use it.';
   function wdExpPanel() {
-    const on = wdExp(), go = (sub, label) => `<button type="button" class="link" data-act="wd-sub" data-sub="${sub}">${esc(label)}</button>`;
+    const on = wdExp();
     // 1.53.1: the bar of the Garage's and the Guns' switch (.ga-exp-top), at the top of the section, lit when on
     return `<div class="ga-exp-top wd-exp-top${on ? ' is-on' : ''}">
       <label class="toggle exp-switch"><input type="checkbox" role="switch" data-wd-exp aria-describedby="wd-exp-help" ${on ? 'checked' : ''}><span class="track" aria-hidden="true"></span> ${sign('caution')}<strong>Experimental options</strong></label>
       <p class="note${on ? ' warn' : ''}" id="wd-exp-help">Shows extra options that haven’t been tested on a PS5 yet. They can make the game hide an outfit or drop a piece of clothing, so keep a backup of your save.</p>
-      ${on ? `<ul class="wd-exp-list">
-        <li><span>Save clothes the game hasn’t given the character, one outfit at a time:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
-        <li><span>Save pieces marked “Not tested yet”, worn an untested way:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
-        <li><span>Save untested ways of wearing a piece, and untested outfit names:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
-        <li><span>Put on or take off an item by its code, untested places too:</span> ${go('tools', 'Tools & hair')}</li>
-        <li><span>Add an item by its code that the game has never written that way:</span> ${go('tools', 'Tools & hair')} <span>(Add by item code)</span></li>
-        <li><span>More than one hairstyle in one edit:</span> ${go('clothing', 'Clothing & style')} <span>(Hair)</span></li>
-        <li><span>Change hairstyles, hair colours and beards:</span> ${go('barber', 'Barber')}</li>
-        <li><span>Keep one nail polish and take the rest off, or go natural:</span> ${go('barber', 'Barber & salon')}</li>
-        <li><span>Play as Mandy, Vicki, Sexyy Red or Valentina: Lucia takes on their face, hair, body and clothes:</span> <button type="button" class="link" data-act="pa-open">Play as another character</button></li>
-        <li><span>Put another character’s face, hair and body on Lucia or Jason, or swap the player model:</span> <button type="button" class="link" data-act="ns-open">NPC swap</button></li>
-        <li><span>Put any look piece on a character, or swap the player model:</span> ${go('tools', 'Tools & hair')} <span>(Character glitches)</span></li>
-        <li><span>Add guns a character doesn’t have (they go to the car’s trunk):</span> ${go('weapons', 'Weapons & gear')}</li></ul>` : ''}
+      ${on ? `<details class="wd-exp-fold" data-keep="wdExpList" ${S.keep.wdExpList ? 'open' : ''}><summary><span>What it adds</span> <span class="n" data-no-i18n>12</span>${ic('chevron-down')}</summary><ul class="wd-exp-list">
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="editor"><span>Clothes the game hasn’t given the character</span><small>Outfit editor</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="editor"><span>Pieces marked “Not tested yet”, worn an untested way</span><small>Outfit editor</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="editor"><span>Untested ways of wearing a piece, and untested names</span><small>Outfit editor</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="tools"><span>Put on or take off an item by its code</span><small>Tools &amp; hair</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="tools"><span>Add an item by a code the game has never written</span><small>Tools &amp; hair</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="clothing"><span>More than one hairstyle in one edit</span><small>Clothing &amp; style</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="barber"><span>Hairstyles, hair colours and beards</span><small>Barber</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="barber"><span>Keep one nail polish, or go natural</span><small>Barber &amp; salon</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="pa-open"><span>Play as Mandy, Vicki, Sexyy Red or Valentina</span><small>Play as another character</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="ns-open"><span>Another character’s face, hair and body, or the player model</span><small>NPC swap</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="tools"><span>Any look piece on a character</span><small>Tools &amp; hair</small></button></li>
+        <li><button type="button" class="wd-exp-go" data-act="wd-sub" data-sub="weapons"><span>Guns a character doesn’t have</span><small>Weapons &amp; gear</small></button></li></ul></details>` : ''}
     </div>`;
   }
 
@@ -34050,7 +34059,7 @@
     if (el.dataset.platBaseFolder !== undefined) { const files = Array.from(el.files); el.value = ''; if (files.length) platBaseFolder(el.dataset.platBaseFolder, files); return; }
     if (el.dataset.platDest !== undefined || el.dataset.platHow !== undefined || el.dataset.platSlot !== undefined) {
       const where = el.dataset.platDest ?? el.dataset.platHow ?? el.dataset.platSlot, P = platState(where);
-      if (el.dataset.platDest !== undefined) { P.dest = el.value; P.error = null; }
+      if (el.dataset.platDest !== undefined) { P.dest = el.value; P.error = null; if (where === 'local') try { localStorage.setItem('vv-play-on', el.value); } catch { /* private window */ } }
       else if (el.dataset.platHow !== undefined) { P.how = el.value; P.error = null; }
       else P.slot = el.value;
       platRedraw();

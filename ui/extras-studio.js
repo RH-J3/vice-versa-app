@@ -162,12 +162,19 @@
       if (emb !== me) return false;
       const editing = kind === 'car' && document.querySelector('.st .st-view');
       me.frame.srcdoc = html.replace(/<script type="importmap">[\s\S]*?<\/script>/, () => '<script type="importmap">' + map + '</script>')
-        .replace('<html', '<html' + (editing ? ' data-car-editor' : '') + ' data-embed="full" data-kind="' + (kind === 'person' ? 'person' : 'car') + '"');
+        .replace('<html', '<html' + (editing ? ' data-car-editor' : '') + ' data-embed="full" data-kind="' + (kind === 'person' ? 'person' : 'car') + '"')
+        .replace('id="sn-leave" hidden', 'id="sn-leave"');
     } catch (e) { console.error('Vice Studio', e); if (emb === me) emb = null; return false; }
     me.frame.className = 'vv-sn-frame';
     me.frame.title = 'Vice Studio';
-    me.frame.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;z-index:940;border:0;background:#07080c;color-scheme:dark');
+    me.frame.setAttribute('style', 'position:fixed;inset:0;width:100%;height:100%;z-index:940;border:0;background:#07080c;color-scheme:dark');
     document.body.append(me.frame);
+    // the way out works from the first moment, before the showroom's own code has loaded
+    const wire = setInterval(() => {
+      const b = emb === me ? me.frame.contentDocument?.getElementById('sn-leave') : null;
+      if (b || emb !== me) clearInterval(wire);
+      b?.addEventListener('click', leave);
+    }, 60);
     hushAll(true);
     clearInterval(rzTimer); rzTimer = setInterval(rzMirror, 250);
     me.frame.focus();

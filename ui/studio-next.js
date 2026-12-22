@@ -80,8 +80,12 @@ const LEVELS = {
   balanced: {name: 'Balanced', fx: {gi: false, ssr: false, bloom: true, aa: true}, low: 0.65, px: 1.3e6, mirror: 0.5, area: false, shadow: 2048, envSize: 512, env: 1.35, envEvery: 3, ao: true, vx: 0.5, vxRes: 96},
   full: {name: 'Full', fx: {gi: true, ssr: true, bloom: true, aa: true}, low: 0.8, px: 2.6e6, mirror: 0.6, area: false, shadow: 2048, envSize: 1024, env: 1.35, envEvery: 2, ao: true, vx: 0.75, vxRes: 128}};
 const DOWN = {full: 'balanced', balanced: 'lite'};
+// a phone or a tablet: always the light level. Its browser builds every shader on the page's own thread and stops a page
+// that takes too much memory, so a heavier level (or a step down from one, which builds them all again) holds the page still
+const PHONE = /iphone|ipad|ipod|android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && (/macintosh/i.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches));
 // a first guess from the graphics card's name; the frame rate corrects it downward later (never back up by itself)
 function guessLevel() {
+  if (PHONE) return 'lite';
   let name = '';
   try {
     // the card this page really draws with: the renderer's own context where there is one (a laptop has two cards)
@@ -274,7 +278,10 @@ async function start() {
     } catch (e) { none = 'asking for the graphics card failed: ' + String(e?.message || e).slice(0, 80); }
   }
   renderer = new THREE.WebGPURenderer({canvas: $('sn-view'), trackTimestamp: timestamps, antialias: false, forceWebGL, powerPreference: 'high-performance', ...(requiredLimits ? {requiredLimits} : {})});
-  renderer.onDeviceLost = info => fallBack('it lost the graphics device' + (info?.message ? ': ' + String(info.message).slice(0, 80) : ''));
+  renderer.onDeviceLost = info => {
+    fallBack('it lost the graphics device' + (info?.message ? ': ' + String(info.message).slice(0, 80) : ''));
+    if (!S.fell) { S.gone = true; msg('The 3D view stopped: this device ran out of graphics memory. Your edits are kept. Go back and open the car again.'); }
+  };
   // THE GAME'S KIND OF PICTURE: shade that stays grey and readable
   // instead of dropping to black, highlights that roll off softly, colour that stays true and full. ACES has harder
   // contrast and deeper blacks. AgX keeps the shade and the roll-off but
@@ -311,8 +318,8 @@ async function start() {
   // The city, wardrobe and concrete textures belong only to the original garage.
   // the level: the one picked in the panel, else the one this computer settled on before, else a guess from the card
   const guess = guessLevel(), pick = store.get('pick'), kept = store.get('level');
-  S.pick = LEVELS[QS.get('level')] ? QS.get('level') : LEVELS[pick] ? pick : 'auto';
-  setLevel(S.pick !== 'auto' ? S.pick : LEVELS[kept] ? kept : guess);
+  S.pick = LEVELS[QS.get('level')] ? QS.get('level') : LEVELS[pick] && !PHONE ? pick : 'auto';
+  setLevel(S.pick !== 'auto' ? S.pick : LEVELS[kept] && !PHONE ? kept : guess);
   // THE PICTURE AS IT OPENS: drawn finer than the screen on a gaming card (Ultra), the sweep light on, and
   // nothing else to tick. Bounce light and reflections in the paint are on at Full and their switches show, so a slower card can turn them off
   if (S.level === 'full') { S.res = 1.5; $('fx-res').value = '1.5'; }
@@ -361,12 +368,6 @@ async function start() {
       // a size slider being dragged: the car here moves at once (studio-preview.js); null puts it back. ?preview=0: off
       preview: q => { if (QS.get('preview') === '0') return; if (!q) fitPreviewEnd(); else if (!fitPreview(S.car?.root, q)) return; poke(); }});
     try { if ((S.car || STUDIO) && bridgeOf()?.panel()) await S.edit.show(true); } catch { /* opened by itself */ }
-    if (EMBED) {
-      // over the whole window of Vice Versa, in its page: one press goes back to the editor underneath
-      const leave = $('sn-leave');
-      leave.hidden = false;
-      leave.addEventListener('click', () => { try { const X = window.parent.SGExtras3D; (X.leave || X.unembed)(); } catch (e) { console.error('Vice Studio', e); } });
-    }
   }
   if (none && (QS.get('gpu') === '1' || store.get('gpu') === '1')) msg('WebGPU is not on here (' + none + '), so this is WebGL 2. Everything but Photo mode works.');
   else if (fell) msg('WebGPU didn’t draw on this computer (' + fell + '), so this is WebGL 2. Everything but Photo mode works.');
@@ -439,8 +440,20 @@ function mirrorMat(hex, rough, strength) {
   m.emissiveNode = picture.min(vec3(1.6)).mul(fresnel).mul(float(1).sub(spread.mul(0.35))).mul(strength).mul(2.2);
   return m;
 }
+// on a phone the floor mirrors the place but not the car: every material of the car would need a second shader for it,
+// which doubles the time before the car can be used. Its shadow still stands it on the floor
+function lightMirror(m) {
+  if (!PHONE || !m?.reflector) return m;
+  const draw = m.reflector.updateBefore;
+  m.reflector.updateBefore = function (...a) {
+    const was = subjects.visible;
+    subjects.visible = false;
+    try { return draw.apply(this, a); } finally { subjects.visible = was; }
+  };
+  return m;
+}
 function buildStage() {
-  stage.mirror = reflector({resolutionScale: 0.5, generateMipmaps: QS.get('floor') !== 'old'});
+  stage.mirror = lightMirror(reflector({resolutionScale: 0.5, generateMipmaps: QS.get('floor') !== 'old'}));
   stage.mirror.target.rotateX(-Math.PI / 2);
   scene.add(stage.mirror.target);
   stage.plain = new THREE.MeshStandardMaterial({color: 0x08090b, roughness: 0.5, metalness: 0});   // the floor while the light map is made
@@ -1050,7 +1063,7 @@ function bahia(files) {
   fm.colorNode=albedo;
   fm.roughnessNode=grainV.mul(.35).add(.26);
   fm.normalNode=normalize(normalView.add(vec3(n.x,n.y,0).mul(.75)));
-  const mirror=reflector({resolutionScale:Math.min(.46,LEVELS[S.level].mirror),bounces:false,generateMipmaps:true});
+  const mirror=lightMirror(reflector({resolutionScale:Math.min(.46,LEVELS[S.level].mirror),bounces:false,generateMipmaps:true}));
   mirror.target.rotateX(-Math.PI/2);G.add(mirror.target);
   stage.bayMirror=mirror;
   // HOW SOFT, FROM THE CAR'S OUTLINE (contact hardening). Under the body the mirrored surfaces are a hand's width above
@@ -2680,13 +2693,13 @@ async function precompile(root) {
   const t = performance.now(), passes = (S.fxChain || []).filter(x => x?.isPassNode && x.scene === scene);
   const was = {rt: renderer.getRenderTarget(), mrt: renderer.getMRT(), tr: renderer.transparent, op: renderer.opaque};
   // the floor's mirror draws the scene once more, into a picture of its own with no extra outputs
-  const mirror = stage.floor?.visible ? [{renderTarget: precompile.rt ||= new THREE.RenderTarget(4, 4, {type: THREE.HalfFloatType}), _mrt: null, transparent: true, opaque: true}] : [];
+  const mirror = stage.floor?.visible && !PHONE ? [{renderTarget: precompile.rt ||= new THREE.RenderTarget(4, 4, {type: THREE.HalfFloatType}), _mrt: null, transparent: true, opaque: true}] : [];
   S.compiling = true;
   try {
     for (const p of [...(passes.length ? passes : [null]), ...mirror]) {
       if (p) { renderer.setRenderTarget(p.renderTarget); renderer.setMRT(p._mrt ?? null); renderer.transparent = p.transparent; renderer.opaque = p.opaque; }
       const done = await Promise.race([
-        renderer.compileAsync(root, camera, scene, e => msg('Getting the model ready… ' + Math.round(e.loaded / Math.max(1, e.total) * 100) + '%')).then(() => true),
+        renderer.compileAsync(root, camera, scene, e => S.compiling && msg('Getting the model ready… ' + Math.round(e.loaded / Math.max(1, e.total) * 100) + '%')).then(() => true),
         new Promise(r => setTimeout(() => r(false), PRECOMPILE_MS))]);
       if (!done) { console.warn('Vice Studio: shader warm-up took too long, drawing on'); break; }
       renderer.setRenderTarget(was.rt); renderer.setMRT(was.mrt); renderer.transparent = was.tr; renderer.opaque = was.op;
@@ -2701,7 +2714,7 @@ async function precompile(root) {
 const dropping = [];
 // THE LAST FEW CARS are kept, by what they look like (studio-direct.js lookKey), instead of let go: a car picked again,
 // an Undo or a Before and after brings one back at once. At most KEEP_CARS; the oldest is let go. ?keepcars=0: off
-const KEEP_CARS = Math.max(0, Math.min(6, +(QS.get('keepcars') ?? 3) || 0)), carsKept = new Map();
+const KEEP_CARS = Math.max(0, Math.min(6, +(QS.get('keepcars') ?? (PHONE ? 0 : 3)) || 0)), carsKept = new Map();
 function retire(m) {
   if (!m) return;
   if (!KEEP_CARS || !m.key) { dropLater(m); return; }
@@ -2810,7 +2823,7 @@ function frameDock() {
   const left = below ? 0 : dock.right, bottom = below && dock.height ? h - dock.top : 0;
   const top = below ? 50 : 0;
   const vw = w - left, vh = h - bottom - top;
-  camera.zoom = Math.max(.1, Math.min(1, vh / h, vw / (h * 1.45)));
+  camera.zoom = Math.max(.1, Math.min(1, vh / h, vw / (h * (below ? 1.65 : 1.45))));   // on a phone held upright the longest cars fit side to side too
   camera.dockX = left / w;
   camera.dockY = (bottom - top) / h;
   camera.updateProjectionMatrix();

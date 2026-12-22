@@ -211,10 +211,20 @@
     b.classList.toggle('vm-about', !!cur?.about);
     b.classList.toggle('vm-studio', tabNow() === 'garage' && H().S.ga?.sub === 'merge');
     if (!rows.length) b.classList.remove('vm-detail');
+    duo();
     draw();
   }
   const later = () => { if (!timer) timer = requestAnimationFrame(() => { timer = 0; apply(); }); };
 
+  // the Lucia and Jason switch above a part follows the part on show, and picks the same part of the other one
+  const twinOf = who => cur && cur.face !== who ? rows.find(r => r.face === who && r.title === cur.title) || rows.find(r => r.face === who) : null;
+  function duo() {
+    if (tabNow() !== 'world' || !cur?.face) return;
+    const S = H().S, box = $('#panel .pp3-duo');
+    S.pp3Who = cur.face;
+    if (box && box.dataset.show !== cur.face) box.dataset.show = cur.face;
+    for (const b of $$('#panel [data-act="pp3-who"]')) { const v = String(b.dataset.who === cur.face); if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); }
+  }
   function choose(r, by) {
     if (!r) return;
     pick[ctx()] = r.key;
@@ -368,6 +378,8 @@
         else if (k === 'down') $('#vv-save')?.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
         return;
       }
+      const who = hit('#panel [data-act="pp3-who"]')?.dataset.who;
+      if (who) { const r = twinOf(who); if (r) choose(r); return; }
       const note = hit(':is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top) .note');
       if (note) note.parentElement.classList.toggle('is-read');
       if (isOpen() && (hit('.vr-s') || e.target.closest?.('.mast button:not([aria-haspopup]), .mast a'))) setOpen(false);     // a dialog opens over the sheet and comes back to it
