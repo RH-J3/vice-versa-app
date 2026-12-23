@@ -45,10 +45,11 @@ function parts(buf) {
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf.slice(at + l.at + l.v * 24, at + l.at + l.v * 24 + l.i * 4)), 1)); g.computeVertexNormals();
   return out;
 }
-export function buildShop([buf, floorT, shellT, propsT, shadeT], {foot, lightMirror, mirrorScale, grain}) {
+export function buildShop([buf, floorT, shellT, propsT, shadeT], {foot, shaded, lightMirror, mirrorScale, grain}) {
   const P = parts(buf), G = new THREE.Group();
-  // bright: how bright the whole room is drawn. lamps: 0 as the eye sees them, 1 at their full strength as the paint does (see paint())
-  const shop = {group: G, bright: uniform(1.7), lamps: uniform(0), car: uniform(0), shine: uniform(1)};
+  // bright: how bright the whole room is drawn. lamps: 0 as the eye sees them, 1 at their full strength as the paint does (see paint()).
+  // car: 1 while a car stands on the floor
+  const shop = {group: G, bright: uniform(1.7), lamps: uniform(0), shine: uniform(1), car: uniform(0).onFrameUpdate(() => shaded() ? 1 : 0)};
   const light = t => t.rgb.mul(t.rgb).mul(t.rgb).mul(P.scale).mul(shop.bright);
   const flat = (g, node, extra) => {
     const m = new THREE.MeshBasicNodeMaterial({fog: false, ...extra}); m.colorNode = node;
@@ -76,6 +77,12 @@ export function buildShop([buf, floorT, shellT, propsT, shadeT], {foot, lightMir
   const facing = saturate(dot(normalView, positionViewDirection)), fresnel = float(0.05).add(pow(float(1).sub(facing), 5).mul(0.95)).mul(float(1).sub(worn.mul(0.55)));
   const base = light(texture(floorT, vec2(here.x.sub(x0).div(w), float(1).sub(here.y.sub(z0).div(d)))));
   shop.floor = flat(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), base.mul(shade).add(image.min(vec3(2.4)).mul(fresnel).mul(shop.shine)));
+  // THE ORDER OF DRAWING. The floor's mirror hides the floor while it draws the scene. A pass that is started for the first
+  // time inside that moment would leave the floor out of its list, and the list it was called from would then be one
+  // short. So something lit comes first (it starts those passes; it is a speck under the floor) and the floor last
+  const first = new THREE.Mesh(new THREE.PlaneGeometry(0.001, 0.001), new THREE.MeshStandardNodeMaterial({color: 0, fog: false}));
+  first.position.y = -0.5; first.renderOrder = -20; first.frustumCulled = false; first.userData.noVoxel = true; G.add(first);
+  shop.floor.renderOrder = 20;
   // what the paint sees while the room's picture is taken for it: the lamps at their full strength, no mirror, no car
   shop.paint = on => { shop.lamps.value = on ? 1 : 0; shop.floor.material = on ? shop.dull : shop.shiny; };
   shop.shiny = shop.floor.material; shop.dull = new THREE.MeshBasicNodeMaterial({fog: false}); shop.dull.colorNode = base;

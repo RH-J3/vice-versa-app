@@ -1289,7 +1289,7 @@ async function setPlace(place) {
   if (place === 'workshop' && !stage.shop) {
     const grain = await new THREE.TextureLoader().loadAsync(TEX + 'concrete_floor_worn_001_rough_2k.jpg');
     grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-    stage.shop = buildShop(files, {foot: footprint(), lightMirror, mirrorScale: Math.min(0.5, LEVELS[S.level].mirror), grain});
+    stage.shop = buildShop(files, {foot: footprint(), shaded: () => stage.blob.visible, lightMirror, mirrorScale: Math.min(0.5, LEVELS[S.level].mirror), grain});
     scene.add(stage.shop.group);
   }
   if (stage.shop) stage.shop.group.visible = place === 'workshop';
@@ -1339,6 +1339,7 @@ async function setPlace(place) {
       stage.fill.intensity = .88;
     }
     if (place === 'workshop') {              // the tubes over the car, a little to one side: one clear shadow on the floor
+      envRT ||= pmrem.fromScene(new THREE.Scene(), 0, 0.1, 10, {size: 256});   // something to mirror until the room's own picture is taken
       stage.key.position.set(-3.4, 8.5, -3.2);
       stage.keyBase = 0.95; topLight();
       stage.key.color.set(0xe6eeff);
