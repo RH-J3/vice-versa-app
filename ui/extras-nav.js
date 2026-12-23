@@ -116,7 +116,7 @@
       for (const r of out) r.val = String(r.els.filter(e => e.classList.contains('cl-sl')).length);
       return [...out, part($('.bs-code', p), {title: 'Body code', group: 'More'})].map(r => r && Object.assign(r, {face: who(p)}));
     },
-    npcswap: p => [part([$('.ns-pick', p), $('.bs-link', p)], {title: 'Pick a character', full: true}), ...parts(p, '.ns-hash, .ns-addc, .ns-adv', {group: 'More'}), ...parts(p, '.ns-page > .wd3-fold', {group: HELP})].map(r => r && Object.assign(r, {face: who(p)})),
+    npcswap: p => [part([$('.ns-pick', p), $('.bs-link', p)], {title: 'Pick a character', full: true}), part($('.ns-npct', p), {title: 'Tattoos from others', full: true}), ...parts(p, '.ns-hash, .ns-addc, .ns-adv', {group: 'More'}), ...parts(p, '.ns-page > .wd3-fold', {group: HELP})].map(r => r && Object.assign(r, {face: who(p)})),
     wardrobe: p => {
       if (['editor', 'fursuit'].includes(H().S.wd?.sub)) return [];      // the Outfit editor and the Fursuit are one tool each, with lists of their own: they get the whole width
       const views = $$('.wd3-view', p), w = who(p);
