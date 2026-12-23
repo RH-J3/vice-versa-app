@@ -172,8 +172,8 @@ class PreviewSwitch(unittest.TestCase):
         self.assertEqual(APP.count("import('./wardrobe/index.js'"), 1, 'one shell hook (index.js)')
         self.assertEqual(APP.count("import('./wardrobe/browse-other.js'"), 1, 'one classic-editor hook (browse-other.js)')
         self.assertEqual(sorted(set(re.findall(r"import\('\./wardrobe/([\w.-]+?)'", APP))),
-                         ['browse-other.js', 'index.js', 'viewer-idle.js', 'viewer-stances.js'],
-                         'app.js reaches the wardrobe through the shell hook, the classic NPC-clothes hook and the two shared animation leaves')
+                         ['browse-other.js', 'index.js', 'viewer-dress.js', 'viewer-idle.js', 'viewer-stances.js'],
+                         'app.js reaches the wardrobe through the shell hook, the classic NPC-clothes hook and the shared leaves (animation, plain clothes)')
 
     def test_host_bridge_has_the_contract_members(self):
         body = cut(APP, '  function nw3Host() {', '\n  }\n')

@@ -125,7 +125,7 @@ class Xbox381(unittest.TestCase):
         # block for NPC clothing in the Outfit editor and Wear it now (#297, #312): these legitimately read
         # is_ps5_session; no other edit path is platform gated.
         src = inspect.getsource(app)
-        allowed = ('sidemissions', 'outfitEditor', 'npcDress')
+        allowed = ('sidemissions', 'outfitEditor', 'npcDress', 'wearOutfit', 'wearoutfit')
         for line in [ln for ln in src.splitlines() if 'not is_ps5_session()' in ln]:
             # the Outfit editor preview computes xbox the same way the real write does (#297)
             self.assertTrue(any(k in line for k in allowed) or line.strip() == 'xbox = not is_ps5_session()', line)

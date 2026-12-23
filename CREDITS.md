@@ -90,8 +90,8 @@ In detail:
 
 ### What Vice Versa's additions use
 
-- [LeonidaPedia](https://leonidapedia.wiki): shop prices and car facts, part mounts, roof lights and the More models lists.
-- [GTA VI Explorer](https://six.mics.dev) by Mic Scripts: the NPC swap pictures, paint coat records and a few vehicles.
+- [LeonidaPedia](https://leonidapedia.wiki): shop prices and car facts, part mounts, roof lights, the More models lists, and the 3D models and pictures of other characters' clothes.
+- [GTA VI Explorer](https://six.mics.dev) by Mic Scripts: the NPC swap pictures, paint coat records, a few vehicles, and which items belong to which garment (`engine/playerpieces.py`).
 - Florinida (GPL-3.0-or-later) and [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT): the factory parts data and part names.
 - [gtaboss.gg](https://gtaboss.gg): the mod shops' snorkel lists.
 - [zemabinks](https://github.com/zemabinks): the download proxy helper in `engine/extras_models.py` (GPL-3.0, from the Save Garage development fork).

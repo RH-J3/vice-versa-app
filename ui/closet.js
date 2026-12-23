@@ -9,7 +9,7 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const PIC = {w: 620, h: 1140};                  // a wall picture, in pixels
 const HERO = {w: 1120, h: 1050};                // the hair card's picture
-const PIC_V = 4;                                // raised when the pictures should be made again
+const PIC_V = 5;                                // raised when the pictures should be made again
 const KEEP = 80;                                // pictures kept
 const HEIGHTS = [1.62, 1.84, 1.84, 1.62, 1.5, 1.6];   // the cards' heights, as a share of their width
 
@@ -20,7 +20,7 @@ const I = {
   plus: '<path d="M12 5v14M5 12h14"/>', turn: '<path d="M20 12a8 8 0 11-2.5-5.8"/><path d="M20 3v4h-4"/>', check: '<path d="M5 13l4 4 10-10"/>',
   find: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>', trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
   cut: '<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 17M8 15.5L20 7"/>',
-  copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>', down: '<path d="M12 4v11M8 11l4 4 4-4M5 19h14"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>', paste: '<rect x="5" y="5" width="14" height="16" rx="2.5"/><path d="M9 5V3.5h6V5M9 12h6M9 16h4"/>', down: '<path d="M12 4v11M8 11l4 4 4-4M5 19h14"/>',
 };
 const ic = (n, s = 22) => `<svg class="clo-ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
@@ -157,6 +157,9 @@ const faceOf = w => portrait(w, FACE[w]) || `art/${w}-avatar-256.webp`;
 const seg = who => `<div class="clo-g clo-seg" role="group" aria-label="${TE('Who')}">${['lucia', 'jason'].map(w => `<button type="button" data-clo="who" data-who="${w}" aria-pressed="${w === who}"><img src="${faceOf(w)}" alt="" width="28" height="28"><span data-no-i18n>${w === 'lucia' ? 'Lucia' : 'Jason'}</span></button>`).join('')}</div>`;
 
 // ---- the wall
+// the way in for a shared outfit code, and the outfit it put on for the next save
+const codeRow = who => { const on = host.wearGet(who);
+  return `<button type="button" class="clo-code${on ? ' is-on' : ''}" data-clo="code">${ic(on ? 'check' : 'paste', 22)}<span><b>${TE(on ? 'New outfit ready' : 'Paste an outfit code')}</b><small>${on ? TE('{0} pieces. They go on with this save.', on.length) : TE('The whole outfit goes on at once, rare clothes too.')}</small></span></button>`; };
 const filled = rows => rows.filter(r => r.ids.length);
 function wall() {
   const who = host.who(), D = host.outfits(who);
@@ -170,6 +173,7 @@ function wall() {
   full.forEach((r, i) => lanes[i % cols].push(card(r, i)));
   const add = free.length ? `<button type="button" class="clo-add" data-clo="open" data-slot="${E(free[0].slot)}">${ic('plus', 20)}<span>${TE(free.length === 1 ? 'Fill the empty slot' : 'Fill one of {0} empty slots', free.length)}</span></button>` : '';
   slot.innerHTML = `<div class="clo clo-wallbox"><div class="clo-hd"><div><h3>${TE('Outfits')}</h3><span>${TE('{0} of {1} slots filled', full.length, D.limit)}</span></div>${seg(who)}</div>
+    ${codeRow(who)}
     ${full.length ? `<div class="clo-wall" style="--clo-cols:${cols}">${lanes.map(l => `<div class="clo-lane">${l.join('')}</div>`).join('')}</div>` : ''}${add}</div>`;
   wall.cols = cols;
   want(full.map(r => ({who, ids: r.ids, key: picKey(who, r.ids)})));
@@ -184,7 +188,7 @@ const $ = s => big?.el.querySelector(s);
 function openBig(o) {
   const el = document.createElement('dialog');
   el.className = `clo clo-big is-${o.kind}`;
-  el.setAttribute('aria-label', T(o.kind === 'hair' ? 'Hair' : 'Outfits'));
+  el.setAttribute('aria-label', T(o.kind === 'hair' ? 'Hair' : o.kind === 'code' ? 'Outfit code' : 'Outfits'));
   big = {who: host.who(), sel: {}, tab: 'style', group: 'all', q: '', run: 0, ...o, el, back: document.activeElement};
   el.innerHTML = `<div class="clo-bg" data-clo-bg></div><div data-clo-stage></div><div class="clo-shade"></div>
     <header class="clo-top"><button type="button" class="clo-g clo-c" data-clo="close" aria-label="${TE('Back')}">${ic('back')}</button>
@@ -251,7 +255,7 @@ async function show() {
     const H = host.hair(b.who), cut = H && itemOf(H.kinds.style, b.sel.style ?? (H.kinds.style?.pick || H.kinds.style?.now?.id)), bg = $('[data-clo-bg]'), u = portrait(b.who, cut?.model) || faceOf(b.who);
     if (!stage || stage.who !== b.who || !b.shown) { bg.style.backgroundImage = `url("${u}")`; bg.classList.add('is-in', 'is-soft'); } }
   else {
-    const r = rowNow();
+    const r = b.kind === 'code' ? (b.fit && {ids: b.fit.ids}) : rowNow();
     ids = [...p.ids, ...(r?.ids.length ? r.ids : host.plain(b.who))]; dye = p.dye;     // an empty slot: plain clothes, the picture is never bare
     const bg = $('[data-clo-bg]'), k = r?.ids.length ? picKey(b.who, r.ids) : '', u = k ? await recall(k) : '';
     if (big !== b || n !== b.run) return;
@@ -264,7 +268,7 @@ async function show() {
   if (!hair || st.who !== b.who) room?.classList.add('is-out');
   await st.wear(b.who, ids, dye);
   if (big !== b || n !== b.run) return;
-  if (!hair && !b.listed) { b.listed = true; if (!b.sheet) drawOutfit(); }     // the 3D list is in: names in order, pictures on the rail
+  if (!hair && !b.listed) { b.listed = true; if (!b.sheet && b.kind === 'outfits') drawOutfit(); }     // the 3D list is in: names in order, pictures on the rail
   const on = await st.dressed(30000);
   if (big !== b || n !== b.run) return;
   reframe(true);
@@ -277,7 +281,7 @@ async function show() {
 
 function draw() {
   for (const x of big.el.querySelectorAll('[data-clo="who"]')) x.setAttribute('aria-pressed', String(x.dataset.who === big.who));
-  if (big.kind === 'hair') drawHair(); else drawOutfit();
+  if (big.kind === 'hair') drawHair(); else if (big.kind === 'code') drawCode(); else drawOutfit();
   aim();
 }
 function drawOutfit() {
@@ -369,6 +373,66 @@ function useHair() {
   host.redraw(); draw(); say(T('It goes on when you save.')); host.toast(T('It goes on when you save.'), 'ok');
 }
 
+// ---- an outfit code: read, shown in 3D, and put on in one press (closetHost's readCode, wearCheck, wearSet)
+const openCode = () => { openBig({kind: 'code', start: true}); };
+// the outfit put on for the next save, when there is one
+function codeStart() { const kits = host.wearGet(big.who); big.fit = kits ? {ids: kits.map(k => k[0]), kits, on: true} : null; big.text = ''; big.err = ''; }
+const WHY = {no_data: 'The game’s drawing data for it isn’t known, so it would be invisible.', no_room: 'There’s no room for more rare pieces.', not_compatible: 'It’s made for the other character.',
+  hides_outfit: 'It hides the rest of the outfit.', garment_dropped: 'The game takes it off again.', not_shown: 'The game doesn’t show it.', look_piece: 'It’s part of a face or body, not clothes.', bad_state: 'It can’t be worn that way.', same_place: 'Another piece already goes there.'};
+const NOT_ON = {looks_layout: 'This save’s clothes can’t be read, so nothing can be put on.', equip_layout: 'This save’s clothes can’t be read, so nothing can be put on.', nothing_to_wear: 'None of these pieces can go on.'};
+async function readCode() {
+  const b = big, text = (b.text || '').trim(), n = b.read = (b.read || 0) + 1;
+  if (!text) { b.err = host.codeError('share_empty'); drawCode(); return; }
+  b.busy = true; b.err = ''; drawCode();
+  const o = await host.readCode(text);
+  if (big !== b || b.read !== n) return;
+  b.busy = false;
+  if (o.error) { b.err = host.codeError(o.error); drawCode(); return; }
+  if (o.character !== b.who) { b.who = o.character; host.setWho(b.who); }
+  await check(o.kits);
+}
+async function check(kits) {
+  const b = big, n = b.read;
+  b.busy = true; drawCode();
+  const [r, names] = await Promise.all([host.wearCheck(b.who, kits), host.names(kits.map(k => k[0]))]);
+  if (big !== b || b.read !== n) return;
+  b.busy = false;
+  if (r.error) { b.err = T(NOT_ON[r.error] || 'This outfit can’t be put on in this save.'); draw(); return; }
+  const left = new Map(r.left || []), on = kits.filter(k => !left.has(k[0]));
+  if (!on.length) { b.err = T(NOT_ON.nothing_to_wear); draw(); return; }
+  b.fit = {kits: on, ids: on.map(k => k[0]), names, left: [...left], rare: r.drawn.length, room: r.room, saved: r.saved, on: !!b.fit?.on};
+  draw(); show();
+  say(`${TT('{0} pieces ready.', on.length)} ${left.size ? TT('{0} left out.', left.size) : ''}`);
+}
+const TT = (s, ...a) => String(T(s)).replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m);
+function wearCode() {
+  if (!host.wearSet(big.who, big.fit.kits)) return;
+  big.fit.on = true;
+  drawCode(); aim(); reframe(); say(T('Ready. It goes on when you save.')); host.toast(T('Ready. It goes on when you save.'), 'ok');
+}
+function drawCode() {
+  const b = big, f = b.fit, ui = $('[data-clo-ui]'), who = b.who === 'jason' ? 'Jason' : 'Lucia';
+  if (b.start) { b.start = false; codeStart(); if (b.fit) { check(b.fit.kits); return; } }
+  if (!f) {
+    const old = ui.querySelector('[data-clo-code]'), had = old && document.activeElement === old;
+    ui.innerHTML = `<div class="clo-ui is-paste"><div class="clo-info"><h2>${TE('Paste an outfit code')}</h2><p class="clo-pcs">${TE('The whole outfit goes on at once, rare clothes too.')}</p></div>
+      <div class="clo-in"><textarea data-clo-code rows="2" placeholder="SG2-L-…" aria-label="${TE('Outfit code')}" autocomplete="off" autocapitalize="characters" spellcheck="false"${b.busy ? ' readonly' : ''}>${E(b.text || '')}</textarea></div>
+      ${b.err ? `<p class="clo-err" role="alert">${E(b.err)}</p>` : ''}
+      <div class="clo-acts"><button type="button" class="clo-btn is-main" data-clo="read"${b.busy ? ' disabled' : ''}>${ic('check', 20)}<span>${TE(b.busy ? 'Reading the code' : 'Show this outfit')}</span></button></div></div>`;
+    if (had) { const t = ui.querySelector('[data-clo-code]'); t.focus({preventScroll: true}); t.setSelectionRange(t.value.length, t.value.length); }
+    return;
+  }
+  const nm = id => f.names?.[id] || T('Unnamed piece');
+  const left = f.left?.length ? `<details class="clo-left"><summary>${f.left.length === 1 ? TE('1 piece was left out') : TE('{0} pieces were left out', f.left.length)}</summary><ul>${f.left.map(([id, why]) => `<li><b>${E(nm(id))}</b> ${TE(WHY[why] || 'It can’t go on.')}</li>`).join('')}</ul></details>` : '';
+  const how = f.on ? `<div class="clo-how"><b>${TE('To see it in the game')}</b><ol><li>${TE('Save, then load any other save first.')}</li><li>${TE('Now load this save from the list. Don’t press Continue.')}</li><li>${TE('Something missing? Do both steps once more.')}</li><li>${TE('Happy with it? Save it as an outfit at your wardrobe.')}</li></ol></div>`
+    : f.rare ? `<p class="clo-sh-p is-flat">${f.rare === 1 ? TE('1 rare piece no shop sells. Its drawing data goes into the save with it.') : TE('{0} rare pieces no shop sells. Their drawing data goes into the save with them.', f.rare)} ${TE('Not every rare piece has been tried in the game.')}</p>` : '';
+  ui.innerHTML = `<div class="clo-ui is-fit"><div class="clo-info"><p class="clo-k">${TE('{0} pieces', f.ids.length)}${f.on ? ` <span class="clo-flag">${TE('New when you save')}</span>` : ''}</p><h2>${E(nm(f.ids[0]))}</h2>
+      <p class="clo-pcs">${E(f.ids.slice(1).map(nm).join(', '))}</p></div>
+    <div class="clo-more">${how}${left}</div>
+    <div class="clo-acts">${f.on ? `<button type="button" class="clo-btn is-main is-soft" data-clo="unwear">${ic('undo', 20)}<span>${TE('Take it back')}</span></button>` : `<button type="button" class="clo-btn is-main" data-clo="wear">${ic('check', 20)}<span>${TE('Put it on {0}', who)}</span></button>`}
+      <button type="button" class="clo-g clo-c is-act" data-clo="another" aria-label="${TE('Paste another code')}">${ic('paste', 20)}</button></div></div>`;
+}
+
 // ---- presses
 function press(e) {
   const x = e.target.closest?.('[data-clo]');
@@ -377,7 +441,7 @@ function press(e) {
   if (a === 'close') closeBig();
   else if (a === 'who') {
     if (b.who === x.dataset.who) return;
-    b.who = x.dataset.who; b.sel = {}; b.slot = ''; b.turned = false; sheet(''); host.setWho(b.who); draw(); show();
+    b.who = x.dataset.who; b.sel = {}; b.slot = ''; b.turned = false; sheet(''); host.setWho(b.who); if (b.kind === 'code') codeStart(); draw(); show();
   } else if (a === 'turn') { b.turned = !b.turned; reframe(); }
   else if (a === 'slot') { if (b.slot === x.dataset.slot) return; b.slot = x.dataset.slot; b.turned = false; sheet(''); draw(); show(); big.el.querySelector('.clo-t[aria-pressed="true"]')?.focus({preventScroll: true}); }
   else if (a === 'sheet') sheet(x.dataset.sheet);
@@ -389,12 +453,17 @@ function press(e) {
   else if (a === 'group') { b.group = x.dataset.g; drawHair(); $('[data-clo="group"][aria-pressed="true"]')?.focus({preventScroll: true}); }
   else if (a === 'find') { b.finding = !b.finding; b.q = ''; drawHair(); $('[data-clo-hq]')?.focus(); }
   else if (a === 'pick') { b.sel[b.tab] = x.dataset.id; drawHair(); show(); $(`[data-clo="pick"][data-id="${CSS.escape(x.dataset.id)}"]`)?.focus({preventScroll: true}); }
+  else if (a === 'read') readCode();
+  else if (a === 'another') { b.fit = null; b.text = ''; b.err = ''; draw(); show(); $('[data-clo-code]')?.focus(); }
+  else if (a === 'wear') wearCode();
+  else if (a === 'unwear') { host.wearSet(b.who, null); b.fit = null; b.text = ''; draw(); show(); say(T('Taken back. Nothing changes when you save.')); }
   else if (a === 'use') useHair();
   else if (a === 'exp') { host.expOn(); sheet(''); useHair(); }
   else if (a === 'keep') { for (const k of Object.keys(host.hair(b.who).kinds)) host.pickHair(b.who, k, ''); b.sel = {}; host.redraw(); draw(); show(); }
 }
 function typed(e) {
   if (e.target.matches('[data-clo-q]')) $('[data-clo-list]').innerHTML = choices(e.target.value);
+  else if (e.target.matches('[data-clo-code]')) { const was = big.text || ''; big.text = e.target.value; if (big.err) { big.err = ''; $('.clo-err')?.remove(); } if (big.text.length - was.length > 12) readCode(); }
   else if (e.target.matches('[data-clo-hq]')) { big.q = e.target.value; drawHair(); }
 }
 
@@ -414,6 +483,7 @@ document.addEventListener('click', e => {
   if (!slot || big) return;
   const w = e.target.closest?.('[data-clo="who"]');
   if (w && slot.contains(w)) { if (w.dataset.who !== host.who()) { host.setWho(w.dataset.who); slot?.querySelector('[data-clo="who"][aria-pressed="true"]')?.focus({preventScroll: true}); } return; }
+  if (slot.contains(e.target.closest?.('[data-clo="code"]'))) { openCode(); return; }
   const c = e.target.closest?.('[data-clo="open"]'), h = e.target.closest?.('[data-clo-hair]');
   if (c && slot.contains(c)) openBig({kind: 'outfits', slot: c.dataset.slot});
   else if (h && slot.contains(h)) openBig({kind: 'hair', tab: h.dataset.cloHair});

@@ -148,3 +148,8 @@
   .wdx .wdx-oc-charb.wdx-is-on, .wdx .wdx-oc-chip.wdx-is-on { outline: 2px solid Highlight; outline-offset: -2px; }
   .wdx .wdx-oc-tile.wdx-is-preview .wdx-oc-pic { outline: 3px solid Highlight; outline-offset: -3px; }
 }
+
+/* a rare piece: the garment's shape, in the piece's colour */
+.wdx .wdx-oc-shape { isolation: isolate; }
+.wdx .wdx-oc-shape i { position: absolute; inset: 6%; z-index: 2; background: var(--c); mix-blend-mode: multiply; -webkit-mask: var(--u) center/contain no-repeat; mask: var(--u) center/contain no-repeat; }
+.wdx .wdx-oc-tile.wdx-is-on .wdx-oc-picwrap { outline: 2.5px solid currentColor; outline-offset: -2px; border-radius: 6px; }

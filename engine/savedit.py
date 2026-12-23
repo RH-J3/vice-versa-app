@@ -430,7 +430,8 @@ def _step(part, fn, *args, **kw):
 # slot_clash, hash_no_face, no_look, ...) still raises, so the user is told their pick was invalid.
 _LOOK_DEFERRABLE = frozenset({'verify_failed', 'looks_layout', 'no_cache_room', 'no_eye_kit', 'bad_state', 'no_active_outfit'})
 _LOOK_NOTE = {'charLooks': ('charlooks', 'The character look'), 'npcDress': ('npcdress', 'The clothes worn over the NPC look'),
-              'npcWear': ('npcwear', 'The NPC garment'), 'eyeColour': ('eyecolour', 'Eye colour')}
+              'npcWear': ('npcwear', 'The NPC garment'), 'eyeColour': ('eyecolour', 'Eye colour'),
+              'wearOutfit': ('wearoutfit', 'The outfit put on now')}
 
 
 def _look_defer(part, fn, b, edit, deferred):
@@ -621,6 +622,10 @@ def _apply(b, edits, items0):
         import npcwear                               # worn now on the outfit the character has on, WITH its render-cache
         b, wlog = _look_defer('npcWear', npcwear.apply, b, edits['npcWear'], deferred)   # entry so the game has its
         log += wlog                                  # drawing data; after npcDress, so it is the last word on the worn record
+    if edits.get('wearOutfit'):                      # a whole outfit put on now, other characters' pieces included with
+        import wearoutfit                            # their drawing data (wearoutfit.py, experimental); the last word on
+        b, wlog = _look_defer('wearOutfit', wearoutfit.apply, b, edits['wearOutfit'], deferred)   # the worn clothes
+        log += wlog
     if edits.get('fursuit'):                         # fursuit.py (experimental): Jason's Mascot suit worn now in the player's
         import fursuit                               # colours, written into its render-cache entries; after every other part
         b, flog = _step('fursuit', fursuit.apply, b, edits['fursuit'])   # that writes the outfit he has on

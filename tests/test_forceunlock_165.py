@@ -153,7 +153,7 @@ class SkinOrFullBehindExperimental(unittest.TestCase):
         self.assertIn("slot === 'full'", OTHER)
         self.assertIn('item.body === true', OTHER)
         self.assertIn('/^body/i.test(slot)', OTHER)
-        self.assertIn('skin: skinFull(id, w)', OTHER)                               # passed to the builder on item:try
+        self.assertIn('skinFull(id, w)', OTHER)                               # passed to the builder on item:try
         self.assertIn('body: g.body === true', OTHER)                              # catalogFrom carries the body/kind flag
 
     def test_builder_refuses_skin_or_full_without_the_switch(self):

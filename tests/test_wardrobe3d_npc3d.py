@@ -84,7 +84,7 @@ console.log(JSON.stringify({ix, bad: [N.readIndex({format: 'other'}, base), N.re
         self.assertEqual(m['base']['web'], {'url': 'https://assets.test/a3d/npc/lucia/mandy.n1.glb', 'size': 700000, 'meshopt': True})
         self.assertEqual(m['base']['hd']['url'], 'https://assets.test/a3d/npc/hd/lucia/mandy.n1.glb')
         self.assertEqual(m['hair']['web']['url'], 'https://assets.test/a3d/npc/lucia/mandy_hair.glb')
-        self.assertEqual(m['layers'], {'cabdb7bff241a3ec': 'c31870ed', '78189d0486205147': 'b4d9d470'})
+        self.assertLessEqual({'cabdb7bff241a3ec': 'c31870ed', '78189d0486205147': 'b4d9d470'}.items(), m['layers'].items())
         self.assertEqual(m['skin'], ['upper', 'lower'])
         self.assertIsNone(ix['lucia']['ped_0036febb']['hair'])
         self.assertIsNone(ix['lucia']['ped_0036febb']['base']['hd'])
@@ -98,7 +98,7 @@ console.log(JSON.stringify({ix, bad: [N.readIndex({format: 'other'}, base), N.re
         self.assertEqual(C['base']['web']['url'], 'https://assets.test/a3d/npc/lucia/mandy.n1.glb')
         self.assertEqual(C['hair']['web']['url'], 'https://assets.test/a3d/npc/lucia/mandy_hair.glb')
         self.assertEqual((C['poses'], C['shape'], C['npc']), ({'p': 'q'}, '63c708e9', 'mandy'))   # the player's shapes stay
-        self.assertEqual(C['layers'], {'cabdb7bff241a3ec': 'c31870ed', '78189d0486205147': 'b4d9d470'})
+        self.assertLessEqual({'cabdb7bff241a3ec': 'c31870ed', '78189d0486205147': 'b4d9d470'}.items(), C['layers'].items())
         self.assertIsNone(self.r['none'])
         self.assertIsNone(self.r['plain']['hair'])                    # no hair file: no default hair, never the player's
 

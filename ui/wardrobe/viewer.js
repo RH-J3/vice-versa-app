@@ -80,7 +80,7 @@ export function create(ctx = {}) {
   let C = null;                                  // the character's manifest entry
   const slots = new Map();                       // slot key -> {id, key (cache), tier, uniforms, hidden, item, part, src}
   let base = null, baseHair = [];                // {key, tier, uniforms, meshes}; [{slot, key, tier, uniforms}]
-  let want = [];                                 // the pieces dress() was last asked for: [{id, hidden}]
+  let asked = [], want = [];                     // the pieces dress() was last asked for: [{id, hidden}], and those with what is missing filled in
   let dressJob = 0, dressCtl = null;
   // (1.61.0) a character's model being made (setCharacter's own count): a dress() meanwhile only keeps the list, so it
   // neither aborts the new model nor dresses the old one (switching to Jason kept Lucia's body when the builder dressed
@@ -116,11 +116,11 @@ export function create(ctx = {}) {
   async function parts() {
     if (M) return M;
     const v = q();
-    const [V, S, H, L, Cm, St, Sl, N, I] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
+    const [V, S, H, L, Cm, St, Sl, N, I, D] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
       import(`./viewer-look.js${v}`), import(`./viewer-camera.js${v}`), import(`./viewer-stances.js${v}`), import(`./viewer-still.js${v}`),
-      import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`)]);
+      import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`)]);
     const THREE = await import('three');
-    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I};
+    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D};
     return M;
   }
   const chars = () => host.models3d?.()?.manifest || null;
@@ -128,6 +128,8 @@ export function create(ctx = {}) {
   // HD+ is High with the shell's 'hdplus' choice (CONTRACT.md 15), read only when the manifest's tier format is known
   let hdPlus = ctx.prefs?.get?.('hdplus', true) === true;   // EXTRAS: the full models are the default wherever High is
   const hdplus = () => !!(hdPlus && M?.S.hdplusOk(chars()));
+  // the body's own layers (upper and legs) under each kind of garment
+  const BODY_UNDER = {top: ['b4d9d470'], bottom: ['e0622b84'], full: ['b4d9d470', 'e0622b84']}, OTHER_CUT = 0.035;
   // the game's masks of a piece. A corset's are made for the shirt under it: on bare skin they cut into the chest over its
   // rim, so its masks don't count for the body (what lies under it is found by coverAll)
   const CORSET = 'f272ee21';                     // the layer the corsets are on
@@ -577,6 +579,7 @@ export function create(ctx = {}) {
         const segs = H.countSegments(obj);
         if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: v.quality !== 'simple', tier, phone: phone(), yieldFn: () => slicer.yield()});
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); }
+        const tones = kind === 'base' ? tonesOf(obj) : null;
         // where this file's scalp hair starts, in the space every file shares (scalpShade below)
         const roots = [];
         if (segs) {
@@ -599,7 +602,7 @@ export function create(ctx = {}) {
         await L.uploadTextures(v.renderer, obj, slicer);
         try { if (v.renderer && v === view) await Promise.race([v.renderer.compileAsync(obj, v.camera, v.scene), new Promise(r => setTimeout(r, 1500))]); } catch { /* compiled when drawn */ }
         const bytes = S.estimateBytes(obj);
-        const entry = {root: obj, bytes, tier, segs, roots, url: src.url};
+        const entry = {root: obj, bytes, tier, segs, roots, url: src.url, tones};
         if (v !== view) { freeTemplate(entry); throw abortErr(); }
         cache.set(key, entry, bytes);
         return entry;
@@ -618,6 +621,49 @@ export function create(ctx = {}) {
       job.promise.then(e => { left = true; res({...e, key}); }, e => { left = true; rej(e); });
     });
   }
+  // how light the skin is, for a body that borrows a picture (skinBody): the neck of the head, and each part of the body
+  const bodyLayer = o => Object.entries(M.N.BODY_LAYERS).find(([g]) => o.name.startsWith(g))?.[1] || '';
+  function tonesOf(obj) {
+    const {THREE, L} = M, out = {};
+    obj.traverse(o => {
+      if (!o.isSkinnedMesh || !L.isSkin([].concat(o.material)[0])) return;
+      const part = bodyLayer(o) || (/_379efcef/.test([].concat(o.material)[0].name) ? 'head' : '');
+      if (part && !out[part]) out[part] = L.meanTone(THREE, o, part === 'head' ? 0.12 : 1);
+    });
+    return out;
+  }
+  // a look's body without a skin picture of its own becomes the player's, in the look's own tone. Once per
+  // kept file, before it is copied onto the stage
+  async function skinBody(e, tier, signal) {
+    const {L, N} = M, bare = [];
+    if (!C?.npc || e.root.userData.sgSkinned) return;
+    e.root.traverse(o => { const m = [].concat(o.material)[0]; if (o.isSkinnedMesh && m && !m.map && L.isSkin(m) && bodyLayer(o)) bare.push([o, m, bodyLayer(o)]); });
+    if (!bare.length) { e.root.userData.sgSkinned = true; return; }
+    const own = charOf(who)?.base, src = own && (M.S.tiersFor(own, tier)[0]?.src || own.web);
+    if (!src) return;
+    const p = await template(src, tier === 'web' ? 'web' : 'hd', {signal, priority: -9, kind: 'base'});
+    if (e.root.userData.sgSkinned) return;
+    e.root.userData.sgSkinned = true;
+    const {THREE} = M, from = {}, bones = new Map();
+    p.root.traverse(o => { const l = o.isSkinnedMesh && bodyLayer(o), m = [].concat(o.material)[0]; if (l && m?.map) from[l] ||= o; });
+    e.root.traverse(o => { if (o.isBone && !bones.has(o.name)) bones.set(o.name, o); });
+    // the look's own shape is cut to the clothes that look wears, so the player's stands in for it: the same skeleton
+    for (const [o, m, layer] of bare) {
+      const own = from[layer];
+      if (!own || own.skeleton.bones.some(b => !bones.has(b.name))) continue;
+      const s = [].concat(own.material)[0], flat = m.color.toArray(), k = s.clone();
+      const gain = e.tones?.head || N.isGrey(flat) ? N.skinGain(e.tones?.head, p.tones?.head) : N.skinGain(flat, p.tones?.[layer]);
+      for (const x of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'specularIntensityMap', 'specularColorMap']) if (s[x]) k[x] = L.borrowMap(s[x]);
+      k.color.setRGB(s.color.r * gain[0], s.color.g * gain[1], s.color.b * gain[2]);
+      const made = new THREE.SkinnedMesh(own.geometry, k);
+      made.name = own.name; made.userData = {...own.userData};
+      made.position.copy(own.position); made.quaternion.copy(own.quaternion); made.scale.copy(own.scale);
+      for (const x of ['castShadow', 'receiveShadow', 'frustumCulled', 'renderOrder']) made[x] = own[x];
+      o.parent.add(made);
+      made.bind(new THREE.Skeleton(own.skeleton.bones.map(b => bones.get(b.name)), own.skeleton.boneInverses), own.bindMatrix);
+      o.parent.remove(o);
+    }
+  }
   function freeTemplate(e) {
     e?.root?.traverse(o => {
       if (o.geometry) { delete o.geometry.userData.sgCached; o.geometry.userData.sgLine?.dispose?.(); o.geometry.dispose(); }
@@ -627,15 +673,39 @@ export function create(ctx = {}) {
   }
   // a copy of a kept model for one place on the body: own materials (tint, fades, glow), own index (culling), the
   // kept model's buffers and pictures
+  // a cloth said to be cut out by its picture, though nothing of the picture is clear: how sheer it is, near the cut-off
+  // everywhere (a ruched skirt), which would tear it into holes. Drawn whole
+  const whole = new WeakMap();
+  function noHoles(img) {
+    if (!img?.width) return false;
+    if (whole.has(img)) return whole.get(img);
+    let yes = false;
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d', {willReadFrequently: true});
+      g.drawImage(img, 0, 0, 64, 64);
+      const px = g.getImageData(0, 0, 64, 64).data;
+      let low = 255;
+      for (let i = 3; i < px.length; i += 4) if (px[i] < low) low = px[i];
+      yes = low > 64;
+    } catch { yes = false; }
+    whole.set(img, yes);
+    return yes;
+  }
   function instance(entry, U, {base: isBase = false} = {}) {
     const {V, L, THREE, H} = M, c = V.copyScene(entry.root);
     V.shareGeometry(c);
     c.traverse(o => {
       if (!o.isMesh) return;
       o.userData.sgOwn = true;
-      for (const m of [].concat(o.material)) if (m.color) m.userData.sgBase = m.color.clone();
+      for (const m of [].concat(o.material)) {
+        if (m.color) m.userData.sgBase = m.color.clone();
+        if (!isBase && m.alphaTest > 0 && !m.transparent && noHoles(m.map?.image)) m.alphaTest = 0;
+      }
     });
     L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE))});
+    // the clothes' masks are drawn for the player's own body: on another upper body they'd cut the skin beside the clothes
+    if (isBase) c.traverse(o => { if (o.isMesh && M.N.OTHER_BODY.test(o.name)) o.userData.sgNoMask = true; });
     c.userData.sgU = U;
     cache.pin(entry.key);
     perf.bytesDirty = true;
@@ -688,6 +758,7 @@ export function create(ctx = {}) {
       const hairT = C.hair ? S.tiersFor(C.hair, 'web') : [];
       const [eb, eh] = await Promise.all([template(tiers[0].src, 'web', {signal, priority: -10, kind: 'base'}),
         hairT[0] ? template(hairT[0].src, 'web', {signal, priority: -5}).catch(e => { if (isAbort(e)) throw e; return null; }) : null]);
+      await skinBody(eb, 'web', signal).catch(e => { if (isAbort(e)) throw e; });
       if (cj !== charJob || v !== view) throw abortErr();
       clearAll();
       const U = L.pieceUniforms(THREE, {scalp: true});
@@ -702,7 +773,8 @@ export function create(ctx = {}) {
       v.cull(false);
       framed = true;
       camera(cam.preset, {instant: true});
-      ghost(false);
+      want = clothed(asked);
+      gated = false; ghost(false); gate();
       emit('viewer:ready', {who});
       charBusy = 0;
       if (want.length) await dressNow(want, ++dressJob);         // the list as it is now
@@ -834,17 +906,51 @@ export function create(ctx = {}) {
   // is drawn (so nothing flashes bare), HD after. Answers when the web tier is on screen
   async function dress(pieces = []) {
     const seen = new Set();
-    want = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id)).map(p => ({id: p.id, hidden: !!p.hidden}));
+    asked = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id)).map(p => ({id: p.id, hidden: !!p.hidden}));
+    want = clothed(asked);
+    gate();
+    // pieces the list hasn't got yet (other characters'): put on once the page has added them
+    const mine = asked, w = who, more = host.needPieces?.(w, mine.map(p => p.id));
+    if (more && await more && asked === mine && who === w) return dress(pieces);
+    if (more && asked !== mine) return;
     if (!base || !view?.renderer || charBusy) return;           // a model being made dresses itself when drawn
     lookCtl?.abort(); hideLook();
     const job = ++dressJob;
     return dressNow(want, job);
   }
   const loading = new Map();                     // id -> {ctl, promise}: web loads of pieces being put on
+  // ---- nobody is shown bare (viewer-dress.js): what an outfit leaves uncovered gets something plain, on the stage only.
+  // Until what is worn covers, the canvas isn't shown and the outline of a person stands there
+  const broken = new Set();                      // pieces whose file didn't come: they cover nothing
+  const pieceOf = id => { const g = chars()?.items?.[who]?.[id], it = itemOf(id); return {id, slot: g?.slot || it?.part || '', name: g?.n || '', layer: it?.m3d?.layer || ''}; };
+  const drawable = id => !broken.has(id) && !!itemOf(id)?.m3d?.web && !underSkin(id);
+  function clothed(list, {plus = [], minus = []} = {}) {
+    if (!M?.D || !chars()) return list;
+    const on = list.filter(p => !p.hidden && !minus.includes(p.id) && drawable(p.id)).map(p => pieceOf(p.id));
+    const add = M.D.fills(who, [...on, ...plus.map(pieceOf)]).filter(drawable);
+    return [...list.filter(p => !(p.hidden && add.includes(p.id))), ...add.map(id => ({id, hidden: false, plain: true}))];
+  }
+  const shownIds = (but = null) => [...slots.values()].filter(s => !but?.has(s.id) && !view?.slots.get(s.id)?.hidden && !s.hidden).map(s => s.id).concat(pv?.key === 'preview' ? [pv.id] : []);
+  const bare = () => !!base && !lk && !!M?.D && !M.D.covered(who, shownIds().map(pieceOf)).all;
+  let gated = false;
+  function gate() {
+    const on = bare();
+    if (on === gated) return;
+    gated = on;
+    if (dom.canvas) dom.canvas.style.visibility = on ? 'hidden' : '';
+    if (base) ghost(on);
+  }
+  // the plain pieces again after something was hidden, shown, previewed or didn't load
+  async function reclothe(o) {
+    const next = clothed(asked, o), ids = l => l.map(p => p.id).join();
+    if (ids(next) === ids(want)) { gate(); return; }
+    want = next;
+    if (base && view?.renderer && !charBusy) await dressNow(want, ++dressJob);
+  }
   async function dressNow(list, job) {
     const v = view;
     const drawnList = [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden}));
-    const plan = dressPlan(drawnList, [...loading.keys()], list, id => !!itemOf(id)?.m3d?.web && !underSkin(id));
+    const plan = dressPlan(drawnList, [...loading.keys()], list, drawable);
     let changed = false;
     for (const [id, hidden] of plan.hide) { const sl = slots.get(id); if (sl) { sl.hidden = hidden; v.setHidden(id, hidden, false); changed = true; } }
     // a piece taken off before it arrived: its load stops (the fetch too, when nothing else wants the file)
@@ -871,7 +977,8 @@ export function create(ctx = {}) {
     };
     if (!adds.length && !waits.length) { takeOff(); if (job === dressJob) startHd(); busy(); return; }
     // what comes off goes when the new pieces are drawn, or after a moment at the latest
-    const late = setTimeout(takeOff, 1200);
+    // (not while nothing else covers her or him yet)
+    const late = setTimeout(() => { if (M.D.covered(who, shownIds(new Set(gone.map(([id]) => id))).map(pieceOf)).all) takeOff(); }, 1200);
     let done = () => {};
     try { done = (await host.guard?.('wardrobe')) || done; } catch { /* never in the way */ }
     const fresh = adds.map((p, i) => {
@@ -951,6 +1058,7 @@ export function create(ctx = {}) {
       const e = await template(S.tiersFor(srcOf(p.item.m3d), 'web')[0].src, 'web', {signal, priority: i});
         if (signal.aborted || v !== view || !want.some(x => x.id === p.id) || slots.has(p.id)) return;   // a stale load never lands
       const U = L.pieceUniforms(THREE), obj = instance(e, U);
+      obj.userData.sgShoe = p.item.part === 'feet'; obj.userData.sgCloth = CLOTH.has(p.item.part);
       v.putSlot(p.id, obj, {tint: tintOf(p.item.m3d, obj), layer: p.item.m3d.layer || '', hides: hidesOf(p.item.m3d), defer: true});
       ctx.paint?.(p.id, obj, THREE);                       // the Fursuit part's own colours (ui/fursuit.js)
       const hidden = !!want.find(x => x.id === p.id)?.hidden;
@@ -960,12 +1068,14 @@ export function create(ctx = {}) {
       afterChange();
     } catch (e) {
       if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'piece', detail: `${p.id}: ${String(e?.message || e)}`});
+      if (!isAbort(e) && v === view) { broken.add(p.id); queueMicrotask(() => reclothe().catch(() => {})); }
     }
   }
   const partRank = p => { const i = PART_ORDER.indexOf(p); return i < 0 ? PART_ORDER.length : i; };
   // after pieces came or went: the game's layer masks, the default hair under a hairstyle, one frame
   let culling = false;
   function afterChange() {
+    gate();
     hairCover();
     pose();
     perf.bytesDirty = true;
@@ -1140,6 +1250,7 @@ export function create(ctx = {}) {
   // INSET for every layer of clothing over it, as the game's layer masks say (a piece covers another when it gives a
   // mask for that one's layer); the body by one more step where a piece covers its layer (not its hands and face)
   const INSET = 0.006, INSET_MAX = 0.015;
+  const CLOTH = new Set(['top', 'bottom', 'full', 'outer']);
   // an accessory the size of a chest (a plate carrier, a backpack), not a watch or a pair of glasses
   const torso = new WeakMap();
   function onTorso(root) {
@@ -1156,11 +1267,11 @@ export function create(ctx = {}) {
     if (!v?.base) return;
     const list = [], GEAR = 0.02;
     let gear = 0;
-    for (const [id, s] of v.slots) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({top: itemOf(id)?.part === 'top', gear: itemOf(id)?.part === 'accessory' && onTorso(s.root), layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
+    for (const [id, s] of v.slots) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({plain: want.some(p => p.id === id && p.plain), thin: M.D.thin(pieceOf(id)), top: itemOf(id)?.part === 'top', gear: itemOf(id)?.part === 'accessory' && onTorso(s.root), on: M.D.thin(pieceOf(id)) ? [] : BODY_UNDER[itemOf(id)?.part] || [], cut: itemOf(id)?.part === 'bottom' || /[?&]src=lp&/.test(itemOf(id)?.m3d?.web || '') ? OTHER_CUT : 0, layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
     const covers = (a, layer) => a.hides.includes(layer);
     for (let n = 0; n < list.length; n++) {
       let moved = false;
-      for (const a of list) for (const b of list) if (a !== b && covers(a, b.layer) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
+      for (const a of list) for (const b of list) if (a !== b && ((a.plain && b.thin) || (covers(a, b.layer) && !(b.plain && a.thin))) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
       if (!moved) break;
     }
     // a plate carrier, a bag: over the clothes though no mask says so, unless a piece covers it
@@ -1175,7 +1286,11 @@ export function create(ctx = {}) {
       const layer = o.userData.sgLayer;
       let up = -1;
       if (layer) for (const x of list) if (covers(x, layer)) up = Math.max(up, x.up);
-      for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = (up < 0 ? 0 : Math.min(INSET_MAX, (up + 1) * INSET) + 0.006) + bodyGear; }
+      // the part of the body a garment is worn on, also where its masks don't name it (a tube skirt's name the
+      // underwear only); skirts, trousers and what is cut for another character's body by more, as the body is fuller in places
+      let cut = 0;
+      for (const x of list) if (x.on.includes(layer)) { up = Math.max(up, x.up); cut = Math.max(cut, x.cut); }
+      for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = (up < 0 ? 0 : Math.max(cut, Math.min(INSET_MAX, (up + 1) * INSET) + 0.006)) + bodyGear; }
     });
   }
   // the colour a piece is dyed with. A few files say their colour is in the picture while there is none or it is plain white, and
@@ -1207,19 +1322,21 @@ export function create(ctx = {}) {
   // feet (the body's or the shoes') goes onto the floor, and what isn't skinned (strand hair, brows and lashes, a few
   // accessories) follows the head
   const guidOf = url => (/[/_]([0-9a-f]{8,16})\.[a-z0-9.]*glb(?:$|\?)/.exec(url || '') || [])[1] || '';
+  // a shoe known by its garment's name says its heel there: _hh_ and _sh_ high, _mh_ mid (_fh_ flat)
+  const heelOf = url => { const m = /(?:boots|shoes)[a-z0-9_]*_([hsm])h_[a-z0-9_]*\.glb/.exec(url || ''); return m ? (m[1] === 'm' ? 'mid' : 'high') : ''; };
   function feetWorn() {
     const out = [];
     for (const [k, s] of view?.slots || []) {
       if (s.hidden) continue;
       const it = k === 'preview' ? (pv?.id ? itemOf(pv.id) : null) : slots.get(k.replace(/#hd$/, ''))?.item;
-      if (it?.part === 'feet') out.push(guidOf(it.m3d?.web?.url || it.m3d?.hd?.url || ''));
+      if (it?.part === 'feet') out.push(heelOf(it.m3d?.web?.url) || guidOf(it.m3d?.web?.url || it.m3d?.hd?.url || ''));
     }
     return out.sort();
   }
   const HEEL = Object.freeze({mid: 21, high: 35});   // how far the foot points down in a mid or a high heel, degrees
   function stanceFor(feet) {
     if (armsOut || !M?.St) return null;
-    const H = M.St.HEELS || {}, all = new Set([...(H.mid || []), ...(H.high || [])]), mine = M.St.STANCES?.[who] || {};
+    const H = M.St.HEELS || {}, all = new Set(['mid', 'high', ...(H.mid || []), ...(H.high || [])]), mine = M.St.STANCES?.[who] || {};
     return feet.some(g => all.has(g)) && mine.heels ? 'heels' : mine.idle ? 'idle' : null;
   }
   function pose(force = false) {
@@ -1237,7 +1354,7 @@ export function create(ctx = {}) {
       stance.rel = new Map();
       for (const [n, b] of v.base.bones) stance.rel.set(n, R0.clone().multiply(b.matrixWorld));
       const H = M.St.HEELS || {};
-      v.setHeel?.(key !== 'heels' ? 0 : feet.some(g => (H.high || []).includes(g)) ? HEEL.high : HEEL.mid);
+      v.setHeel?.(key !== 'heels' ? 0 : feet.some(g => g === 'high' || (H.high || []).includes(g)) ? HEEL.high : HEEL.mid);
       v.setStance(key ? M.St.STANCES[who][key] : null, false);
       standOnFloor();
       r.updateMatrixWorld(true);
@@ -1495,6 +1612,7 @@ export function create(ctx = {}) {
     const {THREE, L} = M, v = view;
     if (j.kind === 'base') {
       const e = await template(j.src, 'hd', {signal, priority: 0, kind: 'base'});
+      await skinBody(e, j.tier, signal).catch(x => { if (isAbort(x)) throw x; });
       if (signal.aborted || v !== view || !base) throw abortErr();
       const U = L.pieceUniforms(THREE, {scalp: true});
       U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0;
@@ -1520,6 +1638,7 @@ export function create(ctx = {}) {
       U.sgFade.value = 0;
       const tmp = `${j.id}#hd`, m3d = s.item.m3d;
       const made = instance(e, U);
+      made.userData.sgShoe = s.part === 'feet'; made.userData.sgCloth = CLOTH.has(s.part);
       v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: hidesOf(m3d), defer: true});
       ctx.paint?.(j.id, made, THREE);
       if (lit === s.id) setRim(U, ACCENT);
@@ -1647,9 +1766,17 @@ export function create(ctx = {}) {
     U.sgFade.value = 0;
     setRim(U, PREVIEW_RIM);
     const shown = instance(e, U);
-    v.putSlot('preview', shown, {tint: tintOf(it.m3d, shown), layer: it.m3d.layer || '', hides: it.m3d.hides || [], defer: true});
+    shown.userData.sgShoe = it.part === 'feet'; shown.userData.sgCloth = CLOTH.has(it.part);
+      v.putSlot('preview', shown, {tint: tintOf(it.m3d, shown), layer: it.m3d.layer || '', hides: it.m3d.hides || [], defer: true});
     const parts = M.S.covers(it.part);
-    const hide = [...slots.entries()].filter(([, s]) => !s.hidden && parts.includes(s.part)).map(([k]) => k);
+    let hide = [...slots.entries()].filter(([, s]) => !s.hidden && parts.includes(s.part)).map(([k]) => k);
+    // what the preview leaves bare is filled in before anything is hidden for it
+    pv.key = 'preview'; pv.cacheKey = e.key;
+    v.setHidden('preview', true, false);
+    await reclothe({plus: [id], minus: hide});
+    if (ctl.signal.aborted || v !== view || pv?.ctl !== ctl) return;
+    v.setHidden('preview', false, false);
+    hide = hide.filter(k => slots.has(k) && !want.find(p => p.id === k)?.plain);
     for (const k of hide) v.setHidden(k, true, false);
     Object.assign(pv, {key: 'preview', cacheKey: e.key, hidden: hide});
     pill(true);
@@ -1664,7 +1791,7 @@ export function create(ctx = {}) {
     const ctl = new AbortController();
     pv = {id, ctl, hidden: []};
     return new Promise(res => {
-      pv.timer = setTimeout(() => { previewNow(id, ctl).catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: 'preview', detail: String(e?.message || e)}); }).finally(res); }, Math.max(0, delay));
+      pv.timer = setTimeout(() => { Promise.resolve(host.needPieces?.(who, [id])).then(() => previewNow(id, ctl)).catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: 'preview', detail: String(e?.message || e)}); }).finally(res); }, Math.max(0, delay));
     });
   }
   function endPreview(quiet = false) {
@@ -1681,6 +1808,7 @@ export function create(ctx = {}) {
     }
     pill(false);
     if (!quiet) view?.render();
+    if (p.key === 'preview' && !p.handoff && base && !charBusy) reclothe().catch(() => {});
   }
   function pill(on) { if (dom.pill) dom.pill.hidden = !on; }
 
@@ -1696,8 +1824,8 @@ export function create(ctx = {}) {
   function setHidden(id, hidden) {
     const s = slots.get(id);
     if (s) { s.hidden = !!hidden; if (!lk) view?.setHidden(id, s.hidden, false); afterChange(); }
-    const p = want.find(x => x.id === id);
-    if (p) p.hidden = !!hidden;
+    for (const l of [asked, want]) { const p = l.find(x => x.id === id); if (p) p.hidden = !!hidden; }
+    reclothe().catch(() => {});
   }
 
   // ---- camera
@@ -1868,6 +1996,7 @@ export function create(ctx = {}) {
     hd.done = hd.total = 0;
     if (base && base.tier !== 'web') {
       const e = await template(S.tiersFor(C.base, 'web')[0].src, 'web', {kind: 'base'}).catch(() => null);
+      if (e) await skinBody(e, 'web').catch(() => {});
       if (e && v === view) {
         const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
         const r = v.replaceBase(instance(e, U, {base: true}), {meshLayers: C.layers || {}});
@@ -1882,6 +2011,7 @@ export function create(ctx = {}) {
       const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
       const tmp = `${s.id}#hd`, m3d = s.item.m3d;
       const made = instance(e, U);
+      made.userData.sgShoe = s.part === 'feet'; made.userData.sgCloth = CLOTH.has(s.part);
       v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: hidesOf(m3d), defer: true});
       afterChange(); await crossFade([U], [s.uniforms]);
       v.removeSlot(s.id, false); v.renameSlot(tmp, s.id); unpin(s.key);
@@ -1958,6 +2088,8 @@ export function create(ctx = {}) {
   async function renderNow(w, h, {transparent = false, scale = 1} = {}) {
     const v = view;
     if (!v?.renderer || !base || typeof document === 'undefined') return null;
+    for (const t0 = performance.now(); bare() && performance.now() - t0 < 8000;) await new Promise(r => setTimeout(r, 60));   // dressed first
+    if (v !== view || !v.renderer || bare()) return null;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
     const r = v.renderer, gl = r.getContext(), dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) || [4096, 4096];
     const max = Math.min(8192, r.capabilities.maxTextureSize || 4096, dims[0], dims[1]);
@@ -2015,13 +2147,13 @@ export function create(ctx = {}) {
       // 1.61.0: the NPC look drawn ('' for the player's own model)
       model: C?.npc || '', char: base ? who : '', making: !!charBusy,
       // 1.60.0: what is drawn and loading, and the camera (the QA probe checks a piece change never moves it)
-      pieces: [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden})), loading: [...loading.keys()], paused,
+      pieces: [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden, ...(want.some(p => p.id === x.id && p.plain) ? {plain: true} : {})})), dressed: !!base && !bare(), loading: [...loading.keys()], paused,
       camera: view?.camera ? {preset: cam.preset, moved: !!cam.moved, at: view.camera.position.toArray().map(x => Math.round(x * 1000) / 1000)} : null};
   }
 
   // ---- extras around the contract: view events by name, and one piece shown (view only, the outfit untouched)
   function on(name, fn) { const n = name.includes(':') ? name : `viewer:${name}`; return bus ? bus.on(n, fn) : () => {}; }
-  function wear(id) { if (!HEX8.test(id || '') || want.some(p => p.id === id)) return Promise.resolve(); return dress([...want, {id, hidden: false}]); }
+  function wear(id) { if (!HEX8.test(id || '') || asked.some(p => p.id === id)) return Promise.resolve(); return dress([...asked, {id, hidden: false}]); }
 
   // a drawn piece painted again (ctx.paint), and one frame for what it changed
   function repaint(wanted) { for (const id of slots.keys()) { const r = view?.slots.get(id)?.root; if (r && wanted(id)) ctx.paint?.(id, r, M.THREE); } }

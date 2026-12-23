@@ -3948,6 +3948,7 @@ a.mast-pill { text-decoration: none; }
 .m3d-stage:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
 .m3d-stage:active { cursor: grabbing; }
 .m3d-canvas, .m3d-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.m3d-canvas[hidden] { display: none; }
 .m3d-status { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .m3d-status[hidden] { display: none; }
 .m3d-spin .icon { width: 2rem; height: 2rem; color: var(--sg-lagoon); animation: m3d-spin 1s linear infinite; }

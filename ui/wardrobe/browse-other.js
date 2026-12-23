@@ -101,6 +101,19 @@ export function loadNames() {
   return namesPending;
 }
 
+// pure: the pieces the 3D list hasn't got, from the engine's table of every piece made for this character's body
+// (host.playerPieces: Map item -> {who, group, slot, noun, num, model, file, colour, c1}), as catalogFrom's entries
+export function extrasFrom(pieces, who, names, have = new Set(), tr = s => s) {
+  const out = [];
+  for (const [id, p] of pieces || []) {
+    if (p.who !== who || have.has(id)) continue;
+    const base = `${tr(p.noun)}${p.num ? ' ' + p.num : ''}`, nm = names?.[id]?.name;
+    const shape = p.file ? `/api/extras/more/file?src=lp&p=${encodeURIComponent(`renders/${p.file[0] === 'c' ? 'clothing' : 'ped_part'}/${p.model}/model.thumb.webp`)}` : '';
+    out.push({id, who, slot: p.slot, filter: p.group, body: false, name: nm || (p.colour ? `${base} (${tr(p.colour)})` : base), hasModel: !!p.file, shape, hex: /^[0-9a-f]{6}$/.test(p.c1 || '') ? p.c1 : '', rare: true});
+  }
+  return out;
+}
+
 export function create(ctx = {}) {
   const bus = ctx.bus, host = ctx.host || {};
   const esc = typeof ctx.esc === 'function' ? ctx.esc : escHtml;
@@ -111,7 +124,7 @@ export function create(ctx = {}) {
   // with no nested scroll strip; gridBox wraps the windowed rows and carries the full-list height.
   let el = null, box = null, scroller = null, gridBox = null, spaceEl = null, offs = [], active = false;
   let cat = {lucia: null, jason: null}, filter = 'all', charFilter = null, q = '', list = [], lay = null, raf = 0, previewId = null;
-  let addHash = '';
+  let addHash = '', PIECES = null, askedPieces = false;
   // npcwearmerge-168: the NPC pieces the user has tapped on here, per character (a growing set). Reconciled against what
   // the builder actually has on, so a piece knocked off by a same-slot pick drops out of the set too.
   const picked = {lucia: new Set(), jason: new Set()};
@@ -121,7 +134,14 @@ export function create(ctx = {}) {
   function catalogue(who) {
     if (cat[who]) return cat[who];
     const m = manifest();
-    cat[who] = m ? catalogFrom(m, who, NAMES) : [];
+    if (!m) return [];
+    const list = catalogFrom(m, who, NAMES).filter(e => !m.items[who][e.id].extra);
+    if (PIECES) list.push(...extrasFrom(PIECES, who, NAMES, new Set(list.map(e => e.id)), tr));
+    else if (!askedPieces && typeof host.playerPieces === 'function') {
+      askedPieces = true;
+      Promise.resolve(host.playerPieces()).then(p => { PIECES = p; cat = {lucia: null, jason: null}; if (active) draw(); }).catch(() => { askedPieces = false; });
+    }
+    cat[who] = list.sort((a, b) => !!b.rare - !!a.rare || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
     return cat[who];
   }
   function drawable(id, who) {
@@ -174,7 +194,8 @@ export function create(ctx = {}) {
   function tileHtml(e) {
     const th = e.hasModel ? thumb(e.id, e.who) : null;
     const sprite = th && th.sheet ? spriteStyle(th) : '';
-    const pic = th && th.url ? `<span class="wdx-oc-pic"><img src="${esc(th.url)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256"></span>`
+    const pic = e.shape ? `<span class="wdx-oc-pic wdx-oc-shape"${e.hex ? ` style="--c:#${esc(e.hex)};--u:url(&quot;${esc(e.shape)}&quot;)"` : ''}><img src="${esc(e.shape)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256">${e.hex ? '<i></i>' : ''}</span>`
+      : th && th.url ? `<span class="wdx-oc-pic"><img src="${esc(th.url)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256"></span>`
       : sprite ? `<span class="wdx-oc-pic"><span class="wdx-oc-cell" style="background-image: url(&quot;${esc(th.sheet)}&quot;); ${sprite}"></span></span>`
         : `<span class="wdx-oc-pic wdx-is-ph">${icon(e.hasModel ? 'cube' : 'eyeoff', 'wdx-oc-ic')}</span>`;
     const no3d = e.hasModel ? '' : `<span class="wdx-oc-pill">${icon('eyeoff')}<span>No 3D</span></span>`;
@@ -236,7 +257,17 @@ export function create(ctx = {}) {
 
   // reflect the builder's outcome for pieces on view: a refused or experimental tried-on piece shows its honest line
   function markWorn() {
-    if (!box || !ctx.builder || typeof ctx.builder.status !== 'function') return;
+    if (!box) return;
+    if (typeof host.wearOutfitCheck === 'function') {          // worn now, not in a saved slot: the engine's reasons
+      for (const t of box.querySelectorAll('[data-wdx-oc-try]')) {
+        const id = t.dataset.wdxId, w = t.dataset.wdxWho, limit = t.querySelector('[data-wdx-oc-limit]'), on = picked[w]?.has(id);
+        const why = (answer[w]?.left || []).find(x => x[0] === id)?.[1];
+        t.classList.toggle('wdx-is-on', !!on);
+        if (limit) { limit.hidden = !(on && why); limit.textContent = on && why ? tr(LEFT[why] || 'it can’t go on') : ''; }
+      }
+      return;
+    }
+    if (!ctx.builder || typeof ctx.builder.status !== 'function') return;
     const codes = {};
     try { for (const w of ['lucia', 'jason']) for (const b of (ctx.builder.blockers ? ctx.builder.blockers(w) : []) || []) for (const id of (b.ids || [])) codes[id] = b.code; } catch { /* none */ }
     for (const t of box.querySelectorAll('[data-wdx-oc-try]')) {
@@ -248,16 +279,8 @@ export function create(ctx = {}) {
     }
   }
 
-  // ---- npcwearmerge-168: wear MULTIPLE NPC pieces for real, merged (engine npcwear.py, savedit 'npcWear') ----
-  // Tapping a tile tries the piece on through the builder, so it joins the growing "What you're wearing" set and shows on
-  // the model with the others (the builder already merges). Every worn piece that is an NPC-only garment with a buildable
-  // render-cache entry (the engine's `offer`) is mirrored into a per-character 'npcWear' save edit, so Save places each
-  // into its own empty second-zone render-cache slot and the game can DRAW it, not just hold the worn record. The engine
-  // keeps every guard: holes-only placement, read-back and round-trip verify, and 'no_cache_room' at the per-character
-  // slot budget (CACHE_B). Experimental, and whether the game draws a placed piece is NOT tested on a console yet.
+  // ---- wearing what is picked here
   const NAME_OF = {lucia: 'Lucia', jason: 'Jason'};
-  function npcInfo() { try { return typeof host.npcWearInfo === 'function' ? host.npcWearInfo() : null; } catch { return null; } }
-  function expOn() { try { return typeof host.experimental === 'function' ? !!host.experimental() : false; } catch { return false; } }
   function wornKits(who) { try { return (ctx.builder && typeof ctx.builder.target === 'function' ? ctx.builder.target(who)?.kits : null) || []; } catch { return []; } }
   const kitKey = kits => (kits || []).map(k => k[0] + ':' + k[1]).sort().join(',');
   // a worn piece's friendly name (the catalogue's, so a dropped piece is named, not a bare hash), falling back to the hash
@@ -265,77 +288,47 @@ export function create(ctx = {}) {
     try { const hit = catalogue(who).find(e => e.id === id); if (hit && hit.name) return hit.name; } catch { /* hash then */ }
     return id;
   }
-  // a short, named list of pieces (up to 3, then "and N more"); the names are raw catalogue names, so data-no-i18n
-  function nameList(ids, who) {
-    const shown = ids.slice(0, 3).map(h => nameOf(h, who));
-    return esc(shown.join(', ')) + (ids.length > 3 ? esc(tr(' and {0} more', ids.length - 3)) : '');
-  }
-  // Classify each piece the user has picked here into: PLACED (written with render data, within the slot budget), over
-  // the slot budget (has render data but no free slot left), and NO render data (can never draw on a retail console).
-  // Stage only the placed set (so the engine never has to refuse the whole write), and report every class to the tray.
+  // Every pick here puts the whole outfit in the builder on for the next save, each rare piece with its drawing data
+  // (engine wearoutfit.py). The engine says what goes on and what is left out and why, and the tray says it here.
+  const LEFT = {no_data: 'its drawing data isn’t known', no_room: 'no room for more rare pieces', not_compatible: 'made for the other character', hides_outfit: 'it hides the outfit',
+    garment_dropped: 'the game takes it off', not_shown: 'the game doesn’t show it', look_piece: 'part of a face or body', bad_state: 'it can’t be worn that way', same_place: 'something is there already'};
+  const sent = {lucia: '', jason: ''};
+  let answer = {}, wearT = 0;
   function syncWear() {
-    const info = npcInfo();
-    if (!info || typeof host.npcWearStage !== 'function') { drawWear(null); return; }
-    const exp = expOn(), view = {};
-    for (const who of ['lucia', 'jason']) {
-      const w = info[who] || {};
-      const offer = new Set((w.offer || []).map(x => x.hash));
-      const already = new Set(w.worn || []);                 // pieces already on in the save keep their own cache entry
-      const stateOf = {}; for (const k of wornKits(who)) if (HEX8.test(k[0] || '')) stateOf[k[0]] = k[1];
-      const set = picked[who] || (picked[who] = new Set());
-      for (const h of [...set]) if (!(h in stateOf)) set.delete(h);   // reconcile: drop any the builder no longer has on
-      const requested = [...set].filter(h => !already.has(h));        // the NPC pieces this picker is asking to wear
-      const withData = requested.filter(h => offer.has(h));           // has a render-cache entry
-      const noData = requested.filter(h => !offer.has(h));            // no entry: can never draw on a retail console
-      const cap = Number.isInteger(w.cap) ? w.cap : 0;
-      const free = Number.isInteger(w.free) ? Math.max(0, w.free) : cap;
-      const canWrite = exp && w.on === true;
-      const placed = canWrite ? withData.slice(0, free) : [];
-      const overBudget = canWrite ? withData.slice(free) : (canWrite ? [] : withData);   // has data, no free slot left
-      const kits = placed.map(h => [h, stateOf[h]]).filter(k => HEX8.test(k[1] || ''));
-      try { if (kitKey(host.npcWearGet ? host.npcWearGet(who) : []) !== kitKey(kits)) host.npcWearStage(who, kits.length ? kits : null); } catch { /* stays */ }
-      view[who] = {on: w.on === true, exp, free, cap, placed, overBudget, noData};
-    }
-    drawWear(view);
+    if (typeof host.wearOutfitCheck !== 'function') { drawWear(); return; }
+    clearTimeout(wearT);
+    wearT = setTimeout(async () => {
+      for (const who of ['lucia', 'jason']) {
+        const kits = wornKits(who).filter(k => HEX8.test(k[0] || '')).map(k => [k[0], HEX8.test(k[1] || '') ? k[1] : '44e21c90']), on = new Set(kits.map(k => k[0]));
+        for (const h of [...picked[who]]) if (!on.has(h)) picked[who].delete(h);
+        const key = picked[who].size ? kitKey(kits) : '';
+        if (key === sent[who]) continue;
+        sent[who] = key;
+        if (!key) { host.wearOutfit(who, null); delete answer[who]; continue; }
+        const r = await host.wearOutfitCheck(who, kits);
+        if (sent[who] !== key) continue;
+        const left = new Map(r.left || []), go = r.error ? [] : kits.filter(k => !left.has(k[0]));
+        answer[who] = {...r, go: go.length};
+        host.wearOutfit(who, go.length ? go : null);
+      }
+      drawWear(); markWorn();
+    }, 250);
+    drawWear();
   }
-  // the tray: exactly what will be written with render data, and for every piece that won't, the reason: no drawing data
-  // (can never draw on a console) vs the per-character render-cache slot budget being full. Never a silent drop.
-  function drawWear(view) {
+  function drawWear() {
     const tray = box && box.querySelector('[data-wdx-oc-wear]');
     if (!tray) return;
-    if (!view) { tray.hidden = true; tray.innerHTML = ''; return; }
-    const who = charFilter === 'both' ? curWho() : (charFilter || curWho());
-    const v = view[who] || {}, name = NAME_OF[who] || tr('This character');
-    const other = who === 'lucia' ? 'jason' : 'lucia', ov = view[other] || {};
-    const plural = (n, one, many) => tr(n === 1 ? one : many, n);
-    const placed = v.placed || [], over = v.overBudget || [], noData = v.noData || [];
-    let head, body = '', tone = 'info';
-    if (!v.exp) {
-      head = tr('Wear NPC pieces for real');
-      body = `<p class="wdx-oc-wear-line">${esc(tr('Turn on Experimental options to write worn NPC pieces with their render data, so the game can draw them.'))}</p>`;
-    } else if (!v.on) {
-      head = tr('Wear NPC pieces for real');
-      body = `<p class="wdx-oc-wear-line">${esc(tr('{0} is wearing a saved outfit. NPC pieces can be written with render data only onto the outfit the character has on.', name))}</p>`;
-    } else {
-      const freeAfter = Math.max(0, v.free - placed.length);
-      head = placed.length ? plural(placed.length, '{0} NPC piece will be written with its render data', '{0} NPC pieces will be written with their render data')
-        : tr('Tap NPC pieces to wear them on {0} for real', name);
-      if (placed.length) body += `<p class="wdx-oc-wear-list" data-no-i18n>${nameList(placed, who)}</p>`;
-      body += `<p class="wdx-oc-wear-budget" data-no-i18n>${esc(tr('{0} can hold about {1} more.', name, freeAfter))}</p>`;
-      // Class B: has render data but the per-character render-cache budget is full
-      if (over.length) { tone = 'warn';
-        body += `<p class="wdx-oc-wear-warn">${icon('sign-caution')}<span>${esc(plural(over.length,
-          'The render cache is full, so this one is not written (take one off to fit it):', 'The render cache is full, so these are not written (take some off to fit them):'))} <span data-no-i18n>${nameList(over, who)}</span></span></p>`; }
-      // Class A: no render-cache data at all, so it can never draw on a retail console
-      if (noData.length) { if (tone !== 'warn') tone = 'warn';
-        body += `<p class="wdx-oc-wear-warn">${icon('eyeoff')}<span>${esc(plural(noData.length,
-          'This one has no drawing data, so it shows here but can’t draw in the game on a console:', 'These have no drawing data, so they show here but can’t draw in the game on a console:'))} <span data-no-i18n>${nameList(noData, who)}</span></span></p>`; }
-      body += `<p class="wdx-oc-wear-note">${esc(tr('Experimental: placement is not tested on a console yet, so a piece may not show in game.'))}</p>`;
-      if (ov.placed && ov.placed.length) body += `<p class="wdx-oc-wear-other" data-no-i18n>${esc(tr('{0}: {1} also set.', NAME_OF[other], ov.placed.length))}</p>`;
-    }
+    if (typeof host.wearOutfitCheck !== 'function') { tray.hidden = true; return; }
+    const who = charFilter && charFilter !== 'both' ? charFilter : curWho(), a = answer[who], name = NAME_OF[who];
     tray.hidden = false;
-    tray.dataset.wdxTone = tone;
-    tray.innerHTML = `<p class="wdx-oc-wear-h">${icon('user')}<span>${esc(head)}</span></p>${body}`;
+    tray.dataset.wdxTone = a && (a.error || a.left?.length) ? 'warn' : 'info';
+    if (!a) { tray.innerHTML = `<p class="wdx-oc-wear-h">${icon('user')}<span>${esc(tr('Tap a piece to put it on {0}', name))}</span></p>`; return; }
+    if (a.error) { tray.innerHTML = `<p class="wdx-oc-wear-h">${icon('sign-caution')}<span>${esc(tr('This outfit can’t be put on in this save.'))}</span></p>`; return; }
+    const rare = a.drawn?.length || 0;
+    tray.innerHTML = `<p class="wdx-oc-wear-h">${icon('check')}<span>${esc(tr('{0} wears these {1} pieces when you save', name, a.go))}</span></p>
+      ${rare ? `<p class="wdx-oc-wear-line">${esc(tr('Rare pieces with their drawing data: {0}. Room for {1} more.', rare, Math.max(0, (a.room || 0) - rare)))}</p>` : ''}
+      ${(a.left || []).map(([id, why]) => `<p class="wdx-oc-wear-warn">${icon('eyeoff')}<span><span data-no-i18n>${esc(nameOf(id, who))}</span>: ${esc(tr(LEFT[why] || 'it can’t go on'))}</span></p>`).join('')}
+      <p class="wdx-oc-wear-note">${esc(tr('In the game: load another save first, then this one from the list.'))}</p>`;
   }
 
   async function ensureWho(w) {
@@ -356,10 +349,11 @@ export function create(ctx = {}) {
     // body/skin or full-outfit piece, which keeps needing the outfit's Experimental switch (it would reset the face/body).
     // npcwearmerge-168: tapping toggles this piece in the per-character picked set, so the render-cache merge grows and
     // shrinks with the taps; syncWear (on the builder's outfit:change) then stages and reports it.
-    const onNow = wornKits(w).some(k => k[0] === id);
+    try { await host.needPieces?.(w, [id]); } catch { /* the 3D view goes without it */ }     // what it takes the place of is known then
+    const onNow = wornKits(w).some(k => k[0] === id), rare = PIECES?.get(id)?.who === w;
     if (!picked[w]) picked[w] = new Set();
     if (onNow) picked[w].delete(id); else picked[w].add(id);
-    emit('item:try', {id, who: w, force: true, skin: skinFull(id, w)});
+    emit('item:try', {id, who: w, force: true, skin: !rare && skinFull(id, w), off: onNow && typeof host.wearOutfitCheck === 'function'});
     setTimeout(markWorn, 0);
   }
   function previewOn(id, who) {
@@ -413,13 +407,9 @@ export function create(ctx = {}) {
         <div class="wdx-oc-meta">
           <details class="wd3-fold wdx-oc-fold"><summary>${icon('chevron-down')}<span>How it works</span></summary>
             <div class="wd3-fold-body">
-              <p>Every clothing item in the game, other characters’ pieces included. Try one on, or paste any item code below. Some have no 3D model yet. You can force a piece the game did not give you, so please read the warning below.</p>
-              <p>These are NPC-only and other non-shop garments, so a piece can be experimental and may not show in the game yet. A forced NPC piece only applies when you turn on Try NPC-only clothes in Wear it now.</p>
-            </div>
-          </details>
-          <details class="wd3-fold wdx-oc-fold wdx-oc-cautionfold"><summary>${icon('sign-caution')}<span>Warning: forcing a piece the game did not give you</span></summary>
-            <div class="wd3-fold-body">
-              <p>This can make the outfit not show in the game, load a default look or a wrong skin, not carry to a console, or in rare cases stop a save loading. It is best effort from community data, it changes the bytes in your save, and it is not tested on a console. Keep a backup first.</p>
+              <p>Every clothing item in the game, other characters’ pieces included. Try one on, or paste any item code below. A few have no 3D model.</p>
+              <p>The whole outfit goes on when you save, each rare piece with the drawing data the game needs. Up to 10 rare pieces fit on a character. In the game, load another save first, then this one from the list. To keep the outfit, save it at your wardrobe.</p>
+              <p>Not every rare piece has been tried in the game. One that doesn’t work may not show, or may bring back a default look. Keep a backup first.</p>
             </div>
           </details>
         </div>

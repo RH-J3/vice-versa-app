@@ -27,7 +27,7 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 // spare: who => [a plain top, plain trousers], worn when what is asked for has none that can be drawn
 // rush: nobody is looking (the wall's pictures), so everything goes in at once with no fades and no waiting for frames
 // the code of all this, fetched before it is needed
-export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
+export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc', 'viewer-dress'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
 export async function open(root, host, {who = 'lucia', light = 'body', spare = () => [], isTop = () => false, rush = false} = {}) {
   const v = query(), abort = new AbortController();
   const [Bus, Store, Viewer, Lighting] = await Promise.all(['bus', 'store', 'viewer', 'lighting'].map(n => import(`./wardrobe/${n}.js${v}`)));
@@ -57,7 +57,7 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
   // outfit of Jason's may leave his chest bare, as in the game)
   const partOf = (w, id) => { const g = host.models3d?.()?.manifest?.items?.[w]?.[id]; return g?.src?.web ? g.slot : ''; };
   const covers = (w, ids) => { const p = ids.map(id => { const s = partOf(w, id); return s === 'accessory' && isTop(id) ? 'top' : s; }); return {top: w === 'jason' || p.some(x => ['full', 'top', 'outer'].includes(x)), legs: p.some(x => ['full', 'bottom'].includes(x))}; };
-  const decent = () => { const s = viewer.stats(), c = covers(s.char, s.pieces.filter(x => !x.hidden).map(x => x.id)); return c.top && c.legs; };
+  const decent = () => { const s = viewer.stats(); if (!s.dressed) return false; const c = covers(s.char, s.pieces.filter(x => !x.hidden).map(x => x.id)); return c.top && c.legs; };
   const settled = () => { const s = viewer.stats(); return !!s.char && !s.making && !s.loading.length && !s.covering && decent(); };
   const full = () => { const s = viewer.stats(); return settled() && placed() && s.hd.done >= s.hd.total && !(s.queue?.running || s.queue?.queued); };
   // until test() holds for two looks in a row, or the time is up; false when it never did
@@ -83,6 +83,8 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
       if (w !== viewer.stats().char) await viewer.setCharacter(w);
       if (closed) return;
       viewer.dye(dye || {});
+      await host.needPieces?.(w, ids);
+      if (closed) return;
       const on = covers(w, ids), [top, legs] = spare(w);
       if (!on.top && top) ids = [...ids, top];
       if (!on.legs && legs) ids = [...ids, legs];

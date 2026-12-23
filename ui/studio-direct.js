@@ -43,8 +43,11 @@ const cache = new Map();
 let waiting = [];
 
 const skip = o => !o.visible || o.userData?.sgRef || (o.userData?.mmPrint && ![].concat(o.material)[0]?.userData?.mmPr);
-const drawn = o => o.isMesh && o.geometry?.attributes?.position && !o.isLineSegments2 && !o.geometry.isInstancedBufferGeometry
+// strand hair (wardrobe/viewer-hair.js) is drawn by the editor from a list of short pieces of strand; hairOf makes shapes of them
+const strands = o => !!(o.isMesh && o.userData?.sgHair && o.geometry?.isInstancedBufferGeometry && o.geometry.attributes.iA);
+const drawn = o => o.isMesh && o.geometry?.attributes?.position && !o.isLineSegments2 && (strands(o) || !o.geometry.isInstancedBufferGeometry)
   && ![].concat(o.material).some(m => m?.isLineMaterial);
+const dyeOf = o => { const d = [].concat(o.material)[0]?.uniforms?.sgDye?.value; return d && d.w > 0 ? [d.x, d.y, d.z, d.w] : null; };
 const posed = o => (o.isSkinnedMesh && o.skeleton && o.geometry.attributes.skinIndex) || (o.morphTargetInfluences || []).some(x => x);
 
 // the neon the editor hung on the car (viewer3d.js mmNeon): which colour on which mount point
@@ -59,6 +62,7 @@ export function fingerprint(viewer) {
     if (drawn(o)) {
       n++;
       const g = o.geometry;
+      if (strands(o)) add('hair' + dyeOf(o));
       add(g.uuid); add(g.attributes.position.version); add(g.attributes.color?.version ?? '-'); add(g.index?.version ?? '-'); add(lookVer(g));
       for (const e of o.matrixWorld.elements) add(e.toFixed(4));
       for (const m of [].concat(o.material)) {
@@ -100,6 +104,7 @@ export function lookKey(viewer) {
       n++;
       const g = o.geometry;
       add(o.name);
+      if (strands(o)) add('hair' + sample(g.attributes.iA.data.array) + dyeOf(o));
       for (const k of [...KEEP, ...LOOK]) { const a = g.attributes[k]; if (a) add(k + sample(a.isInterleavedBufferAttribute ? a.data.array : a.array)); }
       add(sample(g.index?.array)); add(g.drawRange.start + ',' + g.drawRange.count);
       for (const e of o.matrixWorld.elements) add(e.toFixed(4));
@@ -153,7 +158,57 @@ function packLook(out) {
   for (const [k, size, o] of at) out.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, size, o, false));
 }
 
-function geometryOf(o, used) {
+// HAIR. Every piece of strand becomes two crossed slips with the strand's own colour at both ends, turned to the light as the
+// head under it is. The strands lie in a random order in the list, so a thick style is thinned by taking the first ones
+// and drawing them wider
+const HAIR_MOST = 70000;
+function hairOf(o, used) {
+  const g = o.geometry, dye = dyeOf(o), key = 'h' + g.uuid + ':' + dye;
+  used.add(key);
+  const had = cache.get(key);
+  if (had) return had;
+  const A = g.attributes, all = A.iA.data.count, cum = g.userData?.sgLod?.cum;
+  let n = all;
+  if (n > HAIR_MOST) { n = HAIR_MOST; if (cum?.length > 1) { let i = 1; while (i < cum.length - 1 && cum[i + 1] <= HAIR_MOST) i++; n = cum[i]; } }
+  const wide = 1.5 * Math.min(2.2, Math.sqrt(all / n) * Math.sqrt(g.userData?.sgLod?.K || 1)) * (o.userData.sgHair === 'hair' ? 1 : 0.7);
+  const P = new Float32Array(n * 24), N = new Float32Array(n * 24), C = new Float32Array(n * 24), I = new Uint32Array(n * 12);
+  const c0 = g.boundingSphere?.center || {x: 0, y: 0, z: 0}, a = [0, 0, 0], b = [0, 0, 0], ca = [0, 0, 0], cb = [0, 0, 0];
+  const get = (at, i, out) => { out[0] = at.getX(i); out[1] = at.getY(i); out[2] = at.getZ(i); };
+  const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; };
+  const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const tint = c => { if (!dye) return; const y = Math.min(2.2, Math.max(0.45, (c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722) / dye[3])); for (let k = 0; k < 3; k++) c[k] = Math.min(1, y * dye[k]); };
+  for (let i = 0; i < n; i++) {
+    get(A.iA, i, a); get(A.iB, i, b); get(A.cA, i, ca); get(A.cB, i, cb); tint(ca); tint(cb);
+    const d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), out = [(a[0] + b[0]) / 2 - c0.x, (a[1] + b[1]) / 2 - c0.y, (a[2] + b[2]) / 2 - c0.z];
+    const side = unit(cross(d, out)), up = unit(cross(side, d)), wa = A.iW.getX(i) * wide * 0.5, wb = A.iW.getY(i) * wide * 0.5;
+    for (let q = 0; q < 2; q++) for (let v = 0; v < 4; v++) {
+      const s = q ? up : side, k = (i * 8 + q * 4 + v) * 3, end = v > 1, w = (v & 1 ? 1 : -1) * (end ? wb : wa), p = end ? b : a, c = end ? cb : ca;
+      for (let x = 0; x < 3; x++) { P[k + x] = p[x] + s[x] * w; N[k + x] = up[x]; C[k + x] = c[x]; }
+    }
+    for (let q = 0; q < 2; q++) { const k = i * 8 + q * 4; I.set([k, k + 1, k + 3, k, k + 3, k + 2], i * 12 + q * 6); }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  out.setIndex(new THREE.BufferAttribute(I, 1));
+  cache.set(key, out);
+  return out;
+}
+let hairMat = null;
+const hairMaterial = () => (hairMat ||= Object.assign(new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.55, metalness: 0, side: THREE.DoubleSide}), {name: 'hair'}));
+
+// CLOTHES OVER SKIN. The editor's view draws what lies under a piece a few millimetres further from the camera, so the skin
+// never comes through the cloth. Here the cloth itself is moved out by as much
+const PUSH_MOST = 0.007;
+const clothOf = o => { for (let p = o; p; p = p.parent) if (p.userData?.sgCloth) return true; return false; };
+const insetOf = o => Math.max(0, ...[].concat(o.material).map(m => m?.userData?.sgInset?.value || 0));
+function pushOf(list) {
+  const cloth = list.filter(o => !strands(o) && clothOf(o)), deep = Math.max(0, ...list.filter(o => !strands(o)).map(insetOf));
+  return new Map(cloth.map(o => [o, Math.min(PUSH_MOST, Math.max(0, deep - insetOf(o)))]).filter(([, d]) => d > 0));
+}
+
+function geometryOf(o, used, push = 0) {
   const g = o.geometry, live = posed(o);
   let key = 'g' + g.uuid + ':' + g.attributes.position.version + ':' + (g.attributes.color?.version ?? '') + ':' + (g.index?.version ?? '') + ':' + g.groups.length + ':' + lookVer(g);
   // a posed mesh is the same as last time while its bones and shape keys stand as they stood
@@ -163,7 +218,7 @@ function geometryOf(o, used) {
     for (const x of o.skeleton?.boneMatrices || []) mix(x);
     for (const x of o.bindMatrix?.elements || []) mix(x);
     for (const x of o.morphTargetInfluences || []) mix(x);
-    key += ':p' + (h >>> 0).toString(36);
+    key += ':p' + (h >>> 0).toString(36) + ':' + push.toFixed(4);
   }
   used.add(key);
   const had = cache.get(key);
@@ -175,14 +230,14 @@ function geometryOf(o, used) {
   if (g.index) out.setIndex(attrOf(g.index));
   for (const gr of g.groups) out.addGroup(gr.start, gr.count, gr.materialIndex);
   if (Number.isFinite(g.drawRange.count)) out.setDrawRange(g.drawRange.start, g.drawRange.count);
-  if (live) bake(o, out);
+  if (live) bake(o, out, push);
   cache.set(key, out);
   return out;
 }
 
 // a mesh that bones or shape keys move (a character in a pose, a car's soft top): the editor's graphics card moves its
 // vertices on every frame. Here it stands still, so each vertex is moved once, by the editor's own code, and kept
-function bake(o, out) {
+function bake(o, out, push = 0) {
   const src = o.geometry.attributes.position, n = src.count, V = o.position.constructor;
   const p = new V(), q = new V(), nrm = o.geometry.attributes.normal;
   const P = new Float32Array(n * 3), N = nrm ? new Float32Array(n * 3) : null;
@@ -199,6 +254,7 @@ function bake(o, out) {
       q.sub(p).normalize();
     } else q.fromBufferAttribute(nrm, i);
     N[i * 3] = q.x; N[i * 3 + 1] = q.y; N[i * 3 + 2] = q.z;
+    if (push) { P[i * 3] += q.x * push; P[i * 3 + 1] += q.y * push; P[i * 3 + 2] += q.z * push; }
   }
   out.setAttribute('position', new THREE.BufferAttribute(P, 3));
   if (N) out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
@@ -284,12 +340,13 @@ export async function take(viewer) {
     for (const c of o.children) walk(c);
   };
   walk(top);
+  const push = pushOf(list);
   let t = performance.now();
   for (const o of list) {
-    const before = cache.size, g = geometryOf(o, used);
+    const hair = strands(o), before = cache.size, g = hair ? hairOf(o, used) : geometryOf(o, used, push.get(o) || 0);
     if (cache.size !== before) fresh++;
-    const mats = [].concat(o.material).map(m => materialOf(m, used, done));
-    const x = new THREE.Mesh(g, Array.isArray(o.material) ? mats : mats[0]);
+    const mats = hair ? [hairMaterial()] : [].concat(o.material).map(m => materialOf(m, used, done));
+    const x = new THREE.Mesh(g, Array.isArray(o.material) && !hair ? mats : mats[0]);
     // its own name and its parent's: the wheels are found by these
     x.name = (o.name || '') + ' ' + (o.parent?.name || '');
     x.renderOrder = o.renderOrder || 0;

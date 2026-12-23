@@ -149,7 +149,7 @@ WEBEDIT_ALLOW = frozenset((
     '/api/state', '/api/drafts', '/api/slot', '/api/slot-note', '/api/savedata', '/api/world', '/api/teleport/ground',
     '/api/completion', '/api/completion/reapply', '/api/progress-export', '/api/trophies', '/api/missions',
     '/api/items', '/api/items/catalog', '/api/garments', '/api/garment-names', '/api/models3d', '/api/outfit-art',
-    '/api/outfit-editor', '/api/item-code', '/api/equip', '/api/story-hair', '/api/modded-looks', '/api/wardrobe-check',
+    '/api/player-pieces', '/api/player-pieces/look', '/api/wear-outfit/check', '/api/outfit-editor', '/api/item-code', '/api/equip', '/api/story-hair', '/api/modded-looks', '/api/wardrobe-check',
     '/api/garage', '/api/mymods/char', '/api/mymods/origwords', '/api/local-open', '/api/local-close', '/api/local-file',
     '/api/preview', '/api/patch', '/api/patch-many', '/api/stash-edits', '/api/stunt-edits', '/api/cancel',
     '/api/webedit/download', '/api/webedit/guide',
@@ -6299,6 +6299,10 @@ def patch_edits(body):
         if not isinstance(body['npcWear'], dict):   # Hearts pants, the reported chains), WITH its render-cache entry so the
             raise ValueError('npcWear must be an object')   # game draws it. npcwear._norm rejects any key but experimental
         edits['npcWear'] = body['npcWear']      # and the characters, so this is passed through plain (no xbox flag).
+    if body.get('wearOutfit'):                  # a whole outfit put on now, with its drawing data (wearoutfit.py, experimental)
+        if not isinstance(body['wearOutfit'], dict):
+            raise ValueError('wearOutfit must be an object')
+        edits['wearOutfit'] = {**body['wearOutfit'], 'xbox': not is_ps5_session()}
     if body.get('eyeColour'):                   # 1.66.0 (eyecolour.py, experimental, GitHub #694): swap the worn eye kit
         if not isinstance(body['eyeColour'], dict):   # to a chosen colour with its render-cache entry. eyecolour._norm
             raise ValueError('eyeColour must be an object')   # rejects any key but experimental and the characters, so
@@ -9262,7 +9266,7 @@ class _Parts:
 # pick).
 SCAN_QUIET_POSTS = frozenset(('/api/preview', '/api/discover', '/api/network', '/api/drafts', '/api/slot-note',
                               '/api/garage/buildpreset-preview', '/api/worker/test', '/api/update/check',
-                              '/api/outfit-editor/check', '/api/local-open-folder'))
+                              '/api/outfit-editor/check', '/api/wear-outfit/check', '/api/local-open-folder'))
 
 
 def public_state(polling=False):
@@ -10952,6 +10956,13 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=garment_names(lang if re.fullmatch(r'[a-zA-Z]{2}(?:-[A-Za-z]{2})?', lang) else 'en'))
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
+        if path == '/api/player-pieces':               # every piece made for Jason's and Lucia's bodies (static, display only)
+            import playerpieces
+            return self._send(200, {'rows': playerpieces.ROWS})
+        if path == '/api/player-pieces/look':          # what each piece covers, for the 3D view (from its drawing data)
+            import playerpieces
+            ids = (parse_qs(url.query).get('ids') or [''])[0].split(',')[:64]
+            return self._send(200, playerpieces.look([i for i in ids if re.fullmatch(r'[0-9a-f]{8}', i)]))
         if path == '/api/models3d':                    # 3D: where the Save Garage 3D models are, under the grant (1.57.0)
             grant = ASSET_GRANTS.get(force=parse_qs(url.query).get('renew') == ['1']) if models3d.needs_grant(CFG) else None
             out = models3d.index(CFG, grant, self._models_cache_base() if assetcache.enabled(CFG) else None)
@@ -11456,7 +11467,7 @@ class H(BaseHTTPRequestHandler):
                 xbox_multi = STATE.get('xboxCloudSession') and path in ('/api/patch-many', '/api/copy-edits')
                 if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
                                 '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
-                                '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/garage/share', '/api/charlooks/check',
+                                '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/wear-outfit/check', '/api/garage/share', '/api/charlooks/check',
                                 '/api/charlooks/custom',   # 1.65.0 (kerosene-165): session store only, nothing written to the save
                                 '/api/garage/import', '/api/garage/remove-preview', '/api/garage/recover-preview', '/api/garage/buildpresets',
                                 '/api/garage/buildpreset-preview') and not xbox_multi:
@@ -11752,6 +11763,17 @@ class H(BaseHTTPRequestHandler):
                           'model': charlooksadd.resolve_model(x['preset'].get('model'))} for x in built]
                 return self._send(200, {'ok': True, 'added': added, 'look': added[0]['look'], 'dropped': added[0]['dropped'],
                                         'model': added[0]['model'], 'looks': _charlooks_custom_list(store)})
+            if path == '/api/wear-outfit/check':       # what putting a whole outfit on now would do (wearoutfit.py), nothing written
+                import featurelib as _fl
+                import wearoutfit
+                slot = slot_by_file(body.get('file') or '') if STATE['session'] else None
+                if not slot:
+                    raise Fail('bad_slot')
+                edit = body.get('edit')
+                try:
+                    return self._send(200, wearoutfit.check(slot_bytes(slot), {**edit, 'xbox': not is_ps5_session()} if isinstance(edit, dict) else edit))
+                except _fl.FeatureError as e:
+                    return self._send(200, {'refused': str(e), 'detail': getattr(e, 'detail', None)})
             if path in ('/api/outfit-editor/check', '/api/outfit-editor/import'):   # nothing written
                 import outfiteditor
                 import featurelib as _fl

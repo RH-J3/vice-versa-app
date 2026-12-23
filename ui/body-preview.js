@@ -366,7 +366,7 @@ export function frameBody(v) {
 export async function dress(viewer, player, {who, model, pieces, assets, baked, tier, signal, disposeTree}) {
   const C = await resolveCharacter(player, who, assets, model);
   const slots = new Set(pieces.map(g => g.slot));
-  if (!C || (!baked && !slots.has('full') && !(slots.has('bottom') && (slots.has('top') || slots.has('outer'))))) {
+  if (!C || (!baked && !slots.has('full') && !(slots.has('bottom') && (who === 'jason' || slots.has('top') || slots.has('outer'))))) {
     throw Object.assign(new Error('No complete model'), {code: 'none'});
   }
   const pending = new Set();

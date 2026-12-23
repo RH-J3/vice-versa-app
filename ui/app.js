@@ -459,6 +459,7 @@
     save_no_active_outfit: 'This character is wearing a saved outfit, not their own worn clothes, so there was no active outfit to add this garment to. Take the saved outfit off in the game, save, then download again.',
     save_not_allowed: 'This isn’t one of the items Save Garage can add yet, so nothing was written.',
     save_no_eye_kit: 'This save has no eye kit on this character to change, so nothing was written.',
+    save_nothing_to_wear: 'None of the pieces in this outfit can go on this character, so nothing was written. Pick other pieces, or paste another code.',
     save_no_cache_room: 'This save’s look cache has no free space left to add this, so nothing was written. It can fill up when a lot of looks are stored.',
     save_not_shown: 'A garment in the edit doesn’t show on Xbox (player test): the game never showed it on the character, so nothing was written. Remove it.',
     save_slot_clash: 'An edited outfit has two garments for the same part of the body, which hides it in the game. Keep one of them.',
@@ -5290,6 +5291,7 @@
     if (a.lookPiercings && typeof a.lookPiercings === 'object' && lpCount(a.lookPiercings)) d.lookPiercings = lpEdit(a.lookPiercings);   // saved with the piercings taken out of the look records (1.62.0)
     if (a.npcDress && typeof a.npcDress === 'object' && ndCount(a.npcDress)) d.npcDress = ndEdit(a.npcDress);   // saved with clothes worn now over an NPC look (1.60.0)
     if (a.npcWear && typeof a.npcWear === 'object' && nwCount(a.npcWear)) d.npcWear = nwEdit(a.npcWear);   // saved with merged NPC render-cache pieces (npcwearmerge-168)
+    if (a.wearOutfit && typeof a.wearOutfit === 'object' && nwCount(a.wearOutfit)) d.wearOutfit = nwEdit(a.wearOutfit);   // saved with a whole outfit put on now
     if (a.mmChar && typeof a.mmChar === 'object') { const m = mcFromApplied(a.mmChar); if (m) d.mmChar = m; }   // saved with Character glitches (expcodes' fork)
     if (a.garage) gaMerge(d, a.garage, true);
     if (a.world) d.world = JSON.parse(JSON.stringify(a.world));
@@ -5385,6 +5387,7 @@
                            ...(lpCount(d.lookPiercings) ? {lookPiercings: {experimental: true, ...lpEdit(d.lookPiercings)}} : {}),
                            ...(ndCount(d.npcDress) ? {npcDress: {experimental: true, ...(d.npcDress?.force ? {force: true} : {}), ...ndEdit(d.npcDress)}} : {}),
                            ...(nwCount(d.npcWear) ? {npcWear: {experimental: true, ...nwEdit(d.npcWear)}} : {}),
+                           ...(nwCount(d.wearOutfit) ? {wearOutfit: {experimental: true, ...nwEdit(d.wearOutfit)}} : {}),
                            ...(mcCount(d.mmChar) ? {mmChar: mcEdit(d.mmChar)} : {}),
                            ...(gaCount(d.garage) ? {garage: gaEdit(d.garage)} : {}),
                            ...(ccCount(d.consumables) ? {consumables: ccEdit(d.consumables)} : {}),
@@ -5462,7 +5465,7 @@
     + (Array.isArray(g?.standout) ? g.standout.length : 0);
   const editCount = (d, file) => Object.keys(d.money).length + Object.keys(d.ammo).length + Object.keys(d.stats).length + worldCount(d.world)
                          + Object.keys(d.raw || {}).length + compCount(d.completion, file) + gunCount(d.guns) + wdCount(d.items) + rmCount(d.removeItems) + rcCount(d.removeClothes) + scCount(d.slotsCleanup) + ggCount(d.gunGear) + (d.fixVariants ? 1 : 0) + gtCount(d.giveTools) + gaCount(d.garage)
-                         + shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + nlCount(d.nails) + eyeCount(d.eyeColour) + (fsEdit(d.fursuit) ? 1 : 0) + clCount(d.charLooks) + ndCount(d.npcDress) + nwCount(d.npcWear) + fiCount(d.fixInventory) + mcCount(d.mmChar) + lpCount(d.lookPiercings)
+                         + shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + nlCount(d.nails) + eyeCount(d.eyeColour) + (fsEdit(d.fursuit) ? 1 : 0) + clCount(d.charLooks) + ndCount(d.npcDress) + nwCount(d.npcWear) + nwCount(d.wearOutfit) + fiCount(d.fixInventory) + mcCount(d.mmChar) + lpCount(d.lookPiercings)
                          + ccCount(d.consumables) + consCount(d.missingAmmo) + ofCount(d.outfits) + eqCount(d.equip) + oeCount(d.outfitEditor)
                          + (globalThis.SGExtras ? globalThis.SGExtras.count(d) : 0);   // EXTRAS: an Extras edit alone shows the Save bar too
   const stable = v => v && typeof v === 'object' && !Array.isArray(v) ? `{${Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',')}}` : JSON.stringify(v);
@@ -5484,7 +5487,7 @@
   const scKey = c => scCount(c) ? '/sc:' + [...c.bankRows].sort().join(',') : '';   // the unused bank rows out (1.57.1)
   const norm = e => JSON.stringify(['money', 'ammo', 'stats'].map(k => (e?.[k] || []).map(c => [c.inv, c.idx, c.group, c.row, c.newValue]).sort())) + worldKey(e?.world)
     + JSON.stringify((e?.raw || []).map(c => [rawKey(c.section, c.path), c.newValue]).sort()) + worldKey(e?.completion) + gunsKey(e?.guns) + '|' + itemsKey(e?.items) + '|' + rmKey(e?.removeItems) + '|' + rcKey(e?.removeClothing) + scKey(e?.slotsCleanup) + '|' + ggKey(e?.gunGear) + '|' + gaSig(e?.garage)
-    + '|' + stable(shEdit(e?.storyHair)) + '|' + ttKey(e) + '|' + stable(bbEdit(e?.barber)) + '|' + stable(nlEdit(e?.nails)) + '|eye' + stable(eyeEdit(e?.eyeColour)) + (fsEdit(e?.fursuit) ? '|fs' + stable(fsEdit(e.fursuit)) : '') + '|' + stable(clEdit(e?.charLooks)) + (lpCount(e?.lookPiercings) ? '|lp' + stable(lpEdit(e.lookPiercings)) : '') + (ndCount(e?.npcDress) ? '|nd' + (e.npcDress?.force ? 'F' : '') + stable(ndEdit(e.npcDress)) : '') + (nwCount(e?.npcWear) ? '|nw' + stable(nwEdit(e.npcWear)) : '') + (e?.mmChar ? '|mc' + stable(e.mmChar) : '')
+    + '|' + stable(shEdit(e?.storyHair)) + '|' + ttKey(e) + '|' + stable(bbEdit(e?.barber)) + '|' + stable(nlEdit(e?.nails)) + '|eye' + stable(eyeEdit(e?.eyeColour)) + (fsEdit(e?.fursuit) ? '|fs' + stable(fsEdit(e.fursuit)) : '') + '|' + stable(clEdit(e?.charLooks)) + (lpCount(e?.lookPiercings) ? '|lp' + stable(lpEdit(e.lookPiercings)) : '') + (ndCount(e?.npcDress) ? '|nd' + (e.npcDress?.force ? 'F' : '') + stable(ndEdit(e.npcDress)) : '') + (nwCount(e?.npcWear) ? '|nw' + stable(nwEdit(e.npcWear)) : '') + (nwCount(e?.wearOutfit) ? '|wo' + stable(nwEdit(e.wearOutfit)) : '') + (e?.mmChar ? '|mc' + stable(e.mmChar) : '')
     + '|' + stable(ccEdit(e?.consumables)) + '|' + gunsKey(e?.missingAmmo) + '|' + ofKey(e?.outfits) + '|' + stable(eqEdit(e?.equip)) + '|' + stable(oeEdit(e?.outfitEditor)) + '|' + (e?.fixVariants === true ? 'v' : '') + '|' + [...(e?.fixInventory?.characters || [])].sort().join(',') + '|' + [...(e?.giveTools?.give || [])].sort().join(',')          // missing ammo's picks have the guns' shape {who: [ids]}; consumables' {who: {id: count | 'max'}} (ccEdit); outfits add {who: {add, clear}}
     + (e?.extras || e?.extrasGameSlots ? '|xt' + stable(e.extras || {}) + stable(e.extrasGameSlots || {}) : '');   // EXTRAS: Extras edits count as changes
   const dirty = s => norm(draftList(draftOf(s.file))) !== norm(s.applied);
@@ -5503,7 +5506,7 @@
     const out = {...d};
     for (const k of DRAFT_PARTS) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
     if (out.fixInventory != null && !Array.isArray(out.fixInventory)) delete out.fixInventory;
-    for (const k of ['garage', 'storyHair', 'tattoos', 'barber', 'nails', 'eyeColour', 'fursuit', 'charLooks', 'lookPiercings', 'npcDress', 'npcWear', 'slotsCleanup', 'removeClothes', 'gunGear', 'mmChar']) if (out[k] != null && (typeof out[k] !== 'object' || Array.isArray(out[k]))) delete out[k];
+    for (const k of ['garage', 'storyHair', 'tattoos', 'barber', 'nails', 'eyeColour', 'fursuit', 'charLooks', 'lookPiercings', 'npcDress', 'npcWear', 'wearOutfit', 'slotsCleanup', 'removeClothes', 'gunGear', 'mmChar']) if (out[k] != null && (typeof out[k] !== 'object' || Array.isArray(out[k]))) delete out[k];
     if (out.garage?.add && typeof out.garage.add === 'object') gaPspecClean(out.garage);   // a 1.56.0 police spec pick also called (1.57.0)
     try { norm(draftList(out)); editCount(out, ''); } catch { return null; }
     return out;
@@ -7165,7 +7168,36 @@
     </div>`;
     const stage = d.querySelector('.m3d-stage'), msg = d.querySelector('.m3d-msg'), spin = d.querySelector('.m3d-status');
     const ctl = new AbortController();
-    let viewer = null;
+    // a character (the piece worn, or a whole outfit) stands in the Wardrobe's own view (closet-stage.js), always dressed
+    let viewer = null, people = null, shotAt = null;
+    const onPeople = () => !!(w3dChar(r.outfit ? who : r.who) && (r.outfit || wear));
+    const letPeople = () => { people?.dispose(); people = null; d.querySelector('.m3d-people')?.remove(); d.querySelector('.m3d-canvas').hidden = false; };
+    const peopleView = ids => {
+      const g = ids.length === 1 && w3dItem(r.who, ids[0]), at = g?.slot;
+      if (g?.hair || ['hat', 'glasses', 'mask', 'earrings', 'ears', 'eyes', 'head'].includes(at)) return {on: 'head', fit: 0.62, az: -20, el: 2, fov: 24};
+      if (at === 'feet') return {on: 'body', fit: 0.62, up: -0.62, az: -40, el: 8, fov: 30};
+      return {on: 'body', fit: 1.95, az: -20, el: 3, fov: 30};
+    };
+    async function showPeople(sig) {
+      viewer?.dispose(); viewer = null;
+      const w = r.outfit ? who : r.who, ids = r.outfit ? String(info.key).split(',').filter(id => w3dItem(who, id)) : [r.item];
+      if (!people) {
+        const mod = await import('./closet-stage.js' + m3dVer());
+        if (sig.aborted) return;
+        const box = document.createElement('div');
+        box.className = 'clo-stage m3d-people';
+        d.querySelector('.m3d-canvas').hidden = true;
+        stage.prepend(box);
+        const s = await mod.open(box, nw3Host(), {who: w});
+        if (sig.aborted || people || !box.isConnected) { s.dispose(); return; }
+        people = s;
+      }
+      shotAt = peopleView(ids);
+      people.frame({...shotAt}, {instant: true});
+      await people.wear(w, ids);
+      if (!(await people.dressed(30000, sig)) && !sig.aborted) throw Object.assign(new Error('people'), {code: 'offline'});
+      if (!sig.aborted) people.frame({...shotAt}, {instant: true});
+    }
     const say = (text, err) => { msg.textContent = text ? T(text) : ''; msg.classList.toggle('is-err', !!err); };
     const ready = on => { for (const b of $$('[data-m3d]:not([data-m3d="close"]), [data-m3d-paint], [data-m3d-config], [data-m3d-wear]', d)) b.disabled = !on; };
     const spun = () => { viewer?.setSpin(turning && !wear); d.querySelector('[data-m3d="spin"]')?.setAttribute('aria-pressed', String(turning && !wear)); };
@@ -7191,6 +7223,13 @@
       const size = r.outfit || gv ? 0 : r.src.size;
       say(size ? `Loading the 3D model (about ${M3D_MB(size)} MB)…` : 'Loading the 3D model…');
       try {
+        if (onPeople()) {
+          await showPeople(sig);
+          if (sig.aborted) return;
+          spin.hidden = true; ready(true); say(lostMsg); spun();
+          return;
+        }
+        letPeople();
         const mod = await m3dModule();
         // a vehicle is shown in the showroom (viewer3d.js Showroom): studio light, paint with clear coat, a floor
         if (!viewer) viewer = kind === 'vehicle' ? new mod.Showroom(d.querySelector('.m3d-canvas'), {quality: m3dQuality()}) : new mod.Viewer(d.querySelector('.m3d-canvas'), {quality: m3dQuality()});
@@ -7198,27 +7237,13 @@
         done = await m3dGuard('view', viewer.quality);
         if (sig.aborted || viewer !== v0) { done(); return; }
         const opts = {signal: sig, onProgress: r.from === 'assets' ? progress : null};
-        const C = w3dChar(r.outfit ? who : r.who);
-        if (r.outfit && C) {                       // the Save Garage assets' character, every piece on her or him
-          await viewer.loadBase(m3dTier(C.base), {meshLayers: C.layers, ...opts});
-          for (const id of String(info.key).split(',')) {
-            const g = w3dItem(who, id);
-            if (g) await viewer.setSlot(id, m3dTier(g.src), {layer: g.layer, hides: g.hides, tint: g.tint, defer: true, ...opts});
-          }
-          viewer.cull(); viewer.frame();
-        } else if (r.outfit) {
+        if (r.outfit) {
           const A = S.models3d.manifest;
           await viewer.loadBase(A.bases[who], opts);
           for (const id of String(info.key).split(',')) {
             const g = A.garments[id];
             if (g) await viewer.setSlot(g.slot || id, g.src, {tint: g.tint, ...opts});
           }
-        } else if (wear && C) {                    // the piece on the character, the rest of her or him bare
-          const g = w3dItem(r.who, r.item);
-          await viewer.loadBase(m3dTier(C.base), {meshLayers: C.layers, ...opts});
-          if (C.hair && !(g.hair && g.slot === 'hair')) await viewer.setSlot('base-hair', m3dTier(C.hair), {defer: true, ...opts});
-          await viewer.setSlot('piece', m3dTier(g.src), {layer: g.layer, hides: g.hides, tint: g.tint, defer: true, ...opts});
-          viewer.cull(); viewer.frame(); viewer.highlight(null);
         } else if (gv) await viewer.loadAssembly((await g3dModule()).assemble(gv, gvFirst, viewer.quality), opts);
         else if (veh) await viewer.loadVehicle(r.src, {paint: r.paint, ...opts});
         else if (r.from === 'assets' && r.tint) { viewer.clear(); await viewer.setSlot('piece', r.src, {tint: r.tint, ...opts}); }
@@ -7244,6 +7269,15 @@
       if (L.again) run(); else { spin.hidden = true; ready(false); say(L.msg, true); }
     });
     const act = a => {
+      if (people && shotAt) {
+        const o = shotAt;
+        if (a === 'left' || a === 'right') o.az += a === 'left' ? 25 : -25;
+        else if (a === 'up' || a === 'down') o.el = Math.max(-10, Math.min(50, o.el + (a === 'up' ? 10 : -10)));
+        else if (a === 'in' || a === 'out') o.fit = Math.max(0.3, Math.min(3, o.fit * (a === 'in' ? 0.85 : 1 / 0.85)));
+        else if (a === 'reset') Object.assign(o, peopleView(r.outfit ? [] : [r.item]));
+        people.frame({...o});
+        return;
+      }
       if (!viewer || !viewer.renderer) return;
       if (viewer.spin) viewer.setSpin(false);              // the showroom's turntable stops when the player turns the car
       if (a === 'left') viewer.rotate(-0.3); else if (a === 'right') viewer.rotate(0.3);
@@ -7265,7 +7299,7 @@
       if (e.target.matches('[data-m3d-q]')) {          // the 3D quality: remembered, and the model again on it
         Q3?.choose(e.target.value); lostMsg = '';
         d.querySelector('.m3d-why')?.remove();
-        viewer?.dispose(); viewer = null;
+        viewer?.dispose(); viewer = null; letPeople();
         run(); return;
       }
       if (!e.target.matches('[data-m3d-config]') || !viewer) return;
@@ -7288,7 +7322,7 @@
     const back = from || (document.activeElement !== document.body ? document.activeElement : null);
     d.addEventListener('close', () => {
       ctl.abort();
-      viewer?.dispose(); viewer = null;
+      viewer?.dispose(); viewer = null; people?.dispose(); people = null;
       if (m3dDlg === d) m3dDlg = null;
       d.remove();
       if (back?.isConnected) back.focus({preventScroll: true});
@@ -7379,7 +7413,12 @@
       // in the draft, returns what was kept; npcWearGet reads the staged set back.
       npcWearInfo: () => { const R = S.items[file()]; return R && typeof R.npcWear === 'object' ? R.npcWear : null; },
       npcWearStage: (who, kits) => { const f = file(); if (!f) return []; const kept = nwStage(f, who, kits); dkSchedule(); wdRender(false); return kept; },
-      npcWearGet: who => nwGet(file(), who),
+      npcWearGet: who => nwGet(file(), who), needPieces: (who, ids) => ppNeed(who, ids),
+      // a whole outfit put on now, other characters' pieces with their drawing data (engine wearoutfit.py): the pieces the
+      // app knows, the engine's answer for an outfit, and the outfit set to go on with the next save (null takes it back)
+      playerPieces: () => ppLoad(), wearOutfitCheck: (who, kits) => woCheck(file(), who, kits),
+      wearOutfit: (who, kits) => { const f = file(); if (!f) return false; const ok = woSet(f, who, kits); if (ok) { dkSchedule(); wdRender(false); } return ok; },
+      wearOutfitGet: who => woGet(file(), who),
       close: () => { nw3Set(false); wdRender(true); }};
   }
   function nw3CharLooks(f) {
@@ -7470,6 +7509,15 @@
   function closetHost() {
     return {base: nw3Host(), T, esc, who: cloWho, plain: who => CLO_PLAIN[who], isTop: id => /corset|bustier/i.test(ofGarmentName({id}) || ''), outfits: cloOutfits, hair: cloHair, owned: cloOwned, hairWhy: cloHairWhy, toast: (m, k) => toast(m, k),
       wornText: who => OF_EDIT_WORN[who] || OF_EDIT_WORN.lucia,
+      // an outfit code or file text put on in one go (engine outfitshare.py, wearoutfit.py)
+      readCode: async text => {
+        const t = text.trim();
+        try { const r = await api('/api/outfit-editor/import', t.startsWith('{') ? {file: t} : {code: t}); return r?.outfits?.[0] || {error: r?.refused || 'share_bad_code'}; } catch (e) { return {error: String(e?.code || 'offline')}; }
+      },
+      codeError: c => T(oshErr[c] || oshErr.share_bad_code),
+      wearCheck: (who, kits) => woCheck(cloFile(), who, kits), wearGet: who => woGet(cloFile(), who),
+      wearSet: (who, kits) => { const ok = woSet(cloFile(), who, kits); dkSchedule(); return ok; },
+      names: ppNames,
       setWho: who => { S.wd.who = who; S.wd.limit = WD_PAGE; wdRender(true); },
       setSlot: (who, slot, v) => { if (v.startsWith('unpick:')) onOutfits('of-unpick', {dataset: {who, id: v.slice(7)}}); else onOutfitSlot({dataset: {ofSlot: `${who}|${slot}`}, value: v}); },
       share: (how, who, slot) => onShare(how === 'file' ? 'osh-file' : 'osh-copy', {dataset: {key: `ofs:${who}:${slot}`}, closest: () => null}),
@@ -7572,7 +7620,7 @@
       // a stylesheet of ui/wardrobe/ by file name, added once (the same link the new Wardrobe uses, so neither doubles it)
       css: name => { if (!/^[a-z0-9-]+\.css$/.test(name) || typeof document === 'undefined') return;
         if (!document.querySelector(`link[data-wdx-css="${name}"]`)) document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="wardrobe/${name}${m3dVer()}" data-wdx-css="${name}">`); },
-      host: {who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'), models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad()},
+      host: {who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'), models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad(), playerPieces: () => ppLoad()},
       // the page's own garment thumbnails (w3eThumb, the same the picker draws), as browse-other expects ({url})
       data: {thumb: (id, who) => { const u = w3eThumb(who, id); return u ? {url: u} : null; }}};
   }
@@ -7753,6 +7801,8 @@
     return W3.viewer;
   }
   // who: the character; ids: the pieces worn; look: the game's outfit id when its whole look is shown instead
+  const dressModule = () => import('./wardrobe/viewer-dress.js' + m3dVer());
+  const dressPiece = (id, g) => ({id, slot: g.slot || '', name: g.n || '', layer: g.layer || ''});
   async function w3dApply(who, ids, look) {
     const v = await w3dViewer(), C = w3dChar(who), L = w3dLook(who, look);
     if (!C) return;
@@ -7768,6 +7818,11 @@
     if (!L) for (const id of ids) { const g = w3dItem(who, id); if (g && !W3.broken.has(id)) want.set(id, g); }
     const hair = L ? L.hair : C.hair;
     if (hair && ![...want.values()].some(g => g.hair && g.slot === 'hair')) want.set('base-hair', {src: hair});
+    // never anybody bare: what the outfit leaves open is filled in with something plain (wardrobe/viewer-dress.js)
+    const D = L ? null : await dressModule(), on = [...want].filter(([k, g]) => g.slot && !W3.hidden.has(k)).map(([k, g]) => dressPiece(k, g));
+    for (const id of D?.fills(who, on) || []) { const g = w3dItem(who, id); if (g) want.set(id, g); }
+    const box = W3.host?.querySelector('.opv-3d-canvas'), bare = () => !!D && !D.covered(who, [...want].filter(([k, g]) => g.slot && v.slots.has(k)).map(([k, g]) => dressPiece(k, g))).all;
+    if (box && bare()) box.style.visibility = 'hidden';
     for (const k of [...v.slots.keys()]) if (!want.has(k)) v.removeSlot(k, false);
     const todo = [...want].filter(([k]) => !v.slots.has(k));
     W3.loading = todo.length; W3.done = 0; w3dMarks();
@@ -7777,10 +7832,11 @@
     }));
     if (!v.renderer) return;
     for (const x of got) if (x) v.putSlot(x[0], x[2], {layer: x[1].layer, hides: x[1].hides, tint: x[1].tint, defer: true});
-    for (const k of v.slots.keys()) v.setHidden(k, W3.hidden.has(k), false);
+    for (const k of v.slots.keys()) v.setHidden(k, W3.hidden.has(k) && ids.includes(k), false);
     v.cull(false);
     v.highlight(W3.lit, false);
     if (!W3.framed) { v.frame(); W3.framed = true; } else v.render();
+    if (box && !bare()) box.style.visibility = '';
   }
   async function w3dPose(name, draw = true) {
     const C = w3dChar(W3.who), url = name && C?.poses[name];
@@ -7811,7 +7867,7 @@
     else if (a === 'w3d-eye') {
       const id = b.dataset.id;
       if (W3.hidden.has(id)) W3.hidden.delete(id); else W3.hidden.add(id);
-      W3.viewer?.setHidden(id, W3.hidden.has(id));
+      if (W3.want) w3dSync(W3.want.who, W3.want.ids, W3.want.look); else W3.viewer?.setHidden(id, W3.hidden.has(id));
       wdRender(true);
       $(`[data-act="w3d-eye"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll: true});
     }
@@ -9971,7 +10027,7 @@
     (async () => {
       const done = await m3dGuard('people', q);
       try {
-        const [mod, preview] = await Promise.all([m3dModule(), b3dModule(), b3dIdleModule()]);
+        const [mod, preview, D] = await Promise.all([m3dModule(), b3dModule(), dressModule(), b3dIdleModule()]);
         signal.throwIfAborted();
         if (!B3.viewer?.renderer || B3.quality !== q) {
           B3.viewer?.dispose();
@@ -9987,8 +10043,10 @@
           B3.viewer.setSpin(B3.spin);
         }
         const v = B3.viewer;
-        const pieces = ids.map(id => w3dItem(who, id)).filter(g => g && !g.body && !g.hair &&
-          ['top', 'bottom', 'full', 'outer', 'feet', 'gloves', 'neck', 'bracelet', 'watch', 'accessory'].includes(g.slot));
+        const worn = ids.filter(id => { const g = w3dItem(who, id); return g && !g.body && !g.hair &&
+          ['top', 'bottom', 'full', 'outer', 'feet', 'gloves', 'neck', 'bracelet', 'watch', 'accessory'].includes(g.slot); });
+        worn.push(...D.fills(who, worn.map(id => dressPiece(id, w3dItem(who, id)))).filter(id => w3dItem(who, id)));
+        const pieces = worn.map(id => w3dItem(who, id));
         const fitted = await preview.dress(v, C, {who, model, pieces, assets: S.models3d.assets, baked: w3dLook(who, look),
           tier: t => (plus && (t?.hdp || t?.hd)) || m3dTier(t), signal, disposeTree: mod.disposeTree});
         signal.throwIfAborted();
@@ -12417,6 +12475,78 @@
   function nwReview(x) {
     return Object.entries(nwEdit(x)).map(([who, v]) => ({label: T(`${whoName(who)}: NPC pieces worn with their render data`),
       plain: T('Experimental, placement not tested on a console yet'), value: '', newValue: v.kits.length}));
+  }
+  // ---- A whole outfit put on now (engine wearoutfit.py, savedit 'wearOutfit'): the clothes the character has on become
+  // these pieces, and every piece from outside the shops gets its drawing data in the same write. d.wearOutfit =
+  // {who: {kits: [[item, state]]}}. It replaces what the NPC clothes picker had set for that character.
+  const woGet = (file, who) => (file && nwEdit(draftOf(file).wearOutfit)[who]?.kits) || null;
+  function woSet(file, who, kits) {
+    if (!file || !['lucia', 'jason'].includes(who)) return false;
+    const d = draftOf(file), next = nwEdit({...d.wearOutfit, [who]: kits ? {kits} : null});
+    if (kits && !next[who]) return false;
+    if (Object.keys(next).length) d.wearOutfit = next; else delete d.wearOutfit;
+    if (kits) for (const k of ['npcWear', 'npcDress']) if (d[k]?.[who]) { delete d[k][who]; if (!(k === 'npcWear' ? nwCount : ndCount)(d[k])) delete d[k]; }
+    return true;
+  }
+  async function woCheck(file, who, kits) {
+    try {
+      const r = await api('/api/wear-outfit/check', {file, edit: {experimental: true, [who]: {kits}}});
+      return r?.[who] || {error: r?.refused || 'bad_request'};
+    } catch (e) { return {error: String(e?.code || e?.message || 'offline')}; }
+  }
+  function woReview(x) {
+    return Object.entries(nwEdit(x)).map(([who, v]) => ({label: `${whoName(who)}: ${T('Outfit to put on now')}`, plain: T('Not tested on a console yet'), value: '', newValue: v.kits.length}));
+  }
+  // every piece the game made for Jason's and Lucia's bodies (GET /api/player-pieces, engine playerpieces.py):
+  // {item: {who, group, slot, place, noun, num, model, colour, c1, c2, plain}}, read once when it is first needed
+  let PP = null;
+  function ppLoad() {
+    return PP ||= api('/api/player-pieces').then(r => {
+      const out = new Map();
+      for (const line of String(r?.rows || '').trim().split('\n')) {
+        const [w, group, slot, place, noun, num, model, file, ps] = line.split('|');
+        for (const p of (ps || '').split(' ')) {
+          const [k, colour, c1, c2] = p.split(':');
+          out.set(k.slice(0, 8), {who: w === 'J' ? 'jason' : 'lucia', group, slot, place, noun, num, model, file, colour: (colour || '').replace(/_/g, ' '), c1, c2, plain: k.length > 8});
+        }
+      }
+      return out;
+    }).catch(e => { PP = null; throw e; });
+  }
+  // the names of any pieces, shop ones and other characters' ('' for one nobody has named)
+  async function ppNames(ids) {
+    const [P, N] = await Promise.all([ppLoad().catch(() => null), PP_NAMES ||= fetch('wardrobe/npc-names.json').then(r => r.json()).catch(() => ({}))]);
+    return Object.fromEntries(ids.map(id => {
+      const p = P?.get(id), known = ofGarmentName({id}) || N[id]?.name;
+      return [id, known || (p ? `${T(p.noun)}${p.num ? ' ' + p.num : ''}${p.colour ? ` (${T(p.colour)})` : ''}` : '')];
+    }));
+  }
+  let PP_NAMES = null;
+  // the 3D view's list gets the other characters' pieces it hasn't got, as they are asked for: the shape from
+  // the 3D model library's file of the same garment (kept by engine/extras_more.py), or from a piece in the list of the same
+  // shape, in this piece's colour, with the layer and masks of its own drawing data. null when there is none to add
+  const PP_ASKED = new Set();
+  const ppRgb = c => (/^[0-9a-f]{6}$/.test(c || '') ? [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16)) : null);
+  function ppNeed(who, ids) {
+    const items = S.models3d?.manifest?.items?.[who];
+    const want = items ? ids.filter(id => /^[0-9a-f]{8}$/.test(id) && !items[id]?.src?.web && !PP_ASKED.has(id)) : [];
+    if (!want.length) return null;
+    return (async () => {
+      const P = await ppLoad(), mine = want.filter(id => P.get(id)?.who === who), looks = mine.length ? await api('/api/player-pieces/look?ids=' + mine.join(',')) : {};
+      for (const id of want) PP_ASKED.add(id);
+      let added = 0;
+      for (const id of mine) {
+        const p = P.get(id), look = looks[id], file = /^([cp])(\d+)$/.exec(p.file || '');
+        if (!look) continue;
+        const rgb = ppRgb(p.c1), stem = p.model.split('_').slice(0, 3).join('_'), n = 'garment_s01_' + stem + '_';
+        const twin = rgb && Object.values(items).find(g => g.src?.web && Array.isArray(g.tint) && String(g.n || '').startsWith(n));
+        if (!twin && !file) continue;
+        const src = twin ? twin.src : {web: {url: '/api/extras/more/file?src=lp&p=' + encodeURIComponent(`models/${file[1] === 'c' ? 'clothing' : 'ped_part'}/${p.model}.glb`), size: Number(file[2]), meshopt: true}};
+        items[id] = {src, slot: p.slot, layer: look[0], hides: look[1], rgb, tint: rgb, hair: false, drawable: twin ? twin.drawable : p.model, body: false, tag: '', similar: false, n: '', extra: true};
+        added++;
+      }
+      return added;
+    })().catch(e => { console.error('Pieces:', e); return 0; });
   }
   // 1.63.1 (npcforce): an opt-in, kept in this browser, to force NPC-only clothes onto the character (experimental, the
   // piece may not render). Off by default; when on it is mirrored into the draft (d.npcDress.force) so Save edits sends
@@ -29829,7 +29959,7 @@
     const feat = new Set((S.detail[S.slot]?.featured || []).flatMap(f => f.entries.map(e => `${e.group}:${e.row}`)));
     const stunt = S.stuntKeys[S.slot] || new Set();
     n.completion = compCount(d.completion, S.slot); n.world = worldCount(d.world) - (d.world?.teleport ? 1 : 0); n.teleport = d.world?.teleport ? 1 : 0; n.data = Object.keys(d.raw || {}).length; n.wardrobe = wdCount(d.items) + rmCount(d.removeItems) + rcCount(d.removeClothes) + scCount(d.slotsCleanup) + ggCount(d.gunGear) + ofCount(d.outfits) + eqCount(d.equip) + oeCount(d.outfitEditor) + (d.fixVariants ? 1 : 0) + fiCount(d.fixInventory); n.garage = gaCount(d.garage);
-    n.wardrobe += shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + mcCount(d.mmChar) + clCount(d.charLooks) + ndCount(d.npcDress) + nwCount(d.npcWear) + lpCount(d.lookPiercings);   // a story hairstyle (storyhair.py), a tattoo (tattoos.py), the Barber (barber.py), Character looks (charlooks.py), Character glitches (mmchar.py, expcodes' fork), merged NPC render-cache pieces (npcwear.py)
+    n.wardrobe += shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + mcCount(d.mmChar) + clCount(d.charLooks) + ndCount(d.npcDress) + nwCount(d.npcWear) + nwCount(d.wearOutfit) + lpCount(d.lookPiercings);   // a story hairstyle (storyhair.py), a tattoo (tattoos.py), the Barber (barber.py), Character looks (charlooks.py), Character glitches (mmchar.py, expcodes' fork), merged NPC render-cache pieces (npcwear.py)
     n.npcswap = nsCount(d); n.extras = globalThis.SGExtras ? globalThis.SGExtras.count(d) : 0;   // EXTRAS                    // NPC swap (1.59.0): the same Character looks and model swap picks, counted where they are made too
     n.body = bsCount(d);                       // Body sliders (1.62.0): the sliders staged, Lucia's and Jason's
     n['world-lucia'] = worldWho(d.world, 'lucia'); n['world-jason'] = worldWho(d.world, 'jason');   // the Lucia and Jason columns (1.53.0)
@@ -30626,7 +30756,7 @@
   // save_bad_request with the part of the edit the engine refused and what in it (savedit.named, 1.51.0): the part as the
   // page names it, so a report says where to look. The field is the engine's own words, left in English.
   const BAD_PART = {garage: 'Garage', guns: 'Weapons', items: 'Wardrobe and gear', removeItems: 'Wardrobe and gear', removeClothing: 'Wardrobe and gear', gunGear: 'Weapon parts',
-    fixInventory: 'Wardrobe and gear', storyHair: 'Wardrobe and gear', tattoos: 'Wardrobe and gear', barber: 'Barber', charLooks: 'Character looks', lookPiercings: 'Character looks', npcDress: 'Outfit editor', npcWear: 'Wardrobe and gear', mmChar: 'Wardrobe and gear', fixVariants: 'Weapon variants', giveTools: 'Give tools early', consumables: 'Consumables',
+    fixInventory: 'Wardrobe and gear', storyHair: 'Wardrobe and gear', tattoos: 'Wardrobe and gear', barber: 'Barber', charLooks: 'Character looks', lookPiercings: 'Character looks', npcDress: 'Outfit editor', npcWear: 'Wardrobe and gear', wearOutfit: 'Wardrobe and gear', mmChar: 'Wardrobe and gear', fixVariants: 'Weapon variants', giveTools: 'Give tools early', consumables: 'Consumables',
     missingAmmo: 'Ammo', ammo: 'Ammo', money: 'Money', stats: 'Stats', raw: 'Save data', outfits: 'Saved outfits',
     outfitEditor: 'Outfit editor', equip: 'Equip item by hash', 'completion.missedEvents': 'Missed events',
     'completion.storyFixes': 'Story fixes', 'completion.hideoutWatches': 'Hideout watch repair', 'completion.heistPrep': 'Heist prep', 'completion.shopIntros': 'Mod shop intros', 'completion.rangeRewards': 'Shooting range rewards', 'completion.storyBlock': 'Stuck story missions', 'completion.encounters': 'Street encounters', 'world.radio': 'Radio tracks', 'world.contacts': 'Phone contacts', 'world.news': 'News articles', 'completion.cheats': 'Cheats', 'completion.sidemissions': 'Record optional tasks', 'world.teleport': 'Teleport', 'world.fog': 'Map',
@@ -32604,6 +32734,7 @@
       .concat(lpReview(d.lookPiercings))
       .concat(ndReview(d.npcDress))
       .concat(nwReview(d.npcWear))
+      .concat(woReview(d.wearOutfit))
       .concat(nlReview(d.nails, s.file))
       .concat(eyeReview(d.eyeColour, s.file))
       .concat(fsReview(d.fursuit))
@@ -34327,7 +34458,7 @@
     S.saveAsk = null;
     const d = draftList(draftOf(s.file));
     const none = !d.money.length && !d.ammo.length && !d.stats.length && !Object.keys(d.world).length && !d.raw.length && !compCount(d.completion, s.file) && !gunCount(d.guns) && !d.items?.add?.length && !d.removeItems?.remove?.length && !d.removeClothing && !d.gunGear && !d.fixVariants && !d.giveTools && !d.fixInventory && !d.garage && !d.consumables && !d.missingAmmo && !d.outfits && !d.equip && !d.outfitEditor && !d.storyHair && !ttCount(d.tattoos) && !bbCount(d.barber) && !d.mmChar
-      && !d.charLooks && !d.lookPiercings && !d.npcDress && !d.npcWear && !d.nails && !eyeCount(d.eyeColour) && !d.fursuit && !d.slotsCleanup && !(globalThis.SGExtras && globalThis.SGExtras.count(d));   // EXTRAS   // 1.58.0: a Character look, nails or a bank cleanup alone is an edit too (Discord
+      && !d.charLooks && !d.lookPiercings && !d.npcDress && !d.npcWear && !d.wearOutfit && !d.nails && !eyeCount(d.eyeColour) && !d.fursuit && !d.slotsCleanup && !(globalThis.SGExtras && globalThis.SGExtras.count(d));   // EXTRAS   // 1.58.0: a Character look, nails or a bank cleanup alone is an edit too (Discord
     // 1580835771663908890, Xbox, 1.57.0: a look picked on an untouched save was refused as no_change, on any console)
     if (none && !s.modified) { saveRefused('no_change'); return false; }          // was a silent return
     if (none) {                                // this save's original only: the other saves keep their edits, saved or not

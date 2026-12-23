@@ -15,6 +15,11 @@ export const INDEX = 'npc/index.json';
 const FILE = /^(?!.*\.\.)npc\/[A-Za-z0-9_./-]{1,200}\.glb$/;
 const ID = /^[a-z0-9_]{1,64}$/;
 const HEX8 = /^[0-9a-f]{8}$/, HEX16 = /^[0-9a-f]{16}$/;
+// an NPC's body in the looks that wear their own: the drawable's name in the file and the layer the clothes' masks know
+// it by (the index names none for these, and without one the skin came through the clothes)
+export const BODY_LAYERS = Object.freeze({'7e2c2f89': 'b4d9d470', '5e93d79dd2eb4a62': 'b4d9d470', 'b1b63eaa': 'b4d9d470', '78189d0486205147': 'b4d9d470', '84f9e7fa4e1f616d': 'b4d9d470',
+  '70afbe3a': 'e0622b84', 'aa2f0fe4': 'e0622b84', '974fad244fbacad2': 'e0622b84', '1bbf2872888814fb': 'e0622b84'});
+export const OTHER_BODY = /^(7e2c2f89|78189d0486205147|b1b63eaa)/;
 // the outfit's own body pieces a whole body skin of the NPC's stands for (the 3D slot words of the manifest)
 export const SKIN_SLOTS = Object.freeze({upper: 'body upper', lower: 'body lower'});
 
@@ -40,7 +45,7 @@ export function readIndex(doc, base) {
       const web = src(base, x.base);
       if (!web) continue;
       const hd = src(base, x.base.hd);
-      const layers = {};
+      const layers = {...BODY_LAYERS};
       for (const [g, l] of Object.entries(x.base.mesh_layers || {}).slice(0, 64)) if (HEX16.test(g) && HEX8.test(l)) layers[g] = l;
       const hair = src(base, x.hair);
       out[who][id] = {id, base: {web, hd: hd || null}, hair: hair ? {web: hair, hd: null} : null, layers,
@@ -61,6 +66,15 @@ export function charFor(player, npc) {
   if (!player || !npc?.base?.web) return null;
   return {...player, base: {web: npc.base.web, hd: npc.base.hd || null}, hair: npc.hair || null, layers: npc.layers || {}, npc: npc.id,
     skin: npc.skin || []};
+}
+
+// some looks' bodies come without a skin picture (a plain grey, drawn white): how much the player's own skin picture is
+// lightened or darkened for them. want: the look's own tone when it gives one (its colour isn't a grey), else the head's
+// near the neck; from: the same place on the player's own. Three linear numbers each
+export const isGrey = c => Math.max(...c) - Math.min(...c) < 0.02;
+export function skinGain(want, from) {
+  if (!want || !from) return [1, 1, 1];
+  return want.map((x, i) => Math.min(2.2, Math.max(0.12, x / Math.max(0.004, from[i]))));
 }
 
 // whether an outfit piece is left out under the NPC's own body skin (the player's skin piece of that part of the body)

@@ -717,6 +717,8 @@ export class Viewer {
     (bound ? this.base.root : this.root).add(obj);
     for (const o of meshesOf(obj)) o.userData.sgLayer = typeof layer === 'string' ? layer : '';
     this.slots.set(slot, {root: obj, tint: null, bound, layer, hides: Array.isArray(hides) ? hides : []});
+    // a piece put on in a heeled stance: its own foot bones stand as the body's do
+    if (this.base?.heel && !obj.userData.sgShoe && obj.userData.sgGrafted?.length) this.heelPose(obj.userData.sgGrafted);
     if (tint != null) this.setTint(slot, tint, false);
     if (this.lit === slot) this.highlight(slot, false);
     if (defer) return obj;
@@ -763,7 +765,7 @@ export class Viewer {
     this.bindToBase(wrap);
     // the finer body's own copies of the bones move with every later pose and body shape, as a garment's do
     this.base.grafted = [...(this.base.grafted || []), ...(wrap.userData.sgGrafted || [])];
-    this.heelPose();
+    this.heelPose(wrap.userData.sgGrafted || []);
     for (const o of fresh) this.base.root.add(o);
     obj.traverse(o => { if (o.isMesh && !fresh.includes(o)) disposeTree(o); });
     return {fresh, old};
@@ -804,7 +806,7 @@ export class Viewer {
         const U = g.userData;
         if (!U.sgAll) U.sgAll = g.index.array.slice();
         const all = U.sgAll, keep = g.index.array, reg = g.getAttribute('color_1');
-        const masks = layer && reg ? owners.filter(x => x !== own && !underLeg(x, own, layer)).flatMap(x => (x.hides || []).filter(h => Array.isArray(h) && h[0] === layer).map(h => h[1])) : [];
+        const masks = layer && reg && !o.userData.sgNoMask ? owners.filter(x => x !== own && !underLeg(x, own, layer)).flatMap(x => (x.hides || []).filter(h => Array.isArray(h) && h[0] === layer).map(h => h[1])) : [];
         // sgCover (the new Wardrobe): per vertex, 1 where another worn piece's surface lies over it; a triangle with all
         // three covered goes too (where the masks stop short), but doesn't count towards hiding the whole piece
         const cov = o.userData.sgCover instanceof Uint8Array && o.userData.sgCover.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgCover : null;
@@ -881,11 +883,12 @@ export class Viewer {
   // the bare foot inside a heeled shoe: the body's foot points down by deg degrees and its toes stay flat. The shoe is
   // modelled around such a foot, so only the body's bones turn, not the shoe's own copies of them
   setHeel(deg = 0) { if (this.base) this.base.heel = deg; }
-  heelPose() {
+  heelPose(only = null) {
     const {heel = 0, bones, grafted = []} = this.base;
     if (!heel) return;
     const a = THREE.MathUtils.degToRad(heel) / 2, down = new THREE.Quaternion(0, -Math.sin(a), 0, Math.cos(a)), up = down.clone().invert();
-    const own = grafted.length ? grafted : [...bones.values()];
+    // tights and socks lie on the body's foot: their own copies of its bones turn with it (a shoe's, sgShoe, don't)
+    const own = only || [...(grafted.length ? grafted : bones.values()), ...[...this.slots.values()].flatMap(s => (s.root.userData.sgShoe ? [] : s.root.userData.sgGrafted || []))];
     for (const b of own) {
       if (/^SKEL_[LR]_Foot$/.test(b.name)) b.quaternion.multiply(down);
       else if (/^(SKEL_[LR]_Toe\d*|BM_[LR]_Toe)$/.test(b.name) && !/Toe/.test(b.parent?.name || '')) b.quaternion.premultiply(up);
