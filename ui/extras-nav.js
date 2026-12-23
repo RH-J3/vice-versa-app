@@ -249,6 +249,16 @@
   const hid = el => !!el.closest('#panel') && !el.closest(INTRO) && (!!el.closest('[data-vm-off]') || (NARROW.matches && document.body.classList.contains('vm-has') && !document.body.classList.contains('vm-detail')));
 
   const put = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; return true; } return false; };
+  // big words get smaller until the longest of them fits its box: none is cut or broken over two lines
+  let sizes = new WeakMap();
+  function fit(el, least) {
+    const key = [innerWidth, document.documentElement.dataset.textSize, el?.textContent].join('|');
+    if (!el || !el.clientWidth || sizes.get(el) === key) return;
+    el.style.fontSize = '';
+    const over = el.scrollWidth / el.clientWidth;
+    if (over > 1) el.style.fontSize = Math.max(least, parseFloat(getComputedStyle(el).fontSize) / over * .98).toFixed(1) + 'px';
+    sizes.set(el, key);
+  }
   function draw() {
     const h = H(), {esc, ic, nf, S} = h, tab = tabNow(), g = groups().find(x => x.tabs.includes(tab)) || groups()[0], own = subs(tab), s = h.slotOf(S.slot);
     // the name, and the way back
@@ -258,6 +268,7 @@
     put(ui.ti, `<button type="button" class="vm-crumb" data-vm="back">${ic('chevron-right')}<span>${esc(title === tr(g.name) ? tr('Home') : tr(g.name))}</span></button><p class="vm-t">${esc(title)}</p>${risk}`);
     const d = h.draftOf(s.file), it = k => (s.items || []).find(x => x.kind === k), val = x => { const e = d.money[`${x.inv}:${x.idx}`]; return e ? e.newValue : x.value; };
     put(ui.cash, [['bank', 'Bank'], ['savings', 'Savings']].map(([k, n]) => [it(k), n]).filter(x => x[0]).map(([x, n]) => `<div><small>${esc(tr(n))}</small> <b data-no-i18n>$${nf.format(val(x))}</b></div>`).join(''));
+    fit($('.vm-t', ui.ti), 17);
     // the slanted tabs: a section's own, else the sections of this group
     const tabs = own.length ? own.map((b, n) => `<button type="button" data-vm="sub" data-n="${n}"${b === here ? ' aria-current="true"' : ''}><span>${esc(words($('.ga-tab-lbl', b) || b))}</span></button>`)
       : g.tabs.length > 1 ? g.tabs.map(t => `<button type="button" data-act="tab" data-tab="${esc(t)}"${t === tab ? ' aria-current="page"' : ''}><span>${esc(nameOf(t))}</span><span class="tag" data-count="${esc(t)}"></span></button>`) : [];
@@ -282,6 +293,7 @@
     if (cur?.img) stage(cur.img, !!cur.cut); else { const s = pictureOf(tab, cur); stage(s.img, false, s.at); }
     const word = cur?.word || cur?.fig || cur?.title || title;
     put(ui.hero, `<p class="${word.length > 13 || /\S{9}/.test(word) ? 'is-long' : ''}">${esc(word)}</p>${cur?.car && cur.val ? `<span data-no-i18n>${esc(cur.val)}</span>` : cur?.fig ? `<span>${esc(cur.title)}</span>` : cur?.group && !cur.about ? `<span>${esc(tr(cur.group))}</span>` : ''}`);
+    fit($('p', ui.hero), 28);
     // what the buttons do from here
     const lead = words($('#panel :is(.mx-lead, .wd3-lead, .pp3-adv-line, .mg3-lead), #panel > .section-head > p, #panel .rx > .detail'));
     const n = rows.indexOf(cur);
@@ -395,6 +407,8 @@
     // a phone's list scrolls away under the name and the tabs: they get a ground to stand on
     const far = () => document.body.classList.toggle('vm-scrolled', window.scrollY > 90);
     window.addEventListener('scroll', far, {passive: true}); far();
+    window.addEventListener('resize', later, {passive: true});
+    document.fonts?.ready.then(() => { sizes = new WeakMap(); later(); });
     new MutationObserver(m => { if (m.some(x => x.addedNodes.length || x.removedNodes.length)) { sync(); apply(); } }).observe($('#main'), {childList: true, subtree: true});
     // Save Garage scrolls to a thing it wants seen; a thing in a part that is switched off is shown first
     const to = Element.prototype.scrollIntoView;

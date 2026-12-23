@@ -464,7 +464,7 @@
       <textarea id="rx-recipe" rows="4" spellcheck="false" placeholder='[{"section":"765fb4e3","path":[...],"value":"6000","newValue":60000}]' style="width:100%">${esc(R.recipe)}</textarea>
       <div class="row"><button type="button" class="btn small" data-ra="recipe">${ic('plus')}Add the recipe</button></div>${R.recipeMsg ? `<p class="detail">${esc(R.recipeMsg)}</p>` : ''}`;
     return card('Clock lab', '<span class="rx-tag rx-warn">Experimental test</span>',
-      'Looks for a slow or stopped clock in the save itself, so saving stays on (the Pause time of day cheat turns saving off). Not proven yet: scan the save to see what it holds.', body)
+      'Looks for a slow or stopped clock in the save itself, so saving stays on (the Pause time of day cheat turns saving off). None of the Xbox and PS5 saves looked at so far holds a clock speed, so expect an empty list. The scan is here for saves from a later game version.', body)
       + card('Cheat already on', '<span class="rx-tag rx-warn">Experimental test</span>',
         'Typing a cheat turns saving off. This marks Pause time of day as already on inside the save, so the game may start with a stopped clock and saving still on. The effect in the game is unknown.', onHtml())
       + card('Deep scan', badge('read'), 'Reads the shape of the whole save: every section, every key and the small tables. Use it to look for clock settings outside the six clock sections.', deepHtml())
