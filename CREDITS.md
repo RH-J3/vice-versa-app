@@ -95,6 +95,8 @@ In detail:
 - Florinida (GPL-3.0-or-later) and [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT): the factory parts data and part names.
 - [DriveBay](https://github.com/ImWeeabooTrash/DriveBay) by ImWeeabooTrash (GPL-3.0, a modified Save Garage): front, all or rear-wheel drive for a parked car (`engine/garagedrive.py`, its parts of `engine/garage.py` and `ui/app.js`), and the made-up save in `tests/fixtures/drive-save.bin`.
 - [gtaboss.gg](https://gtaboss.gg): the mod shops' snorkel lists.
+- Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN (GPL-3.0): four of the race challenge medal codes in `engine/activities2.py`.
+- [GTA VI Save Library](https://github.com/whiteshark-1975/gta-vi-save-library) by whiteshark-1975 (GPL-3.0): the fifth medal code, and the names of the race challenges.
 - [zemabinks](https://github.com/zemabinks): the download proxy helper in `engine/extras_models.py` (GPL-3.0, from the Save Garage development fork).
 - [three.js](https://github.com/mrdoob/three.js), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT), and [Poly Haven](https://polyhaven.com) (CC0): Vice Studio.
 

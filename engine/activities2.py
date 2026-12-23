@@ -553,9 +553,11 @@ def _places(pool):
     RANGE_PLACES for a shooting-range course at gold."""
     return POOL_PLACES.get(pool, PLACES)
 
-RACE_CHALLENGES = ((0x5f1c728d, None), (0x751cc590, None), (0x83bc934e, None), (0x9caae678, None), ('gellhornracewayambienttimetrial', 'Gellhorn Raceway time trial'),
+RACE_CHALLENGES = ((0x5f1c728d, 'Mud Club mud oval time trial'), (0x751cc590, 'Hamlet time trial'),
+                   (0x83bc934e, 'Ambrosia time trial'), (0x9caae678, 'Mud Club motocross time trial'),
+                   ('gellhornracewayambienttimetrial', 'Gellhorn Raceway time trial'),
                    ('gellhornracewaydragstrip', 'Gellhorn Raceway drag strip'), ('mountkalagadownhillmtb', 'Mount Kalaga downhill MTB'),
-                   ('hamletbackyardbmx', 'Hamlet backyard BMX'), (0x5d16f293, None),
+                   ('hamletbackyardbmx', 'Hamlet backyard BMX'), (0x5d16f293, 'Waning Sands motocross'),
                    ('mudclubairtime', 'Mud Club air time'), ('mudclubhillclimb', 'Mud Club hill climb'),
                    ('mudclubswamprun', 'Mud Club swamp run'), ('mudclubdragstrip', 'Mud Club drag strip'))
 
@@ -566,18 +568,24 @@ RACE_CHALLENGES = ((0x5f1c728d, None), (0x751cc590, None), (0x83bc934e, None), (
 # the game-written saves here reads so: saves/SARC0001 has six golds at 3 and f1ce4060 at silver, 3 in the stats and 2
 # here; saves/SARC0000 (2) and the mega save have the Gellhorn drag strip at silver, 3 and 2. Raise to gold wrote only
 # highestmedal, so the map kept the old medal. {challenge (a hash or its name): the medal int's key}; the key is
-# the one after the best time's key, which matched stats besttime / bestscore in those saves. The others' keys are
-# unknown (no save has played them). The int is only raised where the game has made it, never added.
+# the one after the best time's key, which matched stats besttime / bestscore in those saves. The int is only raised
+# where the game has made it, never added.
 # On a PS5 (sauronshotdogs, 1.51.0's Apply again, issue #117, 6 Dec 2026) the map still showed the Motocross Stunt Run,
-# the BMX Stunt Run and the Cycling Trial as not done or at bronze or silver: probably among the challenges whose medal
-# int key isn't known, so nothing is raised for them. Not working for those yet.
+# the BMX Stunt Run and the Cycling Trial as not done or at bronze or silver: their keys weren't known then.
+# EXTRAS (Vice Versa, Dec 2026): the last five keys. The first four are in Astra XO's list (GPL-3.0, read from
+# game-written saves), all five in the community hash list of the Save Library (GPL-3.0); an Xbox save played here holds
+# the Hamlet time trial's (gold: highestmedal 4, int 3, its best time beside it), and a finished PS5 save all thirteen at
+# 3. The names are the ones the hashes give (joaat 'mudclubmudovalambienttimetrial', 'hamletambienttimetrial',
+# 'ambrosiaambienttimetrial', 'mudclubmxambienttimetrial', 'waningsandsmx'). Not tested on a console for these five.
 # The Gellhorn Raceway time trial (f1ce4060 is joaat 'gellhornracewayambienttimetrial'): its best time int is 3740a1c1
 # and its medal int 7cb93563. dewrano (Discord, 6 Dec 2026) set both by hand on a PS5 save: on loading, the game said
 # "Map updated" and the race showed the new time and medal in both Stats and the map, so this is the mechanism the map
 # reads (tested on a PS5 for this challenge).
 RACE_MEDAL_INT = {0x5f1c728d: 0xe833ba3a, 0x9caae678: 0xe12a0d32, 'gellhornracewayambienttimetrial': 0x7cb93563,
                   'gellhornracewaydragstrip': 0xc346c9d9, 'mudclubairtime': 0xc36ba446, 'mudclubhillclimb': 0xb0084465,
-                  'mudclubswamprun': 0x1374efb3, 'mudclubdragstrip': 0x6b2c8da5}
+                  'mudclubswamprun': 0x1374efb3, 'mudclubdragstrip': 0x6b2c8da5,
+                  0x751cc590: 0x289f2ec7, 0x83bc934e: 0xead62c4b, 0x5d16f293: 0x472b6791, 'hamletbackyardbmx': 0x882791b3,
+                  'mountkalagadownhillmtb': 0x2f4e0ec7}
 MEDAL_INT_GOLD = 3
 
 RANGE_TIERS = ('beginner', 'intermediate', 'advanced', 'master')
