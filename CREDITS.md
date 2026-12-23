@@ -93,6 +93,7 @@ In detail:
 - [LeonidaPedia](https://leonidapedia.wiki): shop prices and car facts, part mounts, roof lights, the More models lists, the 3D models and pictures of other characters' clothes, and the tattoo pictures in `ui/art/tattoo`.
 - [GTA VI Explorer](https://six.mics.dev) by Mic Scripts: the NPC swap pictures, paint coat records, a few vehicles, and which items belong to which garment (`engine/playerpieces.py`).
 - Florinida (GPL-3.0-or-later) and [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT): the factory parts data and part names.
+- [DriveBay](https://github.com/ImWeeabooTrash/DriveBay) by ImWeeabooTrash (GPL-3.0, a modified Save Garage): front, all or rear-wheel drive for a parked car (`engine/garagedrive.py`, its parts of `engine/garage.py` and `ui/app.js`), and the made-up save in `tests/fixtures/drive-save.bin`.
 - [gtaboss.gg](https://gtaboss.gg): the mod shops' snorkel lists.
 - [zemabinks](https://github.com/zemabinks): the download proxy helper in `engine/extras_models.py` (GPL-3.0, from the Save Garage development fork).
 - [three.js](https://github.com/mrdoob/three.js), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT), and [Poly Haven](https://polyhaven.com) (CC0): Vice Studio.

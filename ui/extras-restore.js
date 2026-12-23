@@ -53,9 +53,9 @@
 
   function row(h, g, c) {
     const esc = h.esc, [tag, cls] = STATUS[c.status], at = inDraft(g, c);
-    const sub = c.status === 'changed' ? diffText(c) : c.status === 'gone' ? 'Not in this save now. Goes back into a free garage spot.'
+    const sub = c.status === 'changed' ? diffText(c) + (c.drive ? ' · its drive goes to the car’s own' : '') : c.status === 'gone' ? 'Not in this save now. Goes back into a free garage spot.'
       : c.status === 'elsewhere' ? 'It’s in this save but not parked in a garage, so it can’t be swapped. A copy can go into a free spot.'
-        : c.status === 'cant' ? (WHY[c.why] || c.why || '') : 'Nothing to do.';
+        : c.status === 'cant' ? (WHY[c.why] || c.why || '') : c.drive ? 'Parts and looks are the same. Only its drive differs: set that under Garage, Your garages.' : 'Nothing to do.';
     const can = ['changed', 'gone', 'elsewhere'].includes(c.status);
     const btn = at ? `<span class="rx-tag rx-ok">In your changes</span><button type="button" class="btn small quiet" data-vr="undo" data-k="${esc(c.key)}">Undo</button>`
       : can ? `<button type="button" class="btn small primary" data-vr="one" data-k="${esc(c.key)}" ${R.busy ? 'disabled' : ''}>${h.ic('restore')}${c.status === 'elsewhere' ? 'Add a copy' : 'Put it back'}</button>` : '';
@@ -113,7 +113,7 @@
     if (t.refused) return `${c.label}: Save Garage won’t put it back (${t.refused}).`;
     if (e.replace) {
       delete g.remove[e.replace]; delete g.replace[e.replace];
-      for (const k of ['plates', 'upgrades', 'mods', 'mm', 'swaps', 'finish', 'sirens', 'specs', 'trunks', 'condition', 'bulletproof']) if (g[k]) delete g[k][c.keyNow];
+      for (const k of ['plates', 'upgrades', 'mods', 'mm', 'swaps', 'finish', 'sirens', 'specs', 'drives', 'trunks', 'condition', 'bulletproof']) if (g[k]) delete g[k][c.keyNow];
     }
     const uid = String(++g.seq);
     g.shared[uid] = {...e, uid, label: c.label, replaceLabel: e.replace ? c.label : '', appName: c.appName || '', vvRestore: R.pick + '|' + c.key};

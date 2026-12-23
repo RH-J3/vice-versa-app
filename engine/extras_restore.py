@@ -18,6 +18,7 @@ gives the car fresh GUIDs, serial and SaveKey and reads it back after writing). 
                  car, a car out in the game then...): 'why' is vehicleshare's refusal code
     'car' is the shared car dict (vehicleshare's format) the page sends back in the Garage edit's "shared" list.
     'diff' says what differs for 'changed': the plate, parts added/removed since, rows.
+    'drive': true when the car was on another drive then (garagedrive.py): a restore can't bring that back.
 
 Nothing is written: the page puts the car in the Garage draft as a shared car, and Save and Send to Xbox write it with
 all of Save Garage's own checks (experimental, as every shared car).
@@ -98,6 +99,8 @@ def compare(old_b, cur_b):
         if e2 is None:
             out.append(dict(row, status='elsewhere', why=why2))
             continue
+        if v.get('driveSet') != match.get('driveSet'):
+            row['drive'] = True                     # a shared car never carries its drive (garagedrive.py): the page says so
         if _same(e['car'], e2['car']):
             out.append(dict(row, status='same'))
             continue
