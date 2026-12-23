@@ -16916,6 +16916,8 @@
       const cur = gaTrunkState(file, v);
       g.trunks[v.guid] = {guid: v.guid, size: cur.size, slots: structuredClone(cur.slots)};
     }
+    // EXTRAS: a size-only edit (ui/extras-garage.js, Max trunk) gets the bags the car has once one is edited by hand
+    if (!Array.isArray(g.trunks[v.guid].slots)) g.trunks[v.guid].slots = structuredClone(gaTrunkState(file, v).slots);
     return g.trunks[v.guid];
   }
   // a size picked: the bags in the slots the new size still has stay where they are (a bigger trunk keeps every one)
@@ -35114,7 +35116,7 @@
   openHash();
   // EXTRAS: what ui/extras-main.js (the Extras section) uses of this page; nothing here changes without it
   window.SGExtrasHost = {S, slotOf, draftOf, draftList, wdKey, rawKey, api, toast, ic, esc, sign, isAuto: s => !!s && (s.sizeLimit != null || /sdmemory|SARC0015/i.test(s.file || '') || s.inner === 'SARC0015'),
-    gaDraft, redraw: () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); }, go: tab => { S.tab = tab; S.mainKey = ''; renderMain(); renderCounts(); window.scrollTo(0, 0); },
+    gaDraft, gaTidy, redraw: () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); }, go: tab => { S.tab = tab; S.mainKey = ''; renderMain(); renderCounts(); window.scrollTo(0, 0); },
     find: FIND, findGo, TASKS, MORE_TOOLS, SECTIONS, view: () => (S.state ? viewFor(S.state) : ''), T, onState, xboxUI, counts: renderCounts,
     // the home page (ui/extras-home.js)
     nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR};   // EXTRAS: the frame (ui/extras-nav.js)

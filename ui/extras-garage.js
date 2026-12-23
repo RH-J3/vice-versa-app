@@ -1,6 +1,6 @@
 /* EXTRAS (Vice Versa): "My garage" - every vehicle in the save at a glance, with the game's numbers (ui/extras-carfacts.json):
    build value at shop prices, gearbox top speed, power, the Strength meter, class, where it is and its tracker; sort by
-   any of them, and the models you have more than once. Read only. Needs ui/extras-carfacts.js (SGExtrasCar). */
+   any of them, and the models you have more than once. The list reads only; "Every car at once" makes Garage picks. Needs ui/extras-carfacts.js (SGExtrasCar). */
 (() => {
   'use strict';
   const H = () => globalThis.SGExtrasHost;
@@ -52,36 +52,67 @@
       <p class="detail vv-cc-foot">Numbers from the game files (build 1.0.2.1), decoded by LeonidaPedia. Parts value counts the parts the save lists for each car at mod shop prices; top speed is the gearbox limit.</p></section>`;
   }
 
-  // FIX UP EVERY CAR: repair, refuel and clean all cars in one go.
-  // Save Garage's own Condition switches (garage.py CONDITION, experimental) on each car that has something to do,
-  // the same edit as ticking Repair / Refuel / Clean on every car by hand. Only cars whose record holds a condition
-  // (conditionEdit: out in the street form) can take it; parked garage cars hold none
-  const NEED = {repair: v => !!(v.condition?.damaged || v.repairCost), refuel: v => v.condition?.fuel != null && v.condition.fuel < 1, clean: v => v.condition?.dirt != null && v.condition.dirt > 0};
-  const LBL = {repair: 'Repair', refuel: 'Refuel', clean: 'Clean'};
+  // EVERY CAR AT ONCE: one press does a job on every car that still needs it, and a second press takes it back.
+  // Each job makes the same pick as doing it car by car in the Garage tab, through Save Garage's own code:
+  //   bullet  Make Bulletproof (garage.py PROTECTION, experimental): windows, run-flat tyres and body armour
+  //   perf    every performance upgrade the car can still take (upgrades.canAdd)
+  //   trunk   a trunk the car already has, made 10 slots. Only its size is sent, so what is inside is never rewritten
+  //   repair, refuel, clean  the Condition switches (garage.py CONDITION, experimental). Only cars out in the street
+  //           form hold a condition; cars parked in a garage hold none
+  // A car this edit takes out or replaces is left alone, and so is a pick made by hand that asks for more
+  const TRUNK_MAX = 10;
+  const cond = (k, name, needs) => ({k, name, exp: true, can: v => !!(v.key && v.conditionEdit && v.condition && needs(v)),
+    on: (g, v) => !!g.condition?.[v.key]?.[k],
+    set: (g, v, yes) => { const c = {...(g.condition[v.key] || {})}; if (yes) c[k] = true; else delete c[k]; if (Object.values(c).some(Boolean)) g.condition[v.key] = c; else delete g.condition[v.key]; }});
+  const JOBS = [
+    {k: 'bullet', name: 'Bulletproof', exp: true, can: v => !!(v.key && v.protectionEdit) && !v.protectionStacked && (v.protection || []).length < 3,
+      on: (g, v) => g.bulletproof?.[v.key] === true || g.bulletproof?.[v.key] === 'stack',
+      set: (g, v, yes) => { if (yes) g.bulletproof[v.key] = true; else if (g.bulletproof[v.key] === true) delete g.bulletproof[v.key]; }},
+    {k: 'perf', name: 'Max performance', can: v => !!(v.key && v.upgradeEdit && v.upgrades?.canAdd?.length),
+      on: (g, v) => v.upgrades.canAdd.every(id => (g.upgrades?.[v.key] || []).includes(id)),
+      set: (g, v, yes) => { if (yes) g.upgrades[v.key] = [...v.upgrades.canAdd]; else delete g.upgrades[v.key]; }},
+    {k: 'trunk', name: 'Max trunk', can: v => !!v.guid && v.trunk?.size > 0 && v.trunk.size < TRUNK_MAX,
+      on: (g, v) => g.trunks?.[v.guid]?.size >= TRUNK_MAX,
+      set: (g, v, yes) => {
+        const t = g.trunks[v.guid];
+        if (yes) { if (t) t.size = TRUNK_MAX; else g.trunks[v.guid] = {guid: v.guid, size: TRUNK_MAX}; }
+        else if (t.size > TRUNK_MAX) return;                    // 16 slots, picked by hand
+        else if (t.slots) { t.size = v.trunk.size; t.slots = t.slots.filter(x => x.slotIndex < v.trunk.size); }   // bags put in by hand stay
+        else delete g.trunks[v.guid];
+      }},
+    cond('repair', 'Repair', v => v.condition.damaged || v.repairCost),
+    cond('refuel', 'Refuel', v => v.condition.fuel != null && v.condition.fuel < 1),
+    cond('clean', 'Clean', v => v.condition.dirt != null && v.condition.dirt > 0)];
   const expOn = () => { try { return localStorage.getItem('sg-garage-experimental') === '1' || !!H().S.ga?.exp; } catch { return !!H().S.ga?.exp; } };
+  const staying = (G, g) => {
+    const going = new Set([...Object.values(g.remove || {}), ...Object.values(g.replace || {})].map(x => x?.ident).concat(Object.values(g.shared || {}).map(x => x?.replace)).filter(Boolean));
+    return (G.vehicles || []).filter(v => !(v.key && going.has(v.key)) && !(v.spotId && (going.has(v.spotId) || g.remove?.[v.spotId] || g.replace?.[v.spotId])));
+  };
+  const jobCars = (j, G, g) => staying(G, g).filter(j.can);
+  const jobsOpen = () => JOBS.filter(j => !j.exp || expOn());
   function fleet(s, G) {
     const h = H(); if (typeof h.gaDraft !== 'function') return '';
-    const esc = h.esc, g = h.gaDraft(s.file), cars = (G.vehicles || []).filter(v => v.key && v.conditionEdit && v.condition);
-    const need = f => cars.filter(v => NEED[f](v));
-    const set = f => cars.filter(v => g.condition?.[v.key]?.[f]).length;
-    const pills = ['repair', 'refuel', 'clean'].map(f => { const n = need(f).length, on = set(f);
-      return `<button type="button" class="chip-btn vv-fl" data-vfl="${f}" aria-pressed="${!!n && on >= n}" ${n ? '' : 'disabled'}>${LBL[f]} all <span data-no-i18n>${on && on >= n ? '✓ ' : ''}${nf.format(n)}</span></button>`; }).join('');
-    const any = ['repair', 'refuel', 'clean'].some(f => need(f).length);
-    return `<div class="vv-fleet"><h4>Fix up every car <span class="risk caution">${h.sign('caution')}Experimental, not tested on a console</span></h4>
-      ${!expOn() ? '<p class="detail">Turn on Experimental at the top of the Garage tab to use these.</p>' : !cars.length ? '<p class="detail">No car in this save holds fuel, dirt or damage to change: cars parked in a garage keep none. Cars out in the game do.</p>'
-      : `<p class="detail">${nf.format(cars.length)} car${cars.length === 1 ? '' : 's'} out in the game can be fixed up. Each button ticks the same Repair, Refuel or Clean switch every one of them has in the Garage tab; nothing is written until you save.</p>
-      <div class="row rx-subs" role="group" aria-label="Fix up every car">${pills}${any ? '<button type="button" class="chip-btn" data-vfl="all">All three</button>' : ''}${Object.keys(g.condition || {}).length ? '<button type="button" class="chip-btn" data-vfl="none">Clear</button>' : ''}</div>`}</div>`;
+    const g = h.gaDraft(s.file), exp = expOn();
+    const st = JOBS.map(j => { const c = jobCars(j, G, g), on = c.filter(v => j.on(g, v)).length; return {j, n: c.length, on, off: j.exp && !exp}; });
+    const pill = ({j, n, on, off}) => { const all = !!n && on === n;
+      return `<button type="button" class="chip-btn vv-fl" data-vfl="${j.k}" aria-pressed="${all}" ${n && !off ? '' : 'disabled'}>${j.name} <span data-no-i18n>${!n ? '·' : all ? '✓ ' + nf.format(n) : on ? `${nf.format(on)}/${nf.format(n)}` : nf.format(n)}</span></button>`; };
+    const left = st.some(x => !x.off && x.on < x.n), any = st.some(x => !x.off && x.on);
+    return `<div class="vv-fleet"><h4>Every car at once <span class="risk caution">${h.sign('caution')}Experimental, back up first</span></h4>
+      <p class="detail">The number is how many cars still need it. Press once to pick them all, again to undo. Nothing is written until you save.</p>
+      <div class="row rx-subs" role="group" aria-label="Every car at once">${left ? '<button type="button" class="chip-btn vv-fl-all" data-vfl="all">Do it all</button>' : ''}${st.map(pill).join('')}${any ? '<button type="button" class="chip-btn" data-vfl="none">Undo all</button>' : ''}</div>
+      ${exp ? '' : '<p class="detail">Bulletproof, Repair, Refuel and Clean need Experimental on, at the top of the Garage tab.</p>'}
+      <p class="detail">Max trunk only grows a trunk the car already has, to ${TRUNK_MAX} slots. Repair, Refuel and Clean only count cars out in the game: parked cars hold no fuel, dirt or damage.</p></div>`;
   }
   function fleetPick(f) {
-    const h = H(), file = R.file;
-    const G = h.S.garage[file]; if (!G || !expOn() || typeof h.gaDraft !== 'function') return;
-    const g = h.gaDraft(file); g.condition ||= {};
-    const cars = (G.vehicles || []).filter(v => v.key && v.conditionEdit && v.condition);
-    if (f === 'none') { for (const v of cars) delete g.condition[v.key]; }
-    else for (const k of f === 'all' ? ['repair', 'refuel', 'clean'] : [f]) {
-      const want = cars.filter(v => NEED[k](v)), allOn = f !== 'all' && want.every(v => g.condition[v.key]?.[k]);
-      for (const v of want) { const c = {...(g.condition[v.key] || {})}; if (allOn) delete c[k]; else c[k] = true; if (Object.values(c).some(Boolean)) g.condition[v.key] = c; else delete g.condition[v.key]; }
+    const h = H(), G = h.S.garage[R.file];
+    if (!G?.vehicles || typeof h.gaDraft !== 'function') return;
+    const g = h.gaDraft(R.file), bulk = f === 'all' || f === 'none';
+    for (const j of jobsOpen()) {
+      if (!bulk && j.k !== f) continue;
+      const cars = jobCars(j, G, g), yes = f === 'all' || (f !== 'none' && !cars.every(v => j.on(g, v)));
+      for (const v of cars) if (j.on(g, v) !== yes) j.set(g, v, yes);
     }
+    h.gaTidy?.(R.file);
     h.redraw();
   }
 

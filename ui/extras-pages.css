@@ -86,7 +86,7 @@ body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pr
 
 /* ================================================================ the list on the left has these already */
 .vm-on #panel :is(.ga-subtabs, .wd3-tabs, .wd3-what-h) { display: none; }
-.vm-has #panel :is(.ms-road, .rx-subs, .wd3-views, .gtr-rail, .pp3-jump, .gp-groups, #wd-stage > .wd-mode-bar) { display: none; }
+.vm-has #panel :is(.ms-road, .rx > .rx-subs, .wd3-views, .gtr-rail, .pp3-jump, .gp-groups, #wd-stage > .wd-mode-bar) { display: none; }
 .vm-has #panel .wd-layout > nav { display: none; }
 .vm-has #panel#panel .wd-layout, .vm-has #panel#panel .gtr-wrap { display: block; }
 .vm-has #panel#panel .ms-ch-head h3 { font-size: 2.4rem; }
