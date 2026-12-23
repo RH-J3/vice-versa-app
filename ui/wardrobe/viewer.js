@@ -116,11 +116,11 @@ export function create(ctx = {}) {
   async function parts() {
     if (M) return M;
     const v = q();
-    const [V, S, H, L, Cm, St, Sl, N, I, D] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
+    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
       import(`./viewer-look.js${v}`), import(`./viewer-camera.js${v}`), import(`./viewer-stances.js${v}`), import(`./viewer-still.js${v}`),
-      import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`)]);
+      import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`), import(`./viewer-tattoo.js${v}`)]);
     const THREE = await import('three');
-    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D};
+    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt};
     return M;
   }
   const chars = () => host.models3d?.()?.manifest || null;
@@ -692,6 +692,9 @@ export function create(ctx = {}) {
     whole.set(img, yes);
     return yes;
   }
+  // the character's tattoos whose picture and place are known, read before the body is made
+  let inked = null, inkKey = '';
+  const inkNow = w => { try { return M?.Tt ? M.Tt.known(w, host.tattoos?.(w)).join() : ''; } catch { return ''; } };
   function instance(entry, U, {base: isBase = false} = {}) {
     const {V, L, THREE, H} = M, c = V.copyScene(entry.root);
     V.shareGeometry(c);
@@ -703,6 +706,7 @@ export function create(ctx = {}) {
         if (!isBase && m.alphaTest > 0 && !m.transparent && noHoles(m.map?.image)) m.alphaTest = 0;
       }
     });
+    if (isBase && !C?.npc) M.Tt.ink(THREE, c, bodyLayer, who, inked);
     L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE))});
     // the clothes' masks are drawn for the player's own body: on another upper body they'd cut the skin beside the clothes
     if (isBase) c.traverse(o => { if (o.isMesh && M.N.OTHER_BODY.test(o.name)) o.userData.sgNoMask = true; });
@@ -720,7 +724,7 @@ export function create(ctx = {}) {
   }
   async function makeCharacter(w, {shape: sh = ''} = {}, cj = charJob) {
     if (w !== 'lucia' && w !== 'jason') return;
-    const same = w === who && sh === shape && base && view?.renderer && npcNow(w) === npcWant;
+    const same = w === who && sh === shape && base && view?.renderer && npcNow(w) === npcWant && inkNow(w) === inkKey;
     who = w; shape = sh;
     if (same) { emit('viewer:ready', {who}); return; }
     if (!el || paused) return;
@@ -759,8 +763,11 @@ export function create(ctx = {}) {
       const [eb, eh] = await Promise.all([template(tiers[0].src, 'web', {signal, priority: -10, kind: 'base'}),
         hairT[0] ? template(hairT[0].src, 'web', {signal, priority: -5}).catch(e => { if (isAbort(e)) throw e; return null; }) : null]);
       await skinBody(eb, 'web', signal).catch(e => { if (isAbort(e)) throw e; });
+      await host.tattoosReady?.();
+      const inks = inkNow(w), pics = await M.Tt.load(w, inks.split(','));
       if (cj !== charJob || v !== view) throw abortErr();
       clearAll();
+      inkKey = inks; inked = pics;
       const U = L.pieceUniforms(THREE, {scalp: true});
       U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0;
       const obj = instance(eb, U, {base: true});

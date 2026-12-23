@@ -7404,6 +7404,14 @@
       // 1.60.0 (npcdress): the model the character is dressed as ({id, name, staged} | {mixed} | {own}, label: "Dressing
       // Lucia as Mandy" in English), the model picker (Character looks' own actions, ndPick), and Wear it now over an NPC
       // look (kits [[id, state]] or null to take it back; answers whether it was staged) with what is staged
+      // the tattoos a character has on, the picks not saved yet counted in; ready when the save's items are read (or not
+      // within a few seconds: the model is then drawn without)
+      tattoos: who => {
+        const on = new Set(Object.entries(S.items[file()]?.tattoos?.characters?.[who]?.have || {}).filter(([, h]) => h.worn).map(([id]) => id));
+        for (const p of Object.values(draftOf(file()).tattoos || {})) if (p.owner === who) on[ttOp(p) === 'remove' ? 'delete' : 'add'](p.item);
+        return [...on];
+      },
+      tattoosReady: async () => { for (let i = 0; i < 30 && file() && !S.items[file()]; i++) await new Promise(r => setTimeout(r, 100)); },
       npcLook: who => { const x = ndLook(file(), who); return x ? {...x, label: ndLabel(who, x), pieces: [...(oeChar(file(), who)?.current?.lookPieces || [])]} : null; },
       pickModel: (who, id) => ndPick(who, id || ''),
       wearNow: (who, kits) => { const f = file(); if (!f || !['lucia', 'jason'].includes(who)) return false; const ok = ndWear(f, who, kits); if (ok) wdRender(false); return ok; },
