@@ -1,6 +1,8 @@
-"""The relationship override (engine/player.py, issue #75). When the story has locked (or switched off) the Jason & Lucia
-relationship, the value can't be set the ordinary way; 'relationshipForce' clears the lock, maxes the value to the save's
-own cap and sets relationshipLevel to the top level the game shows (4 of 4). Experimental, not PS5-tested."""
+"""The relationship and its level (engine/player.py). The save counts relationshipLevel from 0: the game's own saves hold
+level 3 with a score of 90 or more and level 2 with 69 to 85, and never a 4. When the story has locked (or switched off)
+the relationship, the value can't be set the ordinary way; 'relationshipForce' maxes it to the save's own cap with the
+level that goes with it and leaves the story's lock on, so it can't drop. Not tested on a console by us; 95 with level 3
+and the lock on showed 4 of 4 on a player's PS5."""
 import json
 import pathlib
 import shutil
@@ -46,78 +48,67 @@ def save_bytes(value=85, cap=100, low=0, level=2, locked=True, disabled=False):
 
 
 class RelationshipForce(unittest.TestCase):
+    def rel(self, b):
+        R = player.read(b)['relationship']
+        return R['value'], R['level'], R['locked'], R['disabled']
+
     def test_read_reports_the_lock_and_the_top_level(self):
         R = player.read(save_bytes())['relationship']
         self.assertEqual(R['problem'], 'relationship_locked')
         self.assertEqual((R['value'], R['level'], R['locked']), (85, 2, True))
-        self.assertEqual(player.read(save_bytes())['relationshipForceLevel'], player.REL_FORCE_LEVEL)
+        self.assertEqual((R['maxed'], R['levelOff'], R['forceLevel']), (False, False, 3))
+        self.assertEqual(player.read(save_bytes())['relationshipForceLevel'], 3)
 
-    def test_force_unlocks_maxes_the_value_and_sets_level_4(self):
+    def test_the_level_goes_with_the_score_as_in_the_games_saves(self):
+        self.assertEqual([player.rel_level(v, 1) for v in (52, 69, 72, 76, 85, 90, 95, 100)], [1, 2, 2, 2, 2, 3, 3, 3])
+        self.assertEqual(player.rel_level(40, 5), 3)            # never above the top one
+
+    def test_max_sets_the_cap_and_its_level_and_keeps_the_lock(self):
         out, log = player.apply(save_bytes(value=85, cap=100, level=2), {'relationshipForce': True})
         self.assertEqual(len(log), 1)
         self.assertEqual((log[0]['label'], log[0]['from'], log[0]['to'], log[0]['forced']), ('Relationship', 85, 100, True))
-        R = player.read(out)['relationship']
-        self.assertIsNone(R['problem'])
-        self.assertEqual((R['value'], R['level'], R['locked'], R['disabled']), (100, player.REL_FORCE_LEVEL, False, False))
+        self.assertEqual(self.rel(out), (100, 3, True, False))
+        self.assertTrue(player.read(out)['relationship']['maxed'])
 
-    def test_force_maxes_to_the_saves_own_cap(self):
-        # a cap of 69 (early story) means the value goes to 69, not past it; the level still reaches the top
+    def test_max_early_in_the_story_gets_the_level_of_its_cap(self):
         out, _ = player.apply(save_bytes(value=52, cap=69, level=1, locked=True), {'relationshipForce': True})
-        R = player.read(out)['relationship']
-        self.assertEqual((R['value'], R['level']), (69, player.REL_FORCE_LEVEL))
+        self.assertEqual(self.rel(out), (69, 2, True, False))
+        self.assertEqual(player.apply(out, {'relationshipForce': True}), (out, []))
 
-    def test_force_also_clears_the_disabled_flag(self):
-        out, log = player.apply(save_bytes(locked=False, disabled=True), {'relationshipForce': True})
-        self.assertTrue(log)
-        R = player.read(out)['relationship']
-        self.assertEqual((R['locked'], R['disabled'], R['level']), (False, False, player.REL_FORCE_LEVEL))
+    def test_max_clears_the_disabled_flag(self):
+        for start in (dict(locked=False, disabled=True), dict(value=100, level=3, locked=False, disabled=True)):
+            with self.subTest(start):
+                out, log = player.apply(save_bytes(**start), {'relationshipForce': True})
+                self.assertEqual(len(log), 1)
+                self.assertEqual(self.rel(out), (100, 3, False, False))
 
-    def test_force_is_idempotent(self):
+    def test_max_twice_changes_nothing_more(self):
         out, _ = player.apply(save_bytes(), {'relationshipForce': True})
-        again, log = player.apply(out, {'relationshipForce': True})
-        self.assertEqual(log, [])
-        self.assertEqual(again, out)
+        self.assertEqual(player.apply(out, {'relationshipForce': True}), (out, []))
 
-    def test_force_is_noop_when_already_maxed_and_locked(self):
-        b = save_bytes(value=100, cap=100, level=player.REL_FORCE_LEVEL, locked=True, disabled=False)
-        out, log = player.apply(b, {'relationshipForce': True})
-        self.assertEqual(log, [])
-        self.assertEqual(out, b)
-        R = player.read(out)['relationship']
-        self.assertEqual((R['value'], R['level'], R['locked'], R['disabled']),
-                         (100, player.REL_FORCE_LEVEL, True, False))
+    def test_a_finished_story_is_left_alone(self):
+        # what the game itself writes at the end: 95 or 100 with level 3 and the lock on
+        for v in (90, 95, 100):
+            with self.subTest(v):
+                b = save_bytes(value=v, cap=100, level=3, locked=True)
+                self.assertEqual(player.apply(b, {'relationshipForce': True}), (b, []))
+                self.assertTrue(player.read(b)['relationship']['maxed'])
 
-    def test_force_unlocks_when_locked_below_cap_at_top_level(self):
-        b = save_bytes(value=95, cap=100, level=player.REL_FORCE_LEVEL, locked=True, disabled=False)
-        out, log = player.apply(b, {'relationshipForce': True})
-        self.assertEqual(len(log), 1)
-        self.assertEqual((log[0]['from'], log[0]['to'], log[0]['forced']), (95, 100, True))
-        R = player.read(out)['relationship']
-        self.assertEqual((R['value'], R['level'], R['locked'], R['disabled']),
-                         (100, player.REL_FORCE_LEVEL, False, False))
+    def test_a_level_4_from_an_older_max_is_put_back_to_3(self):
+        for value, locked in ((100, True), (95, True), (100, False), (88, False)):
+            with self.subTest(value=value, locked=locked):
+                b = save_bytes(value=value, cap=100, level=4, locked=locked)
+                self.assertTrue(player.read(b)['relationship']['levelOff'])
+                out, log = player.apply(b, {'relationshipForce': True})
+                self.assertEqual(len(log), 1)
+                self.assertEqual(self.rel(out), (100, 3, locked, False))
 
-    def test_force_unlocks_when_locked_at_cap_below_level_4(self):
-        b = save_bytes(value=100, cap=100, level=player.REL_FORCE_LEVEL - 1, locked=True, disabled=False)
-        out, log = player.apply(b, {'relationshipForce': True})
-        self.assertEqual(len(log), 1)
-        self.assertEqual((log[0]['from'], log[0]['to'], log[0]['forced']), (100, 100, True))
-        R = player.read(out)['relationship']
-        self.assertEqual((R['value'], R['level'], R['locked'], R['disabled']),
-                         (100, player.REL_FORCE_LEVEL, False, False))
-
-    def test_force_clears_disabled_even_when_already_maxed(self):
-        b = save_bytes(value=100, cap=100, level=player.REL_FORCE_LEVEL, locked=False, disabled=True)
-        out, log = player.apply(b, {'relationshipForce': True})
-        self.assertEqual(len(log), 1)
-        R = player.read(out)['relationship']
-        self.assertEqual((R['value'], R['level'], R['locked'], R['disabled']),
-                         (100, player.REL_FORCE_LEVEL, False, False))
-
-    def test_force_is_noop_when_maxed_at_early_cap_and_locked(self):
-        b = save_bytes(value=69, cap=69, level=player.REL_FORCE_LEVEL, locked=True, disabled=False)
-        out, log = player.apply(b, {'relationshipForce': True})
-        self.assertEqual(log, [])
-        self.assertEqual(out, b)
+    def test_the_ordinary_edit_takes_the_level_along(self):
+        for v, level in ((100, 3), (90, 3), (69, 2), (60, 2)):
+            with self.subTest(v):
+                out, log = player.apply(save_bytes(value=72, cap=100, level=2, locked=False), {'relationship': v})
+                self.assertEqual(self.rel(out), (v, level, False, False))
+                self.assertEqual([(x['label'], x['from'], x['to']) for x in log], [('Relationship', 72, v)])
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')
     def test_ui_disables_override_when_maxed_and_warns_about_decay(self):
@@ -139,26 +130,30 @@ for (const [k, P] of Object.entries(cases)) out[k] = relationshipGroup(P, {});
 console.log(JSON.stringify(out));
 """
         cases = {
-            'maxedLocked': player.read(save_bytes(value=100, cap=100, level=player.REL_FORCE_LEVEL, locked=True, disabled=False)),
-            'lockedBelowCap': player.read(save_bytes(value=95, cap=100, level=player.REL_FORCE_LEVEL, locked=True, disabled=False)),
-            'lockedBelowLevel': player.read(save_bytes(value=100, cap=100, level=3, locked=True, disabled=False)),
-            'maxedDisabled': player.read(save_bytes(value=100, cap=100, level=player.REL_FORCE_LEVEL, locked=False, disabled=True)),
+            'maxedLocked': player.read(save_bytes(value=100, cap=100, level=3, locked=True)),
+            'finished': player.read(save_bytes(value=95, cap=100, level=3, locked=True)),
+            'lockedBelowCap': player.read(save_bytes(value=85, cap=100, level=2, locked=True)),
+            'early': player.read(save_bytes(value=52, cap=69, level=1, locked=True)),
+            'older': player.read(save_bytes(value=95, cap=100, level=4, locked=False)),
+            'disabled': player.read(save_bytes(value=100, cap=100, level=3, locked=False, disabled=True)),
+            'free': player.read(save_bytes(value=72, cap=100, level=2, locked=False)),
         }
         r = nodescript.run(['node', '-e', node, str(UI), json.dumps(cases)], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         out = json.loads(r.stdout.strip().splitlines()[-1])
-        self.assertIn('data-what="relationshipForce" disabled>Already maxed (4/4)</button>', out['maxedLocked'])
-        self.assertNotIn('>Max it out (4/4)</button>', out['maxedLocked'])
-        for k in ('lockedBelowCap', 'lockedBelowLevel', 'maxedDisabled'):
+        for k in ('maxedLocked', 'finished'):
+            self.assertIn('data-what="relationshipForce" disabled>Already maxed (4/4)</button>', out[k], k)
+        for k in ('lockedBelowCap', 'disabled'):
             self.assertIn('data-what="relationshipForce">Max it out (4/4)</button>', out[k], k)
-            self.assertIn('decay', out[k].lower(), k)
-            self.assertIn('finale', out[k].lower(), k)
+            self.assertIn('lock stays on', out[k], k)
+        self.assertIn('Max it out (3/4)</button>', out['early'])
+        self.assertIn('data-what="relationshipForce">Put it right</button>', out['older'])
+        self.assertNotIn('relationshipForce', out['free'])
+        self.assertIn('<cell value="72">', out['free'])
 
-    def test_force_works_on_an_unlocked_save_too(self):
+    def test_max_on_an_open_relationship(self):
         out, log = player.apply(save_bytes(value=60, cap=100, level=1, locked=False), {'relationshipForce': True})
-        self.assertTrue(log)
-        R = player.read(out)['relationship']
-        self.assertEqual((R['value'], R['level']), (100, player.REL_FORCE_LEVEL))
+        self.assertEqual(self.rel(out), (100, 3, False, False))
 
     def test_a_value_edit_is_still_refused_while_locked(self):
         with self.assertRaises(fl.FeatureError) as e:

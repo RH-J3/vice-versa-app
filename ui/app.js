@@ -6129,7 +6129,7 @@
         <p class="mg3-lead">Give Lucia or Jason guns they don’t have yet. Tick the ones you want.</p></div>
         <details class="mg3-about" data-keep="mg3AboutGuns" ${S.keep.mg3AboutGuns ? 'open' : ''}><summary>${ic('chevron-down')}<span>How adding guns works</span></summary><div class="mg3-about-body">
         <p>Adds guns a character doesn’t have yet, each with the kit and default parts the game gives a gun you buy. Tested on a PS5: a Duke 1922 added this way was in the car’s trunk, and Jason took it and carried it. Only guns whose parts Save Garage has seen the game write are offered, and nothing a character already has is changed. Each gun takes a few inventory slots, up to ${nf.format((G?.itemMax ?? ITEM_SEEN) + (G?.itemHeadroom ?? ITEM_HEADROOM))} in all.</p>
-        <p>Guns come without ammo: buy some in the game, or pick some up, and refill it here next time.${amounts.length === 2 ? ` Grenades and sticky bombs come with ${nf.format(amounts[0])} and ${nf.format(amounts[1])}, as many as the game gave when they were bought.` : ''} A gun the compendium doesn’t list yet is added to it too, as the game does, which can raise STANDARD ISSUE WEAPONS and the 100% figure.</p></div>`;
+        <p>Guns come without ammo: buy some in the game, or pick some up, and refill it here next time.${amounts.length === 2 ? ` Grenades and sticky bombs come with ${nf.format(amounts[0])} and ${nf.format(amounts[1])}, as many as the game gave when they were bought.` : ''} A gun the compendium doesn’t list yet is added to it too, as the game does, which can raise STANDARD ISSUE WEAPONS and the 100% figure.</p></div></details>`;
     if (!G) return head + '<div class="callout">This part of the save can’t be read yet.</div></div>';
     const gearUp = sbLeft(s.file, 'jason').some(m => m.id === 'gearup')
       ? `<div class="callout info sb-note" role="note"><p>${esc('Gear Up isn’t finished in this save. Pick all and the other bulk picks leave out the longarms the gun shop sells, so Jason has one to buy in that mission. Pick one on its own if you want it now.')}</p></div>` : '';
@@ -29296,28 +29296,30 @@
 
   function relationshipGroup(P, d) {
     if (!P) return '';
-    const R = P.relationship || {};
-    const lvl = P.relationshipForceLevel ?? 4;
-    const maxed = !R.disabled && R.value != null && R.cap != null && R.level != null && R.value >= R.cap && R.level >= lvl;
-    // when the story has locked or switched the relationship off, the value can't be set, but the override can max it out
-    // unless it is already maxed and locked (keeping the story lock prevents decay)
-    const canForce = (R.problem === 'relationship_locked' || R.problem === 'relationship_disabled') && R.value != null && !maxed;
+    const R = P.relationship || {}, known = R.value != null && R.level != null, shown = (R.forceLevel ?? 3) + 1;
+    // The save counts the levels from 0: its 3 is the 4 of 4 the game shows. The engine says when nothing is left to do
+    // (maxed) and when an older Max left a level the game never writes (levelOff), which it can show as 1 of 4.
+    const canForce = known && !R.maxed && (R.problem === 'relationship_locked' || R.problem === 'relationship_disabled' || R.levelOff);
+    const force = (label, what) => d.relationshipForce ? pp3Waiting(what, 'data-act="world-undo" data-what="relationshipForce"')
+      : `<button class="btn small" data-act="world-fill" data-what="relationshipForce">${label}</button>`;
     let help, ctl = '';
-    if (R.problem) {
+    if (R.levelOff) {
+      help = `Now ${R.value}. An older Max set a level the game doesn’t use, and the game can show it as 1 of 4. Put it right sets the score to ${R.cap} with the level that goes with it, ${shown} of 4. The story’s own lock stays as it is.`;
+      ctl = pp3Problem('An older Max left the relationship at a level the game doesn’t use.', `Put it right sets ${shown} of 4 again.`)
+        + force('Put it right', `Will be put right, at ${shown} of 4.`);
+    } else if (R.problem) {
       help = (R.value != null ? `Now ${R.value}. ` : '') + (ERR['save_' + R.problem] || ERR.save_layout_changed);
       if (canForce) {
-        help += ` Save Garage can override that and max the relationship out to ${lvl}/${lvl}. Confirmed working on a PS5: it stays unlocked until the game re-locks it (replaying the final mission locks it back in). Warning: unlocking a lower relationship lets it decay during normal play until you replay the finale.`;
-        ctl = pp3Problem(ERR['save_' + R.problem] || ERR.save_layout_changed, `Max it out overrides that and sets ${lvl}/${lvl}. Warning: unlocking it lets the relationship decay until you replay the finale.`)
-          + (d.relationshipForce
-            ? pp3Waiting(`Will be maxed out to ${lvl}/${lvl}.`, 'data-act="world-undo" data-what="relationshipForce"')
-            : `<button class="btn small" data-act="world-fill" data-what="relationshipForce">Max it out (${lvl}/${lvl})</button>`);
-      } else if (R.problem === 'relationship_locked' && maxed) {
-        help += ` Already maxed at the cap (${R.cap}) and ${lvl}/${lvl}, so Save Garage keeps the story lock intact to prevent decay.`;
-        ctl = pp3Problem(ERR['save_' + R.problem] || ERR.save_layout_changed, `Already maxed at ${lvl}/${lvl}; Save Garage keeps the story lock so it won’t decay.`)
-          + `<button class="btn small" data-act="world-fill" data-what="relationshipForce" disabled>Already maxed (${lvl}/${lvl})</button>`;
+        help += ` Max it out sets the score to ${R.cap}, the most this part of the story allows, with the level that goes with it: ${shown} of 4. The story’s lock stays on, so it can’t drop again.`;
+        ctl = pp3Problem(ERR['save_' + R.problem] || ERR.save_layout_changed, `Max it out sets ${shown} of 4 and leaves the story’s lock on.`)
+          + force(`Max it out (${shown}/4)`, `Will be maxed out to ${shown}/4.`);
+      } else if (R.maxed) {
+        help += ` It is already full (${shown}/4), and the lock keeps it there.`;
+        ctl = pp3Problem(ERR['save_' + R.problem] || ERR.save_layout_changed, `Already full at ${shown}/4, and the lock keeps it there.`)
+          + `<button class="btn small" data-act="world-fill" data-what="relationshipForce" disabled>Already maxed (${shown}/4)</button>`;
       }
     } else {
-      help = `Now ${R.value}. At this point in the story the game keeps it from ${R.lowerCap} to ${R.cap}, so that is the range here. The relationship level the game shows is stored on its own and isn’t changed.`;
+      help = `Now ${R.value}. At this point in the story the game keeps it from ${R.lowerCap} to ${R.cap}, so that is the range here. The level the game shows goes with the score: 4 of 4 from 90, 3 of 4 from 69.`;
       ctl = worldCell({what: 'relationship', label: 'Score', min: R.lowerCap, max: R.cap, step: 1, value: d.relationship ?? R.value, init: R.value, was: String(R.value), changed: d.relationship != null,
         bar: barPct(d.relationship ?? R.value, R.cap), extra: `<button class="btn small" data-act="pp3-max" data-for="w-relationship-both">Max</button>`});
     }
@@ -32802,6 +32804,7 @@
         const c = now?.growth?.characters?.find(x => x.key === k), name = c?.name || (k === 'lucia' ? 'Lucia' : 'Jason');
         return Object.entries(ch || {}).map(([q, v]) => ({label: `${CAPACITY_REVIEW[q] || q} (${name})`, value: c?.capacities?.[q]?.value ?? '', newValue: v}));
       }),
+      w.relationshipForce && {label: 'Relationship', value: P?.relationship?.value ?? '', newValue: `${P?.relationship?.cap ?? 100} (${(P?.relationship?.forceLevel ?? 3) + 1}/4)`},
       w.relationship != null && {label: 'Relationship', value: P?.relationship?.value ?? '', newValue: w.relationship}].filter(Boolean);
     const cp = d.completion || {};
     const compList = [cp.compendium && {label: 'Compendium: ' + cp.compendium.groups.join(' and '), value: '', newValue: 'discovered'},
@@ -34381,9 +34384,7 @@
       else if (what === 'fogLeave') { const r = $('#w-fog-leave')?.value; if (r) d.fog = {leave: r}; }   // fog.py's leave-one choice
       else if (what === 'teleport') { delete d.teleport; const st = tpx(s.file); st.m = st.res = st.problem = st.mode = st.raw = null; }
       else if (what === 'relationshipForce') {
-        const R = w.player?.relationship, lvl = w.player?.relationshipForceLevel ?? 4;
-        const maxed = R && !R.disabled && R.value != null && R.cap != null && R.level != null && R.value >= R.cap && R.level >= lvl;
-        if (a === 'world-fill' && !maxed) d.relationshipForce = true; else delete d.relationshipForce;
+        if (a === 'world-fill' && !w.player?.relationship?.maxed) { d.relationshipForce = true; delete d.relationship; } else delete d.relationshipForce;
       }
       else if (what === 'health') d.health = w.healthMax;
       else if (a === 'world-fill') d.armour = 'full';
