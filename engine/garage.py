@@ -1258,6 +1258,7 @@ import garagepolicevariants as gpv
 import garagetracker as gt
 import garagestock as gs
 import garagevariants as gvar
+import extras_plaincars as xpc                          # EXTRAS (Vice Versa)
 import garagearmed as garm
 import money
 import savedit
@@ -5265,6 +5266,8 @@ def _donor_source(mh, edition):
     """_donor() before the tracker words are taken out: the garagedata or garagestock entry as it is."""
     if edition:
         return EDITIONS[mh]['donor']
+    if mh in xpc.PLAIN:                                 # EXTRAS: the stock build is a one-off's (extras_plaincars.py)
+        return xpc.PLAIN[mh]
     if mh in SPECIAL_VEHICLES:
         # a curated donor (the Rhino route), else a native stock build, else the game's own configuration 0 of the
         # model (the Hauners Ridgway, which no save and no garagestock build holds; GAME_STOCK, source 'gamedata')
@@ -8494,6 +8497,8 @@ def read(b):
                     # GAME VARIANTS: its record is the game's own configuration (no save held one), EXPERIMENTAL
                     'gameBuild': bool(d and d.get('source') == 'gamedata'),
                     'gameBuildConfig': d.get('configNumber') if d and d.get('source') == 'gamedata' else None,
+                    # EXTRAS: the number of the game's build this car goes in as, for its picture (extras_plaincars.py)
+                    'pictureConfig': xpc.BUILD.get(mh),
                     'donor': {'source': d['source'], 'words': d['words'], 'bytes': d['bytes'], 'upgrades': list(d['upgrades']),
                               'note': d['note'], **_build_protection(d)} if d else None,
                     'editionCar': EDITIONS[mh]['edition'] if mh in EDITIONS else None,

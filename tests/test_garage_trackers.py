@@ -143,7 +143,7 @@ class WhatCarriedATracker(unittest.TestCase):
         with mock.patch.object(garage, 'WRITE_TRACKERS', True):
             before = sorted(garage.MODELS[mh]['name'] for mh in garage.MODELS
                             if garage._donor(mh, False) and set(words_of(garage._donor(mh, False))) & set(garage.TRACKER_WORDS))
-        self.assertEqual(len(before), 33)
+        self.assertEqual(len(before), 29)      # EXTRAS: 33 less the four models with a plain build (extras_plaincars.py)
         for n in ('vstr', 'toros', 'paragon', 'infernus2', 'hermes', 'cavalcade3'):
             self.assertIn(n, before)
         for mh in garage.MODELS:

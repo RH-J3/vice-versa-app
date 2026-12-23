@@ -16407,6 +16407,8 @@
       const gv = S.models3d.manifest.garage?.[v.model], words = v.mods?.words;
       if (gv && words?.length && G3D_MOD_SYNC) { const n = G3D_MOD_SYNC.closestConfig(gv, words); if (n != null && C.configs[v.model]?.has(String(n))) return `${v.model}/${n}`; }
     }
+    // EXTRAS: the picture of the build the car goes in as, not just any car of the model (engine/extras_plaincars.py)
+    if (!v && m?.pictureConfig != null && C.configs[m.model]?.has(String(m.pictureConfig))) return `${m.model}/${m.pictureConfig}`;
     return C.models[m?.model || v?.model] || '';
   }
   // what the picture is shown at, by its box (the browser takes the 640 picture where 320 would be blurred)
@@ -16439,7 +16441,7 @@
   const gaPicImg = (m, v = null) => { const key = gaCarKey(m, null, v); if (key) return gaCarImg(key, 'ge-card-pic', ' class="ge-card-pic is-render"');
     const x = gaArt(m); return x ? `<img class="ge-card-pic" src="art/vehicles/${esc(x[1])}" alt="" width="${x[2]}" height="${x[3]}" loading="lazy" decoding="async">` : `<span class="ge-card-pic is-fallback">${ic(gaIcon(m))}</span>`; };
   // a vehicle's View in 3D button (the Save Garage assets' model of that model hash), or ''
-  const gaM3d = (m, config = null) => (m?.model ? m3dBtn('vehicle', m.model, {title: m.label || m.name || m.model, sub: m.class ? T(gaClass(m.class)) : '', config}) : '') || '';
+  const gaM3d = (m, config = m?.pictureConfig ?? null) => (m?.model ? m3dBtn('vehicle', m.model, {title: m.label || m.name || m.model, sub: m.class ? T(gaClass(m.class)) : '', config}) : '') || '';
   const gaVehicles = (file, plan) => (S.garage[file].vehicles || []).length + Object.keys(gaDraft(file).add).length - Object.keys(gaDraft(file).remove || {}).length
     + Object.values(gaDraft(file).shared || {}).filter(x => x.spot).length;
 
@@ -20078,12 +20080,15 @@
     if (r?.garage) {
       const gv = r.garage, E = S.ga.ge, words = car.kind === 'car' ? car.v.mods?.words : null;
       const pick = E.cfg[car.id], s = slotOf(S.slot);
+      const own = car.kind !== 'car' && s && !car.a?.police && !car.a?.standout ? gaIndex(S.garage[s.file]).byId.get(car.model)?.pictureConfig : null;
       // a police look being added shows its own game configuration (the Police & emergency card's)
       const look = car.kind === 'add' && car.a.police && s ? gpLooks(S.garage[s.file]).find(x => x.model === car.model && (car.a.variant ? x.variant === car.a.variant : !x.variant))
         // a game configuration look being added shows its own configuration (GAME CONFIGURATION LOOKS)
         : car.kind === 'add' && car.a.standout && s ? gaIndex(S.garage[s.file]).standouts.get(car.model + ':' + car.a.standout) : null;
       const cfg = pick != null && gv.configs[pick] ? String(pick) : look?.config != null && gv.configs[look.config] ? String(look.config)
-        : words?.length && G3D_MOD_SYNC ? G3D_MOD_SYNC.closestConfig(gv, words) : Object.keys(gv.configs).find(k => !gv.configs[k].emergency) ?? Object.keys(gv.configs)[0];
+        : words?.length && G3D_MOD_SYNC ? G3D_MOD_SYNC.closestConfig(gv, words)
+        // EXTRAS: a plain car shows the build it goes in as (engine/extras_plaincars.py)
+        : own != null && gv.configs[own] ? String(own) : Object.keys(gv.configs).find(k => !gv.configs[k].emergency) ?? Object.keys(gv.configs)[0];
       return {gv, cfg};
     }
     if (r?.src) return {one: r.src};                     // our own plain model of the car, without its parts
