@@ -12123,7 +12123,7 @@
       d.charLooks = clEdit(d.charLooks);
       if (v) d.charLooks[who] = v; else delete d.charLooks[who];
       if (!clCount(d.charLooks)) delete d.charLooks;
-      if (a === 'cl-ah-add') toast(T('Custom hash added. It is written when you save.'), 'ok');
+      if (a === 'cl-ah-add' && !b.quiet) toast(T('Custom hash added. It is written when you save.'), 'ok');
     }
     else if (a === 'cl-outfit') {                 // the character's outfit, into a free slot through the Outfit editor
       if (!wdExp()) return;
@@ -12969,7 +12969,7 @@
     const pickHtml = `<section class="group ns-pick" aria-labelledby="ns-pick-h"><div class="ns-pick-head"><h3 id="ns-pick-h">${esc(who === 'jason' ? 'Who should Jason look like?' : 'Who should Lucia look like?')}</h3></div>
         ${back}${pierce}${clPartsHtml(who, list, pick, on || !!pick, c)}
         ${list.length ? nsList(s, who, list, pick, cw?.now, on) : `<p class="note">${esc('No character looks for this body yet.')}</p>`}
-        <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div></section>${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
+        <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div></section>${globalThis.SGExtrasNpcTattoos?.html({who, on, custom: pick?.custom || [], face: npcfFace}) || ''}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
     // 1.59.1: the body sliders (Character looks' own block and actions) in the play-as hub too; 1.62.0: in Body sliders,
     // their own section, with a link here where they were (bsLink)
     return wrap(top + whoHtml + pickHtml + bsLink(who, c, on || !!pick) + nsAdvanced(s, who));
@@ -13072,6 +13072,12 @@
       else W.nsLimit = (W.nsLimit || NS_PAGE) + NS_PAGE;
       wdRender(true);
       $(a === 'ns-f' ? `[data-act="ns-f"][data-f="${CSS.escape(W.nsF)}"]` : '[data-act="ns-more"]')?.focus({preventScroll: true});
+      return;
+    }
+    if (a.startsWith('ns-nt-')) {                    // EXTRAS: Tattoos from other characters (ui/extras-npctattoos.js), into the pick as custom hashes
+      if (!wdExp()) return;
+      await globalThis.SGExtrasNpcTattoos?.press(a, b, {who, picked: () => clEdit(draftOf(S.slot).charLooks)[who]?.custom || [],
+        add: e => onCharLooks('cl-ah-add', {dataset: {who}, ahEntry: e, quiet: true}), drop: i => onCharLooks('cl-ah-x', {dataset: {who, i}})});
       return;
     }
     if (a === 'ns-ah-where') {                       // Boyley1996 (local change): Part and Slot from the drawing data
