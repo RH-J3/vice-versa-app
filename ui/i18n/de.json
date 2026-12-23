@@ -10740,5 +10740,18 @@
 "{0} pieces were left out": "{0} Teile wurden weggelassen",
 "{0} pieces. They go on with this save.": "{0} Teile. Sie werden mit diesem Spielstand angezogen.",
 "{0} rare pieces no shop sells. Their drawing data goes into the save with them.": "{0} seltene Teile, die kein Laden verkauft. Ihre Darstellungsdaten kommen mit in den Spielstand.",
-"{0} wears these {1} pieces when you save": "{0} trägt diese {1} Teile, wenn du speicherst"
+"{0} wears these {1} pieces when you save": "{0} trägt diese {1} Teile, wenn du speicherst",
+"What it adds": "Was dazukommt",
+"Clothes the game hasn’t given the character": "Kleidung, die das Spiel der Figur nicht gegeben hat",
+"Pieces marked “Not tested yet”, worn an untested way": "Teile mit „Noch nicht getestet“, auf ungetestete Weise getragen",
+"Untested ways of wearing a piece, and untested names": "Ungetestete Trageweisen und ungetestete Namen",
+"Put on or take off an item by its code": "Einen Gegenstand per Code anziehen oder ausziehen",
+"Add an item by a code the game has never written": "Einen Gegenstand per Code hinzufügen, den das Spiel nie geschrieben hat",
+"More than one hairstyle in one edit": "Mehr als eine Frisur in einer Bearbeitung",
+"Hairstyles, hair colours and beards": "Frisuren, Haarfarben und Bärte",
+"Keep one nail polish, or go natural": "Einen Nagellack behalten, oder natürlich",
+"Play as Mandy, Vicki, Sexyy Red or Valentina": "Als Mandy, Vicki, Sexyy Red oder Valentina spielen",
+"Another character’s face, hair and body, or the player model": "Gesicht, Haare und Körper einer anderen Figur, oder das Spielermodell",
+"Any look piece on a character": "Jedes Look-Teil auf einem Charakter",
+"Guns a character doesn’t have": "Waffen, die eine Figur nicht hat"
 }

@@ -10740,5 +10740,18 @@
 "{0} pieces were left out": "{0} kledingstukken zijn weggelaten",
 "{0} pieces. They go on with this save.": "{0} kledingstukken. Ze worden met deze save aangetrokken.",
 "{0} rare pieces no shop sells. Their drawing data goes into the save with them.": "{0} zeldzame kledingstukken die geen winkel verkoopt. Hun weergavegegevens gaan mee in de save.",
-"{0} wears these {1} pieces when you save": "{0} draagt deze {1} kledingstukken als je opslaat"
+"{0} wears these {1} pieces when you save": "{0} draagt deze {1} kledingstukken als je opslaat",
+"What it adds": "Wat het toevoegt",
+"Clothes the game hasn’t given the character": "Kleding die de game het personage niet heeft gegeven",
+"Pieces marked “Not tested yet”, worn an untested way": "Stukken met „Nog niet getest”, op een niet-geteste manier gedragen",
+"Untested ways of wearing a piece, and untested names": "Ongeteste draagwijzen en ongeteste namen",
+"Put on or take off an item by its code": "Een item via zijn code aantrekken of uittrekken",
+"Add an item by a code the game has never written": "Een item toevoegen met een code die het spel nooit heeft geschreven",
+"More than one hairstyle in one edit": "Meer dan één kapsel in één bewerking",
+"Hairstyles, hair colours and beards": "Kapsels, haarkleuren en baarden",
+"Keep one nail polish, or go natural": "Eén nagellak houden, of natuurlijk",
+"Play as Mandy, Vicki, Sexyy Red or Valentina": "Speel als Mandy, Vicki, Sexyy Red of Valentina",
+"Another character’s face, hair and body, or the player model": "Het gezicht, het haar en het lichaam van een ander personage, of het spelermodel",
+"Any look piece on a character": "Elk look-onderdeel op een personage",
+"Guns a character doesn’t have": "Wapens die een personage niet heeft"
 }

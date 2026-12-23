@@ -10740,5 +10740,18 @@
 "{0} pieces were left out": "{0}개가 제외되었습니다",
 "{0} pieces. They go on with this save.": "{0}개. 이 세이브와 함께 입습니다.",
 "{0} rare pieces no shop sells. Their drawing data goes into the save with them.": "어느 상점에서도 팔지 않는 희귀 아이템 {0}개. 표시 데이터도 함께 세이브에 들어갑니다.",
-"{0} wears these {1} pieces when you save": "저장하면 {0}이(가) 이 {1}개를 입습니다"
+"{0} wears these {1} pieces when you save": "저장하면 {0}이(가) 이 {1}개를 입습니다",
+"What it adds": "추가되는 것",
+"Clothes the game hasn’t given the character": "게임이 캐릭터에게 주지 않은 옷",
+"Pieces marked “Not tested yet”, worn an untested way": "“아직 테스트 안 됨” 아이템을 테스트되지 않은 방식으로 입기",
+"Untested ways of wearing a piece, and untested names": "테스트되지 않은 입는 방식과 이름",
+"Put on or take off an item by its code": "코드로 아이템을 입히거나 벗기기",
+"Add an item by a code the game has never written": "게임이 쓴 적 없는 코드로 아이템 추가",
+"More than one hairstyle in one edit": "한 번의 편집에서 여러 헤어스타일",
+"Hairstyles, hair colours and beards": "헤어스타일, 머리 색상, 수염",
+"Keep one nail polish, or go natural": "매니큐어 하나만 남기기, 또는 자연 그대로",
+"Play as Mandy, Vicki, Sexyy Red or Valentina": "Mandy, Vicki, Sexyy Red, Valentina로 플레이",
+"Another character’s face, hair and body, or the player model": "다른 캐릭터의 얼굴, 머리, 몸 또는 플레이어 모델",
+"Any look piece on a character": "캐릭터에게 어떤 외형 파츠든",
+"Guns a character doesn’t have": "캐릭터에게 없는 무기"
 }

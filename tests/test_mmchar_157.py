@@ -387,7 +387,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('|wardrobe_experimental_off|', a)
         self.assertIn('save_glitch_no_looks:', a)
         self.assertIn('|look_layout|glitch_no_looks)$', a)
-        self.assertIn("${go('tools', 'Tools & hair')} <span>(Character glitches)</span>", self._fn_body('wdExpPanel'))
+        self.assertIn('data-sub="tools"><span>Any look piece on a character</span><small>Tools &amp; hair</small>', self._fn_body('wdExpPanel'))
 
     def test_gated(self):
         self.assertIn("if (!MC_UNDO.has(a) && !wdExp()) return;", self.block)
@@ -422,7 +422,7 @@ class Wiring(unittest.TestCase):
                'Character glitch, put on (Lucia)', 'Character glitch, taken off (Jason)',
                'Character glitches are experimental: turn on Experimental options at the top of Wardrobe and gear first.',
                'Character glitches found no look of this character in this save that it can change, so nothing was put on. Play past the start of the Prologue, save in the game and download the save again.',
-               'Put any look piece on a character, or swap the player model:', '(Character glitches)',
+               'Any look piece on a character',
                'Puts any look piece on Lucia: Jason’s tattoos and clothes, hair other characters wear. It goes into every one of her looks. A hairstyle added replaces her hair (not tested in the game yet).',
                'Puts any look piece on Jason: Lucia’s tattoos and clothes, hair other characters wear. It goes into every one of his looks. A hairstyle added replaces his hair (not tested in the game yet).',
                'A hairstyle or colour picked here takes the place of the one worn now. Pictures are Save Garage’s own 3D shots of the hair where it has one. Colours are close guesses from their names.']

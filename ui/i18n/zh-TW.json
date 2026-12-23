@@ -10740,5 +10740,18 @@
 "{0} pieces were left out": "有 {0} 件未加入",
 "{0} pieces. They go on with this save.": "{0} 件。隨這個存檔一起穿上。",
 "{0} rare pieces no shop sells. Their drawing data goes into the save with them.": "{0} 件商店不販售的稀有單品。它們的顯示資料會一起寫入存檔。",
-"{0} wears these {1} pieces when you save": "儲存後，{0}會穿上這 {1} 件"
+"{0} wears these {1} pieces when you save": "儲存後，{0}會穿上這 {1} 件",
+"What it adds": "它會增加什麼",
+"Clothes the game hasn’t given the character": "遊戲未給過角色的衣物",
+"Pieces marked “Not tested yet”, worn an untested way": "標有「尚未測試」的衣物，以未經測試的穿法穿著",
+"Untested ways of wearing a piece, and untested names": "未經測試的穿法和未經測試的名稱",
+"Put on or take off an item by its code": "按代碼穿上或脫下物品",
+"Add an item by a code the game has never written": "用遊戲從未寫入過的代碼新增物品",
+"More than one hairstyle in one edit": "一次編輯中多個髮型",
+"Hairstyles, hair colours and beards": "髮型、髮色和鬍鬚",
+"Keep one nail polish, or go natural": "保留一款指甲油，或改回自然指甲",
+"Play as Mandy, Vicki, Sexyy Red or Valentina": "扮演 Mandy、Vicki、Sexyy Red 或 Valentina",
+"Another character’s face, hair and body, or the player model": "另一個角色的臉、頭髮和身體，或玩家模型",
+"Any look piece on a character": "為角色加上任何造型部件",
+"Guns a character doesn’t have": "角色沒有的武器"
 }

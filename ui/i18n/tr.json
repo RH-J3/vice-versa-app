@@ -10740,5 +10740,18 @@
 "{0} pieces were left out": "{0} parça dışarıda bırakıldı",
 "{0} pieces. They go on with this save.": "{0} parça. Bu kayıtla birlikte giyilir.",
 "{0} rare pieces no shop sells. Their drawing data goes into the save with them.": "Hiçbir mağazanın satmadığı {0} nadir parça. Görüntüleme verileri de onlarla birlikte kayda girer.",
-"{0} wears these {1} pieces when you save": "{0}, kaydettiğinde bu {1} parçayı giyer"
+"{0} wears these {1} pieces when you save": "{0}, kaydettiğinde bu {1} parçayı giyer",
+"What it adds": "Neler ekler",
+"Clothes the game hasn’t given the character": "Oyunun karaktere vermediği giysiler",
+"Pieces marked “Not tested yet”, worn an untested way": "Denenmemiş şekilde giyilen, “Henüz denenmedi” olarak işaretli parçalar",
+"Untested ways of wearing a piece, and untested names": "Denenmemiş giyiliş şekilleri ve denenmemiş adlar",
+"Put on or take off an item by its code": "Bir eşyayı koduyla giy veya çıkar",
+"Add an item by a code the game has never written": "Oyunun hiç yazmadığı bir kodla eşya ekle",
+"More than one hairstyle in one edit": "Tek düzenlemede birden fazla saç stili",
+"Hairstyles, hair colours and beards": "Saç stilleri, saç renkleri ve sakallar",
+"Keep one nail polish, or go natural": "Bir ojeyi tutun veya doğal bırakın",
+"Play as Mandy, Vicki, Sexyy Red or Valentina": "Mandy, Vicki, Sexyy Red veya Valentina olarak oynayın",
+"Another character’s face, hair and body, or the player model": "Başka bir karakterin yüzü, saçı ve vücudu ya da oyuncu modeli",
+"Any look piece on a character": "Bir karakterde herhangi bir görünüm parçası",
+"Guns a character doesn’t have": "Karakterin sahip olmadığı silahlar"
 }

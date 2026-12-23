@@ -10740,5 +10740,18 @@
 "{0} pieces were left out": "Đã bỏ qua {0} món",
 "{0} pieces. They go on with this save.": "{0} món. Chúng được mặc cùng bản lưu này.",
 "{0} rare pieces no shop sells. Their drawing data goes into the save with them.": "{0} món hiếm không cửa hàng nào bán. Dữ liệu hiển thị của chúng được ghi vào bản lưu cùng với chúng.",
-"{0} wears these {1} pieces when you save": "{0} sẽ mặc {1} món này khi bạn lưu"
+"{0} wears these {1} pieces when you save": "{0} sẽ mặc {1} món này khi bạn lưu",
+"What it adds": "Tính năng được thêm",
+"Clothes the game hasn’t given the character": "Quần áo mà game chưa tặng cho nhân vật",
+"Pieces marked “Not tested yet”, worn an untested way": "Các món “Chưa được kiểm tra”, mặc theo cách chưa được kiểm tra",
+"Untested ways of wearing a piece, and untested names": "Cách mặc và tên chưa được kiểm tra",
+"Put on or take off an item by its code": "Mặc hoặc cởi một món đồ theo mã của nó",
+"Add an item by a code the game has never written": "Thêm món đồ bằng mã mà game chưa bao giờ ghi",
+"More than one hairstyle in one edit": "Nhiều kiểu tóc trong một lần chỉnh sửa",
+"Hairstyles, hair colours and beards": "Kiểu tóc, màu tóc và râu",
+"Keep one nail polish, or go natural": "Giữ một màu sơn móng tay, hoặc để tự nhiên",
+"Play as Mandy, Vicki, Sexyy Red or Valentina": "Vào vai Mandy, Vicki, Sexyy Red hoặc Valentina",
+"Another character’s face, hair and body, or the player model": "Khuôn mặt, tóc và cơ thể của nhân vật khác, hoặc mô hình người chơi",
+"Any look piece on a character": "Bất kỳ món ngoại hình nào trên nhân vật",
+"Guns a character doesn’t have": "Súng mà nhân vật không có"
 }
