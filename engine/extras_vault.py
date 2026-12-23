@@ -14,15 +14,16 @@ Nothing here writes a save or the cloud. Putting a save back stays upstream's pu
 import money
 import savedit
 
-# headline stats, by the label the game gives them (gamelabels): shown on the timeline when the save has them
-HEADLINE = ('Time played', 'Total play time', '100% completion', 'Missions passed', 'Story missions passed',
-            'Vehicles stolen', 'Cars stolen', 'People killed', 'Kills', 'Times wanted', 'Distance traveled')
+# headline stats, by the label the game gives them (gamelabels): first in the recap when the save has them
+HEADLINE = ('TIME PLAYED', 'STORY COMPLETION', '100% COMPLETION', 'TOTAL EARNED', 'CARS STOLEN', 'TIMES WANTED',
+            'ENEMIES KILLED', 'TOTAL DEATHS')
+CODE = 10_000_000       # a whole number this big in a u32 row is a code (the favourite car, food, shop), not an amount
 MONEY_NAME = {'bank': 'Bank (BuckMe)', 'savings': 'Family Savings', 'stash': 'Bed stash', 'cash': 'Cash'}
 WHO = {0: 'Lucia', 1: 'Jason'}
 
 
 def summary(b):
-    out = {'money': {}, 'stats': {}, 'headline': {}, 'cars': None}
+    out = {'money': {}, 'stats': {}, 'headline': {}, 'times': [], 'cars': None}
     try:
         for x in money.scan(b)['items']:
             k = x.get('kind')
@@ -38,8 +39,10 @@ def summary(b):
                 continue
             for r, v in enumerate(G['value']):
                 lab = t['labels'].get('%s:%d' % (G['key'], r))
-                if lab and isinstance(v, (int, float)):
+                if lab and isinstance(v, (int, float)) and not (G['type'] == 'u32' and v >= CODE):
                     out['stats'][lab] = out['stats'].get(lab, 0) + v
+                    if G['type'] == 'int64' and ('TIME' in lab.split(': ')[-1].split() or 'DURATION' in lab):
+                        out['times'].append(lab)             # milliseconds
         out['headline'] = {k: out['stats'][k] for k in HEADLINE if k in out['stats']}
     except Exception as e:
         out['statsProblem'] = type(e).__name__
