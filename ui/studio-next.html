@@ -25,7 +25,7 @@
       <span class="sn-acts" id="sn-acts" hidden>
         <label class="sn-room" title="The room the car stands in (looks only)"><span>Room</span>
           <select id="sn-room" aria-label="Room">
-            <option value="emerald">Emerald hall</option><option value="cove">Bahia House</option>
+            <option value="workshop">Night workshop</option><option value="emerald">Emerald hall</option><option value="cove">Bahia House</option>
             <option value="garage-sunset">Garage · sunset</option><option value="garage-night">Garage · night</option>
             <option value="garage-day">Garage · day</option><option value="studio">Photo studio</option>
             <option value="neon">Neon night</option><option value="sunset">Open sunset</option>
@@ -75,6 +75,7 @@
         <button type="button" class="sn-sc" id="sn-sc-ba" aria-pressed="false" title="Hold to see the car as it came in (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16"/><path d="M4 7h5v10H4zM15 7h5v10h-5z"/></svg><span>Before</span></button>
       </div>
       <div class="sn-scene-pop" id="sn-scene-pop" role="menu" hidden>
+        <button type="button" class="sn-sc-p" data-env="workshop" role="menuitemradio">Night workshop</button>
         <button type="button" class="sn-sc-p" data-env="emerald" role="menuitemradio">Emerald hall</button>
         <button type="button" class="sn-sc-p" data-env="cove" role="menuitemradio">Bahia House</button>
         <button type="button" class="sn-sc-p" data-env="studio" role="menuitemradio">Photo studio</button>
@@ -126,6 +127,7 @@
       <section data-ed>
         <h3>Place</h3>
         <div class="sn-row" role="group" aria-label="Place">
+          <button type="button" class="sn-chip" data-env="workshop" aria-pressed="false">Night workshop</button>
           <button type="button" class="sn-chip" data-env="cove" aria-pressed="false">Bahia House</button>
           <button type="button" class="sn-chip" data-env="garage-sunset" aria-pressed="false">Garage · sunset</button>
           <button type="button" class="sn-chip" data-env="garage-night" aria-pressed="false">Garage · night</button>

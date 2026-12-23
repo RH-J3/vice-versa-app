@@ -30,9 +30,9 @@ d.ellipse((860, 80, 1150, 370), fill='#17181a'); d.ellipse((925, 145, 1085, 305)
 for k in range(5): a = k*1.2566; d.line((1005, 225, 1005+74*math.cos(a), 225+74*math.sin(a)), fill='#6b6a66', width=20)
 fit(d, (850, 385, 1160, 440), 'WHILE YOU WAIT', 'BebasNeue', '#ffc531'); worn(im).save(OUT+'tires.png')
 # 2 round oil sign
-im, d = base(700, 700, '#000000'); d.ellipse((6, 6, 694, 694), fill='#b3221c'); d.ellipse((40, 40, 660, 660), outline='#f4ead2', width=16); fit(d, (110, 250, 590, 430), 'KEYLINE', 'AlfaSlabOne', '#f4ead2'); fit(d, (190, 450, 510, 540), 'MOTOR OIL', 'BebasNeue', '#f4ead2')
+im, d = base(700, 700, '#eadfc3'); d.rectangle((14, 14, 685, 685), outline='#b3221c', width=8); d.ellipse((40, 40, 660, 660), fill='#b3221c'); d.ellipse((66, 66, 634, 634), outline='#f4ead2', width=14); fit(d, (110, 250, 590, 430), 'KEYLINE', 'AlfaSlabOne', '#f4ead2'); fit(d, (190, 450, 510, 540), 'MOTOR OIL', 'BebasNeue', '#f4ead2')
 d.polygon([(350, 95), (300, 185), (400, 185)], fill='#f4ead2'); d.ellipse((296, 150, 404, 240), fill='#f4ead2')
-w = worn(im).convert('RGBA'); m = Image.new('L', im.size, 0); ImageDraw.Draw(m).ellipse((6, 6, 694, 694), fill=255); w.putalpha(m); w.save(OUT+'oil.png')
+worn(im).save(OUT+'oil.png')
 # 3 brakes, 4 no smoking, 5 hours, 6 wash hands, 7 parts
 im, d = base(900, 600, '#e9b51f'); d.rectangle((0, 0, 899, 150), fill='#1b1b1d'); fit(d, (40, 20, 860, 135), 'GULFSIDE', 'BowlbyOne', '#e9b51f'); fit(d, (50, 175, 850, 400), 'BRAKES', 'Bungee', '#1b1b1d'); fit(d, (50, 430, 850, 560), 'SHOCKS & STRUTS', 'BebasNeue', '#a51d17'); worn(im).save(OUT+'brakes.png')
 im, d = base(640, 480, '#eee9de'); d.rectangle((0, 0, 639, 110), fill='#b81f1a'); fit(d, (30, 14, 610, 100), 'DANGER', 'BebasNeue', '#ffffff'); fit(d, (40, 140, 600, 290), 'NO SMOKING', 'BebasNeue', '#1b1b1d'); fit(d, (40, 320, 600, 430), 'FUEL VAPORS', 'BebasNeue', '#1b1b1d'); worn(im, .7).save(OUT+'smoke.png')
@@ -91,12 +91,12 @@ for _ in range(16):                                            # oil: soft dark 
     b = b.filter(ImageFilter.GaussianBlur(s*.16)).point(lambda v: int(v*.62)); o = Image.new('RGBA', b.size, (12, 11, 11, 255)); o.putalpha(b); dec.alpha_composite(o, (max(0, min(W-2*s, int(X(x))-s)), max(0, min(H-2*s, int(Z(z))-s))))
 COL = ['#e8e6df', '#e8e6df', '#e8e6df', '#d9cf4a', '#2fae6a', '#e05aa8', '#2f8fc4', '#c8332a', '#7a4bc0']
 d = ImageDraw.Draw(dec, 'RGBA')
-for _ in range(2600):                                          # spots of paint, thick where cars are sprayed
+for _ in range(820):                                          # spots of paint, thick where cars are sprayed
     if R.random() < .72: a, r = R.random()*6.283, abs(R.gauss(0, 1.5)); x, z = r*math.cos(a)*.9-.4, -2.4+r*math.sin(a)*1.1
     else: x, z = R.uniform(-6, 6), R.uniform(-6.3, 5.8)
-    c = COL[int(R.random()**1.5*len(COL))]; s = (.0034+.013*R.random()**5)*px; c = tuple(int(c[i:i+2], 16) for i in (1, 3, 5)); d.ellipse((X(x)-s, Z(z)-s*R.uniform(.7, 1), X(x)+s, Z(z)+s), fill=c+(R.randint(60, 170),))
-for _ in range(26):                                            # splashes
-    x, z = R.gauss(-.5, 2.2), R.gauss(-2, 2); c = COL[int(R.random()*len(COL))]; c = tuple(int(c[i:i+2], 16) for i in (1, 3, 5)); n = R.randint(20, 70); k = R.uniform(.05, .22)
+    c = COL[int(R.random()**1.5*len(COL))]; s = (.0030+.012*R.random()**6)*px; c = tuple(int(c[i:i+2], 16) for i in (1, 3, 5)); d.ellipse((X(x)-s, Z(z)-s*R.uniform(.7, 1), X(x)+s, Z(z)+s), fill=c+(R.randint(40, 130),))
+for _ in range(15):                                            # splashes
+    x, z = R.gauss(-.5, 2.2), R.gauss(-2, 2); c = COL[int(R.random()*len(COL))]; c = tuple(int(c[i:i+2], 16) for i in (1, 3, 5)); n = R.randint(14, 44); k = R.uniform(.05, .22)
     for _ in range(n): a, r = R.random()*6.3, abs(R.gauss(0, k)); s = R.uniform(.002, .02)*px*(1-r); d.ellipse((X(x+r*math.cos(a))-s, Z(z+r*math.sin(a))-s, X(x+r*math.cos(a))+s, Z(z+r*math.sin(a))+s), fill=c+(R.randint(90, 190),))
 dec.save(OUT+'floor.png', compress_level=3)
 # the night outside, out of focus: haze, low buildings, windows, a strip of neon, street lights

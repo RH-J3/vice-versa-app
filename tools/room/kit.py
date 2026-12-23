@@ -11,7 +11,7 @@ class Room:
         O.wm.read_factory_settings(use_empty=True)
         s.sc = bpy.context.scene; s.VL = bpy.context.view_layer
         s.sc.render.engine = 'CYCLES'; cy = s.cy = s.sc.cycles; cy.device = 'CPU'
-        for k, v in dict(samples=spp, use_adaptive_sampling=True, adaptive_threshold=.02, use_light_tree=True, use_guiding=False,
+        for k, v in dict(samples=spp, use_adaptive_sampling=True, adaptive_threshold=.03, use_light_tree=True, use_guiding=False,
                          max_bounces=8, diffuse_bounces=5, glossy_bounces=3, transmission_bounces=2, sample_clamp_direct=0, sample_clamp_indirect=3,
                          caustics_reflective=False, caustics_refractive=False, use_denoising=True, denoiser='OPENIMAGEDENOISE',
                          denoising_input_passes='RGB_ALBEDO_NORMAL', denoising_prefilter='ACCURATE', tile_size=4096).items(): setattr(cy, k, v)
