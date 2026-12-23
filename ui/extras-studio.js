@@ -261,6 +261,8 @@
     b.className = 'vv-sn-btn';
     b.title = 'Open this in Vice Studio, here in this page: the garage showroom, light sweep, camera views, wallpapers and Photo mode (best in a recent Chrome or Edge)';
     b.setAttribute('style', style);
+    // the Wardrobe has its Lighting and Photo mode buttons in that corner: there it goes under the HD badge
+    if (host.closest('.wdx')) Object.assign(b.style, {top: '58px', left: 'auto', right: '10px'});
     b.innerHTML = '<b aria-hidden="true">✦</b><span>Vice Studio</span>';
     b.addEventListener('click', e => {
       e.stopPropagation();

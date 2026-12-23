@@ -118,7 +118,7 @@
     },
     npcswap: p => [part([$('.ns-pick', p), $('.bs-link', p)], {title: 'Pick a character', full: true}), ...parts(p, '.ns-hash, .ns-addc, .ns-adv', {group: 'More'}), ...parts(p, '.ns-page > .wd3-fold', {group: HELP})].map(r => r && Object.assign(r, {face: who(p)})),
     wardrobe: p => {
-      if (H().S.wd?.sub === 'editor') return [];      // the Outfit editor is one tool with lists of its own: it gets the whole width
+      if (['editor', 'fursuit'].includes(H().S.wd?.sub)) return [];      // the Outfit editor and the Fursuit are one tool each, with lists of their own: they get the whole width
       const views = $$('.wd3-view', p), w = who(p);
       const own = views.length ? views.map(b => press(b, $('.wd-stage-card', p), {full: true, title: words($('.wd3-view-lbl', b) || b), val: $('.wd3-view-n', b)?.textContent.trim() || ''}))
         : $('.wd-tools-grid', p) ? [...parts(p, '.wd-tools-grid > .wd-tool-sec, .wd-fixes-wrap > *')]
