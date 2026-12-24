@@ -29,7 +29,7 @@ export const STYLE = Object.freeze({
 
 // what the game's barber shows of a style and its file does not, by the number of its model. wave, round, full, from, locks,
 // lock, start, open: as above; back, drop, braid: the strand groups that are tied back, that aren't there, that are a braid on
-// each side; twin: those that are on the other side too; side: where a long fringe goes (1: her left); bangs: how far to the
+// each side; keep: those that lie as they should already; twin: those that are on the other side too; side: where a long fringe goes (1: her left); bangs: how far to the
 // sides a fringe reaches that the file hasn't got; loose: how many threads hang at each temple; curl: a curl on the forehead
 export const WORN = Object.freeze({
   '1f496f23cc8de840': {wave: [0.007, 0.095], lock: 0.55},                                                             // shoulder length, wavy, side part
@@ -38,6 +38,8 @@ export const WORN = Object.freeze({
   'eddbdd0766d3476c': {wave: [0.007, 0.075], lock: 0.5, drop: [8], braid: [0]},                                       // beachy waves, a thin braid on each side
   '3dde3871f802fa51': {wave: [0.012, 0.085], round: 0.9, locks: 420, lock: 0.5, full: 0.05, from: 0.05, to: -0.12},   // voluminous curls
   'ab0d25a16723552c': {wave: [0.008, 0.065], lock: 0.55},                                                             // wavy topknot
+  'dba56f30c792b3f4': {few: 200},                                                                                     // big loose curls: a hair that falls over the brow
+  'ea1885aab2f4e2a3': {keep: [4]},                                                                                    // straight, middle part, clipped back: the short hairs at its edge
   '2c16103bde9d60a6': {wave: [0.005, 0.10], bangs: 0.62},                                                             // long, wavy, choppy bangs
   '73c4f48dea48b35b': {wave: [0.0075, 0.030], round: 1, locks: 260, lock: 0.8, start: 0.02},                          // long curly ponytail
   'aa495814bccb6db9': {wave: [0.010, 0.075], lock: 0.5, braid: [3]},                                                  // wavy high ponytail, braids
@@ -62,8 +64,8 @@ const chance = n => { let x = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); x = Math.im
 export const pieceOf = key => { const w = WORN[key]?.wave; return w && w[0] > 0.0045 ? w[1] / 7 : undefined; };
 
 // groups: the strands of each line object, [{p: Float32Array of points from the root on}]; head: viewer-fit.js headShape();
-// eye: where the character's left eye is; key: the number of the style's model. Answers {back, parted, cut, locks}
-export async function styled(groups, head, {eye, key = '', yieldFn = async () => {}, look = {...STYLE, ...WORN[key]}} = {}) {
+// eye: where the character's left eye is; key: the number of the style's model; few: as in strays(). Answers {back, parted, cut, locks, few, last}
+export async function styled(groups, head, {eye, key = '', few = 0, yieldFn = async () => {}, look = {...STYLE, ...WORN[key]}} = {}) {
   const out = {back: 0, parted: 0, cut: 0, locks: 0}, zc = eye[2] - 0.083, all = [], go = g => (look.side || {})[g] || 0;
   for (const g of look.drop || []) if (groups[g]) groups[g].length = 0;
   for (const g of look.twin || []) for (const s of (groups[g] || []).slice()) groups[g].push({...s, p: s.p.map((x, i) => (i % 3 ? x : -x))});
@@ -71,7 +73,7 @@ export async function styled(groups, head, {eye, key = '', yieldFn = async () =>
   if (look.curl != null) curl(groups, head, eye, zc);
   const bend = groups.map(turns);
   if (look.back) out.back = await tieBack(look.back.map(g => groups[g] || []), groups.filter((l, g) => !look.back.includes(g) && bend[g] < look.tight).map(l => l.filter(s => lies(s, head, eye) && s.p[s.p.length - 1] < eye[2] - 0.1)), yieldFn);
-  for (let g = 0; g < groups.length; g++) if (bend[g] < look.tight) for (const s of groups[g]) { s.of = g; s.to = go(g); all.push(s); }
+  for (let g = 0; g < groups.length; g++) if (bend[g] < look.tight && !look.keep?.includes(g)) for (const s of groups[g]) { s.of = g; s.to = go(g); all.push(s); }
   if (look.bangs || look.loose) letFall(all, head, eye, zc, look);
   // the length along each strand
   for (let i = 0; i < all.length; i++) {
@@ -94,7 +96,24 @@ export async function styled(groups, head, {eye, key = '', yieldFn = async () =>
   out.locks = await gather(hang, look, yieldFn);
   for (let i = 0; i < hang.length; i++) { spread(hang[i], head, eye, zc, look); if (i % 2000 === 1999) await yieldFn(); }
   for (const s of all) { delete s.l; delete s.id; delete s.lead; delete s.to; delete s.of; delete s.laid; }
+  if (few) { const pass = high => strays(groups, eye, zc, look.few || few, high); out.few = pass(0.06) + pass(0.069); out.last = () => pass(0.069); }      // (last: once more, when loose hair has come down)
   return out;
+}
+
+// single hairs that end up across the forehead (long ones that fly over the head, a few of the hairline's) look like scratches there: left out, up to `few` of
+// them. More than that is a fringe. high: how far over the eyes the forehead ends (metres)
+function strays(groups, eye, zc, few, high) {
+  const over = groups.map(l => l.filter(({p}) => {
+    let long = 0, on = false;
+    for (let k = 3; k < p.length; k += 3) {
+      long += Math.hypot(p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]);
+      for (let t = 0; t < 1 && !on; t += 0.25) { const y = mix(p[k + 1], p[k - 2], t); on = y < p[1] - 0.004 && y > eye[1] - 0.02 && y < eye[1] + high && Math.abs(mix(p[k], p[k - 3], t)) < 0.055 && mix(p[k + 2], p[k - 1], t) - zc > 0.05; }
+    }
+    return on && long > 0.035;
+  })), n = over.reduce((a, l) => a + l.length, 0);
+  if (!n || n > few) return 0;
+  over.forEach((l, g) => { if (l.length) { const gone = new Set(l), left = groups[g].filter(s => !gone.has(s)); groups[g].length = 0; for (const s of left) groups[g].push(s); } });
+  return n;
 }
 
 // how much the strands of a group turn on their way, radians a metre

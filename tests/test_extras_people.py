@@ -3,6 +3,7 @@
 bumps of a cloth are lit (viewer-look.js fixTangents), hair that lies on the head and falls over the shoulders
 (viewer-fit.js) and is worn, not hung up (viewer-style.js), grown eyebrows (viewer-brow.js), the muscles of the standing pose (viewer-muscle.js) and which fabric a
 piece is made of (viewer-cloth.js). Made-up shapes only, in Node with the page's own three.js; no page, no graphics card."""
+import json
 import unittest
 
 from test_wardrobe3d_viewer import NODE, OURS, UI, WD, Sandbox, node, url
@@ -202,13 +203,34 @@ console.log(JSON.stringify({none: none === null, left: left / p.count, x: [box.m
             self.assertTrue((UI / 'cloth' / f'{f}.webp').is_file(), f)
 
 
+# a skin with two eyes open in it (from 5 mm under the middle of the ball to 3 mm over it), the balls behind it and a mouth
+FACE = '''
+const THREE = await import('three');
+const L = await import(%s), C = await import(%s), isSkin = m => /_210fbc6a$/.test(m?.name || '');
+const skinned = (g, name, more = {}) => { const o = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({name, ...more})), b = new THREE.Bone(); o.add(b); o.updateMatrixWorld(true); o.bind(new THREE.Skeleton([b])); return o; };
+const shape = (p, i) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (i) g.setIndex(i); return g; };
+function face(eye) {
+  const p = [], ix = [], b = [], k = (i, j) => i * 57 + j, ball = new THREE.SphereGeometry(0.014, 24, 16).getAttribute('position').array, root = new THREE.Group();
+  for (const side of [1, -1]) {
+    const from = p.length / 3;
+    for (let i = 0; i < 65; i++) for (let j = 0; j < 57; j++) { const x = (i - 32) / 2000, y = (j - 28) / 2000, z = Math.sqrt(Math.max(1e-6, 0.0143 ** 2 - x * x - y * y)); p.push(side * (eye[0] + x), eye[1] + y, eye[2] + (Math.hypot(x, y) < 0.0135 ? z : 0.0048)); }
+    for (let i = 0; i < 64; i++) for (let j = 0; j < 56; j++) { const x = (i - 31.5) / 2, y = (j - 27.5) / 2, s = Math.max(0, 1 - (x / 11) ** 2); if (y > -5 * s && y < 3 * s) continue; ix.push(from + k(i, j), from + k(i + 1, j), from + k(i, j + 1), from + k(i + 1, j), from + k(i + 1, j + 1), from + k(i, j + 1)); }
+    for (let i = 0; i < ball.length; i += 3) b.push(ball[i] + side * eye[0], ball[i + 1] + eye[1], ball[i + 2] + eye[2]);
+  }
+  const skin = skinned(shape(p, ix), 'x/shader00_210fbc6a'), eyes = skinned(shape(b), 'x/shader00_89a1cf72'), mouth = skinned(shape([0, 0.55, 0.1, 0.01, 0.55, 0.1, 0, 0.56, 0.1]), 'x/shader00_210fbc6a', {aoMap: new THREE.Texture()});
+  root.add(skin, eyes, mouth); root.updateMatrixWorld(true);
+  return {root, skin, eyes, mouth};
+}
+''' % (url('viewer-look.js'), url('viewer-coat.js'))
+
+
 @unittest.skipUnless(NODE, 'node is not installed')
 class Eyes(unittest.TestCase):
     def test_the_upper_lid_goes_down_round_the_ball_and_takes_its_lashes_along(self):
         with Sandbox() as d:
             out = node('''
 const THREE = await import('three');
-const B = await import(%s), C = await import(%s), H = await import(%s);
+const B = await import(%s), L = await import(%s), H = await import(%s);
 const eye = [0.03, 0.6, 0.086], R = 0.014, at = [];
 // skin round both eyes: points on a shell just off the ball, but where the eye is open
 for (const side of [1, -1]) for (let y = -9; y <= 12; y++) for (let x = -10; x <= 14; x += 2) { const Y = y / 1000, X = x / 1000, r = 0.0144; if (X * X + Y * Y > 0.0138 ** 2 || (y > -5 && y < 3)) continue; at.push(side * (eye[0] + X), eye[1] + Y, eye[2] + Math.sqrt(r * r - X * X - Y * Y)); }
@@ -220,7 +242,7 @@ const root = new THREE.Group(), skin = skinned(g, 'skin'), eyes = skinned(eg, 'e
 const was = [...g.getAttribute('position').array], drop = 0.07, n = B.lowerLids(THREE, root, m => m.name === 'skin', eye, drop), now = g.getAttribute('position').array;
 const far = (a, i) => Math.hypot(Math.abs(a[i]) - eye[0], a[i + 1] - eye[1], a[i + 2] - eye[2]), dy = f => { let l = 0; for (let i = 0; i < was.length; i += 3) if (f((Math.abs(was[i]) - eye[0]) * 1000, (was[i + 1] - eye[1]) * 1000)) l = Math.max(l, was[i + 1] - now[i + 1]); return l * 1000; };
 let off = 0; for (let i = 0; i < was.length; i += 3) off = Math.max(off, Math.abs(far(was, i) - far(now, i)));
-const balls = C.eyeballs(THREE, eyes);
+const balls = L.eyeballs(THREE, eyes);
 // lashes: 6 mm long, on both edges of the opening
 const lash = (wide, up) => { const p = [], q = []; for (const side of [1, -1]) for (let i = 0; i < 40; i++) { const X = (-10 + 24 * i / 39) / 1000 * wide, k = p.length / 3, y = up ? 0.0042 - Math.abs(X - 0.002) * 0.3 : -0.005; for (let s = 0; s < 4; s++) { p.push(side * (eye[0] + X), eye[1] + y + (up ? 1 : -1) * 0.001 * s, eye[2] + 0.0157 - Math.abs(X - 0.002) * 0.4 + 0.0017 * s); if (s) q.push(k + s - 1, k + s); } } return [p, q]; };
 const line = l => { const g = new THREE.BufferGeometry(), p = [], q = []; for (const [a, b] of l) { const k = p.length / 3; p.push(...a); q.push(...b.map(i => i + k)); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(q); const o = new THREE.LineSegments(g); o.name = 'lashes_1'; return o; };
@@ -228,8 +250,8 @@ const o = line([lash(1, true), lash(1, false)]), kept = B.shapeLashes(THREE, o, 
 for (let i = 0; i < p.count; i += P) { const up = p.getY(i) > eye[1] - 0.001 ? 0 : 1; long[up].push(Math.hypot(p.getX(i + P - 1) - p.getX(i), p.getY(i + P - 1) - p.getY(i), p.getZ(i + P - 1) - p.getZ(i)) * 1000); if (!up) roots.push((p.getY(i) - eye[1]) * 1000); }
 const mean = l => l.reduce((a, b) => a + b, 0) / l.length, band = line([lash(1.9, true)]);
 console.log(JSON.stringify({n, off, edge: dy((x, y) => y === 3 || (x > -4 && x < 8 && y < 5 && y > 2.5)), corner: dy(x => x < -11 || x > 15), above: dy((x, y) => y > 11), under: dy((x, y) => y < 0),
-  ball: [balls[0].x, balls[0].y, balls[0].w, balls[1].x], lid: C.lidUnder(THREE, eyes, balls[0], m => m.name === 'skin'), kept, long: long.map(mean), top: Math.max(...roots), thick: [c.getW(1), c.getW(P - 1)], slot: H.slotOf(o),
-  brows: [B.shapeLashes(THREE, band, H.lineIndex(band)), H.slotOf(band)]}));''' % (url('viewer-brow.js'), url('viewer-coat.js'), url('viewer-hair.js')), d)
+  ball: [balls[0].x, balls[0].y, balls[0].w, balls[1].x], kept, long: long.map(mean), top: Math.max(...roots), thick: [c.getW(1), c.getW(P - 1)], slot: H.slotOf(o),
+  brows: [B.shapeLashes(THREE, band, H.lineIndex(band)), H.slotOf(band)]}));''' % (url('viewer-brow.js'), url('viewer-look.js'), url('viewer-hair.js')), d)
         self.assertGreater(out['n'], 10)
         self.assertLess(out['off'], 1e-6, 'the lid stays on the ball')
         self.assertAlmostEqual(out['edge'], 0.07 * 14, delta=0.12)
@@ -237,11 +259,53 @@ console.log(JSON.stringify({n, off, edge: dy((x, y) => y === 3 || (x > -4 && x <
         self.assertLess(out['above'], 0.1, 'and so does the crease')
         for got, want in zip(out['ball'], (0.03, 0.6, 0.014, -0.03)):
             self.assertAlmostEqual(got, want, delta=2e-4)
-        self.assertAlmostEqual(out['lid'], 5, delta=0.6)
         self.assertGreater(out['long'][0], out['long'][1] * 1.7, 'the lower lashes are short')
         self.assertAlmostEqual(out['top'], 4.2 - 0.07 * 15.7, delta=0.25, msg='the upper ones went down with the lid')
         self.assertGreater(out['thick'][0], out['thick'][1] * 2.5, 'they end in a point')
         self.assertEqual([out['slot'], out['brows']], ['lashes', [0, 'brows']])
+
+    def test_eyes_and_mouth_go_where_the_face_has_them(self):
+        with Sandbox() as d:
+            out = node(FACE + '''
+// the file has the eyes and the mouth where another face has them; the lids of this one are open from 5 mm under to 3 mm over ITS balls
+const {root, eyes, mouth} = face([0.03, 0.6, 0.086]), far = [0.004, -0.006, -0.003], there = [0.034, 0.594, 0.083], to = [...there, -0.033, 0.595, 0.083, 0.001, 0.002, -0.004];
+const {root: right} = face(there), old = [...mouth.geometry.getAttribute('position').array], n = L.seat(THREE, root, Float32Array.from(to)), b = L.eyeballs(THREE, eyes), now = mouth.geometry.getAttribute('position').array;
+const lids = C.lidLines(THREE, right.children[1], L.eyeballs(THREE, right.children[1]), isSkin).map(v => [v.x, v.y]);
+console.log(JSON.stringify({n, balls: b.map(v => [v.x, v.y, v.z, v.w]), mouth: [0, 1, 2].map(k => now[k] - old[k]), lids, none: [L.seat(THREE, root, null), L.seat(THREE, root, [1, 2])]}));''', d)
+        self.assertEqual(out['n'], 2)
+        for got, want in zip(out['balls'], ((0.034, 0.594, 0.083, 0.014), (-0.033, 0.595, 0.083, 0.014))):
+            for a, b in zip(got, want):
+                self.assertAlmostEqual(a, b, delta=1e-5)
+        for got, want in zip(out['mouth'], (0.001, 0.002, -0.004)):
+            self.assertAlmostEqual(got, want, delta=1e-6)
+        self.assertEqual(len(out['lids']), 18)
+        for low, high in (out['lids'][4], out['lids'][13]):
+            self.assertAlmostEqual(low, -5, delta=0.35)
+            self.assertAlmostEqual(high, 3, delta=0.35)
+        for low, high in (out['lids'][0], out['lids'][9]):
+            self.assertEqual(low, high, 'shut beside the eye')
+        self.assertEqual(out['none'], [0, 0])
+
+    def test_an_eye_turns_about_its_own_middle(self):
+        with Sandbox() as d:
+            out = node(FACE + '''
+// the bones are where another face has its eyes: 7 mm off. The head is turned, and the whole figure as well
+const bone = (name, x, y, z, up) => { const b = new THREE.Bone(); b.name = name; up.add(b); up.updateWorldMatrix(true, false); b.position.copy(up.worldToLocal(new THREE.Vector3(x, y, z))); b.updateWorldMatrix(true, true); return b; };
+const {root, eyes} = face([0.03, 0.6, 0.086]), hip = bone('hip', 0, 0, 0, root), head = bone('SKEL_Head', 0, 0.55, 0.015, hip), el = bone('FB_L_Eyeball', 0.034, 0.595, 0.083, head), er = bone('FB_R_Eyeball', -0.034, 0.595, 0.083, head);
+root.updateMatrixWorld(true); eyes.bind(new THREE.Skeleton([head, el, er]));
+const inv = eyes.skeleton.boneInverses, at = (b, i, p) => p.applyMatrix4(new THREE.Matrix4().multiplyMatrices(b.matrixWorld, inv[i])), ball = () => new THREE.Vector3(0.03, 0.6, 0.086);
+const base = {root, meshes: [eyes], bones: new Map([['FB_L_Eyeball', el], ['FB_R_Eyeball', er]])}, cam = new THREE.PerspectiveCamera(), turned = {value: [new THREE.Vector2(), new THREE.Vector2()]};
+const src = (await import('node:fs')).readFileSync(%s, 'utf8'), gaze = new Function('THREE', 'v', 'L', 'Co', 'turnedBy', 'p', src.slice(src.indexOf('  const LOOK = {side'), src.indexOf('  // ---- a frame of the view')) + '; return gaze;')(THREE, {base}, L, C, turned, new THREE.Vector3());
+hip.rotation.set(0.1, 0.5, 0); root.rotation.y = 0.4; root.updateMatrixWorld(true);
+const want = at(head, 0, ball()), rest = el.quaternion.clone(), was = el.position.clone(), off = [];
+for (const c of [[1, 0.5, 1.5], [0.8, 0.5, 1.2], [1.4, 0.6, 1]]) for (let i = 0; i < 2; i++) { cam.position.set(...c); gaze(cam, i * 50, false); const b = at(el, 1, ball()), f = at(el, 1, ball().add(new THREE.Vector3(0, 0, 0.014))).sub(b).normalize(); off.push([b.distanceTo(want), f.angleTo(cam.position.clone().sub(b).normalize()), ...turned.value[0].toArray()]); }
+// a new pose puts the bone back: that is its rest again
+el.quaternion.copy(rest); el.position.copy(was); root.updateMatrixWorld(true); gaze(cam, 0, false);
+console.log(JSON.stringify({off, again: at(el, 1, ball()).distanceTo(want)}));''' % json.dumps(str(WD / 'viewer-live.js')), d)
+        for step, past, side, up in out['off'] + [[out['again'], 0, 0, 0]]:
+            self.assertLess(step, 1e-6, 'the ball stays behind its lids')
+            self.assertLess(past, 0.03, 'and looks at whoever looks')
+        self.assertGreater(max(abs(x[2]) for x in out['off']), 0.1)
 
 
     def test_the_line_where_the_lips_meet_is_found(self):
@@ -297,6 +361,17 @@ console.log(JSON.stringify({a, low: Math.min(...mid), high: Math.max(...mid), ga
         self.assertLess(out['high'], 0.055)
         self.assertGreater(out['gap'], 0.03, 'it ends in points, with the forehead between them')
         self.assertTrue(out['same'], 'what is braided stays as the file has it')
+
+    def test_single_hairs_over_the_forehead_are_left_out_a_fringe_is_not(self):
+        out = node(WORN + '''
+// from the crown over the front of the head and down in front of the forehead, this far to the side
+const fly = x => { const p = []; for (let i = 0; i < 24; i++) { const b = 0.2 + 1.05 * i / 23, r = 0.097; p.push(x * i / 23, 0.6 + Math.cos(b) * r, Math.sin(b) * r); } return {p: new Float32Array(p)}; };
+const run = async (n, few) => { const back = [], loose = []; for (let i = 0; i < 200; i++) back.push(hair(1.6 + 3 * i / 199, 0.6, 0.2)); for (let i = 0; i < n; i++) loose.push(fly(-0.04 + 0.08 * i / Math.max(1, n - 1)));
+  const o = await Hs.styled([back, loose], head, {eye, few, look: {...Hs.STYLE, full: 0, wave: [0, 1], lock: 0, down: 0, short: 1}}); return [o.few || 0, back.length, loose.length]; };
+console.log(JSON.stringify({some: await run(8, 26), off: await run(8, 0), fringe: await run(90, 26)}));''')
+        self.assertEqual(out['some'], [8, 200, 0], 'eight single hairs go, the others stay')
+        self.assertEqual(out['off'], [0, 200, 8], 'only when asked for: the own cuts are drawn as they are')
+        self.assertEqual(out['fringe'], [0, 200, 90], 'more than that is a fringe')
 
     def test_long_hair_gathers_in_locks_and_swings_as_much_as_the_style_does(self):
         out = node(WORN + '''

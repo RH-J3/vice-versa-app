@@ -55,6 +55,67 @@ export function readIndex(doc, base) {
   return out;
 }
 
+// EXTRAS (Vice Versa only): more people, and the hair colour of everyone (npc-more.json beside this file, made by
+// extras-tools/gen_morepeople.py). The strands in the files have the colour a haircut comes with in the game, and half
+// the files none at all (white); a person's own is told apart from it, so hair, beard and brows take theirs from here:
+// four colours, root to tip (linear). Someone the files don't have is put together from those that have the same face,
+// the same haircut and the same brows and beard (hairs: each file's place, and the kinds of strands taken from it)
+export const MORE = 'npc-more.json';
+const RAMP = /^[0-9a-f]{24}$/, CUT = /^wardrobe\/(lucia|jason)\/hair\/[0-9a-f]{8}_[0-9a-f]{16}\.glb$/, FUR = Object.freeze(['brows', 'beard', 'lashes']);
+const IRIS = /^[0-9a-f]{30}$/;
+const linear = h => { const x = parseInt(h, 16) / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+export const rampOf = s => (RAMP.test(s || '') ? [0, 6, 12, 18].map(i => [0, 2, 4].map(j => linear(s.slice(i + j, i + j + 2)))) : null);
+let more = null;
+export const loadMore = () => (more ||= fetch(new URL(`./${MORE}${new URL(import.meta.url).search}`, import.meta.url).href, {credentials: 'same-origin', referrerPolicy: 'no-referrer'})
+  .then(r => (r.ok ? r.json() : null)).catch(() => { more = null; return null; }));
+// the colours a mesh of strands takes. A barber's file (cut) is a haircut and nothing else: its buzz cuts go by the brows' name
+// told: the file has colours of its own, which are the ones the haircut comes with. Someone who has those keeps them: they are several
+// at once, strand by strand, as in the game
+export const rampFor = (ramps, kind, cut, told) => { const r = ramps?.[cut ? 'hair' : kind]; return !r || (r.same && told) ? null : r; };
+// another colour for the iris in a file: how much of each of its three colours, at five places from the pupil out. to, from: rows of
+// doc.irises, the colour there as it should be and as the file's picture has it
+export function hueOf(irises, to, from = 0) {
+  const at = n => (IRIS.test(irises?.[n] || '') ? [0, 6, 12, 18, 24].map(i => [0, 2, 4].map(j => linear(irises[n].slice(i + j, i + j + 2)))) : null), a = at(to), b = at(from);
+  return a && b && to !== from ? a.map((c, i) => c.map((x, j) => x / Math.max(0.002, b[i][j]))) : null;
+}
+// where the same places are on a face (metres): the mean of all, and how far off this one is, a signed byte each in parts of a millimetre
+export function placesOf(mean, s, parts = 4) {
+  if (!Array.isArray(mean) || typeof s !== 'string') return null;
+  const b = atob(s);
+  return b.length === mean.length ? Float32Array.from(mean, (m, i) => m / 10000 + ((b.charCodeAt(i) << 24) >> 24) / (1000 * parts)) : null;
+}
+export function withMore(index, doc, base) {
+  if (!index || doc?.format !== 'vice-versa-npc/1') return index;
+  const ramps = (Array.isArray(doc.ramps) ? doc.ramps : []).map(rampOf), out = {};
+  const row = n => (n < 0 && ramps[~n] ? Object.assign([...ramps[~n]], {same: true}) : ramps[n] || null);          // (below zero: the haircut's own colour)
+  for (const who of ['lucia', 'jason']) {
+    const had = {...index[who]}, form = doc.shapes?.[who] || {}, sits = doc.sits?.[who] || {};
+    // where that face has its eyes and its mouth (seat): it goes with the file
+    for (const [id, x] of Object.entries(had)) { const sit = sits[id] && placesOf(sits.mean, sits[id], 8); if (sit) had[id] = {...x, base: {web: {...x.base.web, sit}, hd: x.base.hd && {...x.base.hd, sit}}}; }
+    const all = out[who] = {...had};
+    // hair made on another face, and where it goes on this one (moveOnto)
+    const onto = (from, to) => { const a = CUT.test(from) ? 'own' : from, p = a !== to && placesOf(form.mean, form[a]), q = p && placesOf(form.mean, form[to]); return q ? {onto: {key: to, from: p, to: q}} : {}; };
+    for (const [id, x] of Object.entries(doc.people?.[who] || {})) {
+      if (x === 0) delete all[id];                                // (a file that comes to pieces)
+      if (!ID.test(id) || !Array.isArray(x)) continue;
+      const face = had[x[0]], fur = had[x[2]]?.hair?.web;
+      const cut = typeof x[1] === 'string' && CUT.test(x[1]) ? {url: new URL(x[1], base).href, size: 0, meshopt: true} : had[x[1]]?.hair?.web;
+      if (!face || !fur || !cut) continue;
+      const shop = CUT.test(x[1]), whole = x[1] === x[2];
+      // (4: the hair painted on that face is of another cut; 8: the hair has a bare place to fill)
+      const full = {...(x[3] & 8 ? {full: true} : {}), ...(x[3] & 16 ? {wild: true} : {})};
+      all[id] = {...face, id, ...(x[3] & 4 ? {paint: true} : {}), hair: null, hairs: whole ? [{slot: 'base-hair', src: had[x[1]].hair, only: null, ...full, ...onto(x[1], x[0])}]
+        : [{slot: shop ? 'base-cut' : 'base-hair', src: {web: cut, hd: shop ? {...cut, url: new URL(`hd/${x[1]}`, base).href} : null}, only: shop ? null : ['hair'], ...full, ...onto(x[1], x[0])}, {slot: 'base-face', src: {web: fur, hd: null}, only: FUR, ...onto(x[2], x[0])}]};
+    }
+    for (const [id, x] of Object.entries(doc.hair?.[who] || {})) {
+      if (!all[id] || !Array.isArray(x)) continue;
+      const hue = hueOf(doc.irises, x[3], x[4]);
+      all[id] = {...all[id], ramps: {hair: row(x[0]), beard: row(x[1]), brows: row(x[2])}, ...(hue ? {hue} : {})};
+    }
+  }
+  return out;
+}
+
 // the look id the character is dressed as (host.npcLook's answer), or '' for the own look, a mix or none
 export function lookId(npc) {
   return npc && !npc.own && !npc.mixed && typeof npc.id === 'string' && ID.test(npc.id) ? npc.id : '';
@@ -65,7 +126,7 @@ export function lookId(npc) {
 export function charFor(player, npc) {
   if (!player || !npc?.base?.web) return null;
   return {...player, base: {web: npc.base.web, hd: npc.base.hd || null}, hair: npc.hair || null, layers: npc.layers || {}, npc: npc.id,
-    skin: npc.skin || []};
+    skin: npc.skin || [], ...(npc.hairs ? {hairs: npc.hairs} : {}), ...(npc.paint ? {paint: true} : {}), ...(npc.ramps ? {ramps: npc.ramps} : {}), ...(npc.hue ? {hue: npc.hue} : {})};
 }
 
 // some looks' bodies come without a skin picture (a plain grey, drawn white): how much the player's own skin picture is

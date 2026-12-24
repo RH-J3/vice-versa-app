@@ -86,23 +86,23 @@ export function strandParams(index, count) {
 // short pieces where they are far apart on screen, and no two lie quite alike: each drifts a little off its lock on its
 // way to the tip (sgWild: how far, metres).
 // The files hold a tenth of the hairs of a head. Under the soft lamps (SG_LIVE), where every pass adds to the ones before
-// it, a strand stands for SG_KIN hairs beside each other: every pass draws it as another one of them (sgTurn; sgKin: how
+// it, a strand stands for sgKins hairs beside each other: every pass draws it as another one of them (sgTurn; sgKin: how
 // far apart, metres), so the picture ends with that many times the hair for the price of one. Strands this pass leaves
 // out (LAMPED) are dropped here, before they cost anything
 const VERT = /* glsl */`
 attribute vec3 iA; attribute vec3 iB; attribute vec3 iP; attribute vec3 iN; attribute vec3 cA; attribute vec3 cB; attribute vec4 iW; attribute vec2 iR; attribute vec2 iO;
 uniform vec2 sgRes; uniform float sgMinPx; uniform float sgWidth; uniform float sgTaper; uniform float sgHasOcc; uniform float sgLodWidth; uniform float sgLift; uniform float sgCuts; uniform float sgWild;
 #ifdef SG_LIVE
-uniform float sgTick; uniform float sgTurn; uniform float sgKin;
+uniform float sgTick; uniform float sgTurn; uniform float sgKin; uniform float sgKins; uniform float sgSparse; uniform vec3 sgMid;
 #endif
-varying vec3 vCol; varying float vLock; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
+varying vec3 vCol; varying float vLock; varying float vOwn; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
 void main() {
   float k = float(gl_InstanceID % SG_CLONES);                 // 0: the strand itself, 1 and 2: its children
   float sideOf = k < 0.5 ? 0.0 : (k < 1.5 ? 1.0 : -1.0), kin = 0.0;
   #ifdef SG_LIVE
-  kin = floor(fract(iR.x * 411.7 + sgTurn) * float(SG_KIN));
+  kin = floor(fract(iR.x * 411.7 + sgTurn) * sgKins);
   #endif
-  vId = fract(iR.x * 0.7548777 + k * 0.5698403 + kin * 0.3819660); vLock = iR.y;
+  vId = fract(iR.x * 0.7548777 + k * 0.5698403 + kin * 0.3819660); vLock = iR.y; vOwn = fract(iR.x * 131.31);
   #ifdef SG_LIVE
   float most = max(iW.x, iW.y) * sgWidth * sgLodWidth * projectionMatrix[1][1] * 0.5 * sgRes.y / max(1e-4, -(modelViewMatrix * vec4((iA + iB) * 0.5, 1.0)).z);
   if (most * 1.08 < sgMinPx * fract(vId * 977.13 + sgTick)) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
@@ -121,7 +121,15 @@ void main() {
   #ifdef SG_LIVE
   if (kin > 0.5) {
     vec3 to = fract(iR.x * vec3(313.7, 571.3, 929.9) + kin * vec3(0.8191725, 0.6710436, 0.5497005)) - 0.5, on = normalize(along + 1e-9);
-    at += normalize(to - on * dot(to, on) + 1e-6) * sgKin * (0.35 + 0.65 * fract(iR.x * 177.7 + kin * 0.618)) * mix(0.3, 1.0, smoothstep(0.0, 0.25, t));
+    to = normalize(to - on * dot(to, on) + 1e-6) * (0.35 + 0.65 * fract(iR.x * 177.7 + kin * 0.618)) * mix(0.3, 1.0, smoothstep(0.0, 0.25, t));
+    // (where a file has few strands the sisters lie side by side on the head and start here and there, as far as the next strand:
+    // else a hairline is a row of tufts)
+    if (sgSparse > 0.0) {
+      vec2 q = 2.0 * fract(iR.x * vec2(577.3, 823.1) + kin * vec2(0.7548777, 0.5698403)) - 1.0;
+      vec3 flat3 = cross(on, normalize(at - sgMid));
+      to = mix(to, normalize(flat3 + 1e-6) * q.x + on * q.y * (1.0 - t), sgSparse);
+    }
+    at += to * sgKin;
   }
   #endif
   vec3 p = (modelViewMatrix * vec4(at, 1.0)).xyz;
@@ -148,14 +156,24 @@ void main() {
   // lashes lie on the skin: their depth is taken a little nearer, so the lids never cut them short
   if (sgLift > 0.0) { vec4 q = projectionMatrix * vec4(p + V * sgLift, 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }
 }`;
+// EXTRAS: a strand's colour: the file's, or that of the person who has it (setRamp): four of them, root to tip. A strand is
+// most of the way to the colour of its tip within the first inch or two, as the game's own are; some locks stay dark for longer
+const OWN = /* glsl */`uniform vec3 sgRamp[4]; uniform vec2 sgRamped;
+vec3 sgOwn() {
+  if (sgRamped.x < 0.5) return vCol;
+  float q = pow(clamp(vT, 0.0, 1.0), 0.2);
+  q *= 3.0 * smoothstep(0.0, 0.12, q) * mix(0.65, 1.0, smoothstep(0.24, 0.4, vLock * 0.7 + vOwn * 0.3));
+  return q < 1.0 ? mix(sgRamp[0], sgRamp[1], q) : q < 2.0 ? mix(sgRamp[1], sgRamp[2], q - 1.0) : mix(sgRamp[2], sgRamp[3], q - 2.0);
+}
+`;
 const FRAG = /* glsl */`
 #include <common>
 #include <lights_pars_begin>
 uniform vec3 sgAmbient; uniform vec3 sgRim; uniform float sgFade; uniform float sgFadeSide; uniform float sgSpec;
 uniform float sgStochastic; uniform float sgSeed; uniform float sgTone; uniform vec4 sgDye;
-varying vec3 vCol; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
+varying vec3 vCol; varying float vLock; varying float vOwn; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
 float sgHash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-// a random number per pixel, per strand and per pass (pcg3d): strands over the same pixel draw independently
+${OWN}// a random number per pixel, per strand and per pass (pcg3d): strands over the same pixel draw independently
 float sgRand(vec2 p, float id, float seed) {
   uvec3 v = uvec3(uvec2(max(p, vec2(0.0))), uint(id * 16777215.0) ^ (uint(seed * 977.0) * 2654435761u));
   v = v * 1664525u + 1013904223u;
@@ -195,8 +213,8 @@ void main() {
   float occ = vOcc;
   // the file's colour turned a little warmer at the same brightness: the exported strand colours are a greyish olive
   // (the game tints them again in its own hair shader); hair pigment absorbs blue and green most, so brown reads brown
-  vec3 warm = vCol * SG_WARM;
-  vec3 col = warm * (dot(vCol, vec3(0.2126, 0.7152, 0.0722)) / max(1e-5, dot(warm, vec3(0.2126, 0.7152, 0.0722))));
+  vec3 own = sgOwn() * mix(1.0, 0.62, sgRamped.x), warm = own * mix(SG_WARM, vec3(1.0, 0.9, 0.82), sgRamped.x);
+  vec3 col = warm * (dot(own, vec3(0.2126, 0.7152, 0.0722)) / max(1e-5, dot(warm, vec3(0.2126, 0.7152, 0.0722))));
   // sgTone: darker than the file (lashes: the export gives them the scalp hair's mean colour). sgDye: another hair
   // colour (rgb) over the file's own light and dark (a = the file's mean brightness, 0 for none)
   if (sgDye.a > 0.0) col = sgDye.rgb * clamp(dot(vCol, vec3(0.2126, 0.7152, 0.0722)) / sgDye.a, 0.45, 2.2);
@@ -261,10 +279,10 @@ const LAMPED = /* glsl */`
 #include <common>
 SG_PARS
 uniform vec3 sgAmbient; uniform vec3 sgSky; uniform vec3 sgRim; uniform float sgFade; uniform float sgFadeSide; uniform float sgSpec;
-uniform float sgTick; uniform float sgTone; uniform vec4 sgDye;
-varying vec3 vCol; varying float vLock; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
+uniform float sgTick; uniform float sgTone; uniform vec4 sgDye; uniform float sgAlong; uniform float sgVelvet;
+varying vec3 vCol; varying float vLock; varying float vOwn; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
 float sgHash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-float sgF(float x) { float k = 1.0 - x, q = k * k; return 0.0465 + 0.9535 * q * q * k; }
+${OWN}float sgF(float x) { float k = 1.0 - x, q = k * k; return 0.0465 + 0.9535 * q * q * k; }
 float sgG(float b, float x) { return exp(-0.5 * x * x / (b * b)) / (2.5066 * b); }
 void main() {
   float x = clamp(vSide, -1.0, 1.0);
@@ -273,34 +291,38 @@ void main() {
   float h0 = fract(sgHash(gl_FragCoord.xy) + sgTick);
   if (sgFadeSide < 0.5 ? h0 >= sgFade : h0 < sgFade) discard;
   vec3 V = normalize(-vPos), T = normalize(vTan);
-  vec3 warm = vCol * vec3(1.0, 0.8, 0.66);
-  float lum = dot(vCol, vec3(0.2126, 0.7152, 0.0722));
-  vec3 col = warm * (lum * mix(0.7, 0.92, smoothstep(0.05, 0.3, lum)) / max(1e-5, dot(warm, vec3(0.2126, 0.7152, 0.0722))));
+  vec3 own = sgOwn(), warm = own * mix(vec3(1.0, 0.8, 0.66), vec3(1.0, 0.9, 0.82), sgRamped.x);
+  float lum = dot(own, vec3(0.2126, 0.7152, 0.0722)), fair = sgRamped.y, calm = max(fair, 0.55 * sgRamped.x);          // (fair: how light the person's hair is, 0 to 1)
+  vec3 col = warm * (lum * mix(mix(0.7, 0.92, smoothstep(0.05, 0.3, lum)), 1.0, sgRamped.x) / max(1e-5, dot(warm, vec3(0.2126, 0.7152, 0.0722))));
   if (sgDye.a > 0.0) col = sgDye.rgb * clamp(lum / sgDye.a, 0.45, 2.2);
   col = max(col * sgTone * (0.9 + 0.2 * fract(vId * 131.31)) * (0.86 + 0.28 * vLock), vec3(0.0004));                // (no two hairs the same brown, nor two locks)
+  col *= mix(1.0, (0.45 + 1.1 * vOwn) * (0.7 + 0.6 * vLock), fair);                                                    // (fair hair shows it far more)
   float ink = dot(col, vec3(0.2126, 0.7152, 0.0722)), root = mix(0.62, 1.0, smoothstep(0.0, 0.35, vT)), occ = vOcc;
   float sV = dot(T, V), cV = sqrt(max(1.0 - sV * sV, 1e-4)), thru = mix(0.08, 0.6, smoothstep(0.02, 0.3, ink));
-  vec3 n = normalize(V - T * sV), Vp = V - sV * T, hue = col / ink, root3 = mix(col, sqrt(col), 0.15), out3 = vec3(0.0);
+  vec3 n = normalize(V - T * sV), Vp = V - sV * T, hue = col / ink, root3 = mix(col, sqrt(col), 0.15), out3 = vec3(0.0), velvet = normalize(mix(n, T, 0.5 * sgVelvet));
   // (every strand's own shine: neighbours sit a little up or down)
-  float tilt = 0.035 + (fract(vId * 53.7) - 0.5) * 0.02 + (vLock - 0.5) * 0.04, wide = 0.17 + 0.08 * fract(vId * 17.3), w2 = wide * wide;
+  float tilt = 0.035 + (fract(vId * 53.7) - 0.5) * 0.02 + (vLock - 0.5) * 0.04 + (fract(vOwn * 7.3) - 0.5) * 0.12 * fair, wide = 0.17 + 0.08 * fract(vId * 17.3), w2 = wide * wide;
   for (int i = 0; i < SG_LAMPS; i++) {
     if (i >= sgLampN) break;
     vec3 L = sgLampDir[i].xyz, C = sgLampCol[i].rgb;
+    // (a coloured lamp behind the head would dye fair hair in its colour)
+    C = mix(C, vec3(dot(C, vec3(0.2126, 0.7152, 0.0722))), 0.6 * calm) * mix(1.0, mix(0.4, 1.0, smoothstep(-0.7, 0.3, dot(L, V))), calm);
     vec2 lit = sgLampLit(i, vPos);
-    float deep = max(0.0, lit.y - 0.0015), pass = exp(-deep / mix(0.0055, 0.02, smoothstep(0.02, 0.35, ink)));   // blond hair lets more through
+    float deep = max(0.0, lit.y - 0.0015), pass = exp(-deep / mix(0.0055, mix(0.02, 0.007, sgRamped.x), smoothstep(0.02, 0.35, ink)));   // blond hair lets more through
     if (pass < 0.004) continue;
     float w = sgLampDir[i].w, sL = dot(T, L), h = sL + sV, cosD = cos(0.5 * abs(asin(clamp(sV, -1.0, 1.0)) - asin(clamp(sL, -1.0, 1.0))));
     vec3 Lp = L - sL * T;
     float cp = dot(Lp, Vp) * inversesqrt(dot(Lp, Lp) * dot(Vp, Vp) + 1e-4), ch = sqrt(clamp(0.5 + 0.5 * cp, 0.0, 1.0));
     float bR = w2 + w * 0.4, bT = 0.5 * w2 + w * 0.4, bB = 2.0 * w2 + w * 0.4;
-    vec3 S = vec3(0.25 * ch * sgF(sqrt(clamp(0.5 + 0.5 * dot(L, V), 0.0, 1.0))) * sgG(bR, h + 2.0 * tilt)) * mix(vec3(1.0), hue, 0.75) * 0.44 * sgSpec;
+    vec3 S = vec3(0.25 * ch * sgF(sqrt(clamp(0.5 + 0.5 * dot(L, V), 0.0, 1.0))) * sgG(bR, h + 2.0 * tilt)) * mix(vec3(1.0), hue, mix(0.75, 0.4, calm)) * mix(0.44, 1.0, fair) * sgSpec;
     S *= mix(0.3, 1.0, smoothstep(-0.75, 0.15, dot(L, V)));      // (a lamp behind the head: hair lying on a shoulder is a mat, not a mirror)
     float a = 1.0 / (1.19 / cosD + 0.36 * cosD), hh = ch * (1.0 + a * (0.6 - 0.8 * cp)), f = sgF(cosD * sqrt(clamp(1.0 - hh * hh, 0.0, 1.0)));
     S += pow(col, vec3((0.24 + 0.3 * sqrt(max(0.0, 1.0 - hh * hh * a * a))) / cosD)) * (1.0 - f) * (1.0 - f) * exp(-3.65 * cp - 3.98) * sgG(bT, h - tilt) * thru;
     f = sgF(cosD * 0.5);
     S += pow(col, vec3(0.8 / cosD)) * (1.0 - f) * (1.0 - f) * f * exp(17.0 * cp - 16.78) * sgG(bB, h - 4.0 * tilt) * 0.9 * sgSpec;
-    // the light that bounces about between the strands: soft, and in the hair's colour the deeper it goes
-    S += root3 * (dot(n, L) + 1.0) * 0.0796 * pow(hue, vec3(1.0 - 0.5 * pass)) * 0.4;
+    S *= mix(1.0, 0.25, sgAlong * smoothstep(0.75, 0.97, abs(sV)) * (1.0 - smoothstep(0.03, 0.12, ink)));     // (looked at along dark hair combed back over a head: each strand hides behind the next)
+    // the light that bounces about between the strands: soft, and in the hair's colour the deeper it goes (hair cut to the root is a velvet: it is lit as the head under it)
+    S += root3 * (dot(velvet, L) + 1.0) * 0.0796 * pow(hue, vec3(1.0 - 0.5 * pass)) * mix(0.4, 1.6, sgVelvet);
     out3 += C * S * pass * mix(1.0, occ, 0.35);
   }
   vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -334,19 +356,38 @@ export function sharedUniforms(THREE) {
 // stays opaque and hair over an empty background keeps soft edges in a transparent picture
 export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.35, spec = 1, clones = 1, slices = 1, lamps = null} = {}) {
   const U = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
-    sgWidth: {value: width}, sgTaper: {value: taper}, sgSpec: {value: spec}, sgRim: {value: new THREE.Color(0, 0, 0)},
+    sgWidth: {value: width}, sgTaper: {value: taper}, sgSpec: {value: spec}, sgAlong: {value: 0}, sgVelvet: {value: 0}, sgRim: {value: new THREE.Color(0, 0, 0)},
     sgFade: {value: 1}, sgFadeSide: {value: 0}, sgStochastic: {value: 0}, sgSeed: {value: 0}, sgHasOcc: {value: 0}, sgLodWidth: {value: 1},
-    sgLift: {value: 0}, sgCuts: {value: 1}, sgWild: {value: 0}, sgTone: {value: 1}, sgDye: {value: new THREE.Vector4(0, 0, 0, 0)}}]);
+    sgLift: {value: 0}, sgCuts: {value: 1}, sgWild: {value: 0}, sgTone: {value: 1}, sgDye: {value: new THREE.Vector4(0, 0, 0, 0)},
+    sgRamped: {value: new THREE.Vector2(0, 0)}, sgRamp: {value: [0, 1, 2, 3].map(() => new THREE.Vector3())}}]);
   Object.assign(U, shared);
-  if (lamps) { Object.assign(U, lamps.U); U.sgKin = {value: 0}; }         // EXTRAS
+  if (lamps) { Object.assign(U, lamps.U); U.sgKin = {value: 0}; U.sgKins = {value: 8}; U.sgSparse = {value: 0}; U.sgMid = {value: new THREE.Vector3()}; }         // EXTRAS
   const m = new THREE.ShaderMaterial({uniforms: U, vertexShader: VERT, fragmentShader: lamps ? LAMPED.replace('SG_PARS', lamps.PARS) : FRAG, lights: !lamps, side: THREE.DoubleSide,
-    transparent: false, depthWrite: true, alphaToCoverage: !!msaa && !lamps, defines: {SG_CLONES: Math.max(1, clones | 0), SG_SLICES: slices, SG_WARM: 'vec3(1.0, 0.84, 0.7)', ...(msaa ? {} : {SG_HASHED: 1}), ...(lamps ? {SG_LIVE: 1, SG_KIN: 8} : {})}});
+    transparent: false, depthWrite: true, alphaToCoverage: !!msaa && !lamps, defines: {SG_CLONES: Math.max(1, clones | 0), SG_SLICES: slices, SG_WARM: 'vec3(1.0, 0.84, 0.7)', ...(msaa ? {} : {SG_HASHED: 1}), ...(lamps ? {SG_LIVE: 1} : {})}});
   m.blending = THREE.CustomBlending;
   m.blendSrc = THREE.OneFactor; m.blendDst = THREE.ZeroFactor;
   m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   m.name = 'sg_hair';
   m.userData.sgHair = true;
   return m;
+}
+
+// EXTRAS: how much lighter hair looks than one strand of it is, and how fair it is, 0 to 1. Light goes from strand to strand many
+// times in fair hair and comes out again, dark hair swallows it (measured on pictures of the game's hair colours, next to the cheek)
+export function lightOf(ramp, kind = 'hair') {
+  const y = Math.max(...ramp.map(c => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722)), up = (a, b) => { const t = Math.max(0, Math.min(1, (y - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const k = kind === 'hair' ? 1 : kind === 'beard' ? 0.5 : 0, s = up(0.025, 0.07) * k;       // (a beard is thinner, a brow a single row on the skin)
+  return {gain: 0.7 * (1 - s) + s * 0.64 * (1 - Math.exp(-4.5 * y)) / Math.max(y, 1e-4), fair: up(0.04, 0.16) * k};
+}
+// EXTRAS: these colours (four [r, g, b], root to tip) on a strand mesh, or the file's own (null)
+export function setRamp(THREE, mesh, ramp, person = false) {
+  const u = mesh.material?.uniforms;
+  if (!u?.sgRamped) return;
+  let {gain, fair} = ramp ? lightOf(ramp, mesh.userData.sgHair) : {gain: 1, fair: person && mesh.geometry?.userData?.sgTold ? lightOf([mesh.geometry.userData.sgMean.map(x => x * 3.8)], mesh.userData.sgHair).fair : 0};      // (a file's strands start at about a quarter of the light of their tips)
+  // (hair cut to the root is all root: one colour, no light tips)
+  if (ramp && mesh.userData.sgHair === 'hair' && mesh.geometry?.userData?.sgLong < 0.012) { const m = [0, 1, 2].map(i => (ramp[0][i] + ramp[1][i] + ramp[2][i]) / 3); ramp = [m, m, m, m]; fair *= 0.3; }
+  if (ramp) u.sgRamp.value = ramp.map(x => new THREE.Vector3(...x).multiplyScalar(gain));       // (a material's copies share the old list)
+  u.sgRamped.value = new THREE.Vector2(ramp ? 1 : 0, fair);
 }
 
 // EXTRAS: a smooth random number for a place in the hair, in patches three and nine millimetres wide
@@ -368,10 +409,28 @@ export function lineIndex(o) {
   return idx;
 }
 
+// EXTRAS: how far apart the strands of a line object start (metres), from how near the next one is: points strewn evenly have it half as far
+function rootGap(pos, idx, starts) {
+  const n = starts.length, cell = 0.006, by = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512, at = i => { const a = idx[starts[i] * 2]; return [pos.getX(a), pos.getY(a), pos.getZ(a)]; };
+  for (let i = 0; i < n; i++) { const k = key(...at(i).map(x => Math.floor(x / cell))); (by.get(k) || by.set(k, []).get(k)).push(i); }
+  const near = [];
+  for (let i = 0, step = Math.max(1, Math.floor(n / 200)); i < n; i += step) {
+    const p = at(i), c = p.map(x => Math.floor(x / cell));
+    let d = cell * cell;
+    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const j of by.get(key(c[0] + x, c[1] + y, c[2] + z)) || []) {
+      if (j === i) continue;
+      const q = at(j);
+      d = Math.min(d, (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2);
+    }
+    near.push(Math.sqrt(d));
+  }
+  return near.length ? 2 * near.sort((a, b) => a - b)[near.length >> 1] : 0;
+}
+
 // a line object's strands as one instanced ribbon mesh (async: long hair is built in slices, yieldFn between them).
 // tier: 'web' | 'hd' | 'hdp' (the default widths); answers the mesh, or null for an empty line
 // fileSegs: the segments of the whole file (buildAll), so the budget is the file's, not one strand object's
-export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', phone = false, fileSegs = 0, occ = null, lamps = null, yieldFn = async () => {}, chunk = 40000} = {}) {
+export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', phone = false, fileSegs = 0, occ = null, lamps = null, style = null, person = false, yieldFn = async () => {}, chunk = 40000} = {}) {
   const g = o.geometry, pos = g?.getAttribute('position'), col = g?.getAttribute('color');
   if (!pos || pos.count < 2) return null;
   const idx = lineIndex(o);
@@ -482,10 +541,25 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   const mesh = new THREE.Mesh(geo, hairMaterial(THREE, shared, {msaa, clones: K, slices: M, lamps}));
   if (slot === 'hair' || slot === 'brows') mesh.material.uniforms.sgWild.value = lamps ? Math.min(0.0015, long / ns * 0.0025) : Math.min(0.0045, long / ns * 0.007);
   // (as far as halfway to the next strand, were all of the style's spread over a scalp evenly; less for a curl or a braid, which would lose its shape)
-  if (slot === 'hair' && lamps) mesh.material.uniforms.sgKin.value = Math.max(0.0006, Math.min(0.0017, 0.5 * Math.sqrt(0.06 * segs / (ns * Math.max(segs, fileSegs || 0)))) * (1 - 0.6 * Math.max(0, Math.min(1, (bend / seg - 20) / 50))));
+  if (slot === 'hair' && lamps) {
+    // (baby: the short hairs along the hairline of a longer style, which are thinly sown and lie on the skin)
+    const each = long / ns, baby = each > 0.012 && each < 0.05 && style?.long > 2 * each, even = Math.sqrt(0.06 * segs / (ns * Math.max(segs, fileSegs || 0)));
+    const apart = baby ? Math.max(even, rootGap(pos, idx, starts)) : even, few = Math.max(0, Math.min(1, (apart - 0.0024) / 0.0022)), curl = baby ? 1 : 1 - 0.6 * Math.max(0, Math.min(1, (bend / seg - 20) / 50));      // (apart: from root to root)
+    const u = mesh.material.uniforms;
+    u.sgKin.value = Math.max(0.0006, Math.min(0.0017 + 0.0008 * few, 0.5 * apart) * curl);
+    u.sgSparse.value = few * (baby || each > 0.03 ? 1 : 0);
+    if (style) u.sgMid.value.fromArray(style.mid);
+    if (u.sgSparse.value > 0) u.sgKins.value = 16;
+    if (each < 0.012) { u.sgKins.value = 20; u.sgSpec.value *= 0.35; }       // (cut to the root: many, and dull)
+    // (between braids and twists they lie in the braids' shadow: at the full light of fair hair they were a white band round the head)
+    if (each < 0.012 && style) { const x = Math.max(0, Math.min(1, (style.tall - 0.3) / 0.25)); u.sgTone.value = 1 - 0.55 * x * x * (3 - 2 * x); }
+    u.sgAlong.value = Math.max(0, Math.min(1, (each - 0.03) / 0.03));
+    u.sgVelvet.value = Math.max(0, Math.min(1, (0.018 - each) / 0.006));
+  }
   mesh.material.uniforms.sgHasOcc.value = O ? 1 : 0;
   if (slot === 'beard') mesh.material.uniforms.sgWidth.value *= 0.32;   // stubble, not bristles: close up the full width reads as dashes
   if (slot === 'brows' && !on && lamps) { mesh.material.uniforms.sgTone.value = 0.6; mesh.material.uniforms.sgWidth.value *= 1.35; }      // EXTRAS: a pair of brows (stubble cut as brows has its own)
+  if (slot === 'brows' && !on && lamps && person) { mesh.material.uniforms.sgWidth.value *= 0.65; mesh.material.uniforms.sgKin.value = 0.0008; }      // (a person's: a third of the hairs a brow has)
   if (slot === 'lashes') { mesh.material.uniforms.sgTone.value = 0.3; mesh.material.uniforms.sgLift.value = 0.0012; }
   // where the strands leave the skin (viewer.js shades the scalp there), their mean colour and brightness
   const every = Math.max(1, Math.ceil(ns / 30000)), roots = new Float32Array(Math.ceil(ns / every) * 3), mean = [0, 0, 0];
@@ -496,7 +570,16 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   }
   const nr = roots.length / 3;
   geo.userData.sgRoots = roots;
+  // EXTRAS: and where longer hair lies: the points of up to 2,500 strands past their roots (viewer-look.js covered)
+  if (slot === 'hair' && long / Math.max(1, ns) > 0.02) {
+    const step = Math.max(1, Math.ceil(ns / 2500)), over = [];
+    for (let i = 0; i < ns; i += step) for (let s = starts[i]; s < segs && (s === starts[i] || idx[s * 2] === idx[s * 2 - 1]); s++) { const b = idx[s * 2 + 1]; over.push(pos.getX(b), pos.getY(b), pos.getZ(b)); }
+    geo.userData.sgOver = new Float32Array(over);
+    geo.userData.sgOver.step = step;
+  }
   geo.userData.sgMean = col ? mean.map(x => x / nr) : [0.03, 0.02, 0.015];
+  geo.userData.sgLong = long / Math.max(1, ns);                               // EXTRAS: how long a hair of it is
+  geo.userData.sgTold = !!col && Math.min(...geo.userData.sgMean) < 0.9;     // EXTRAS: whether the file says what colour they are (some are stored white)
   mesh.name = o.name;
   mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);
   mesh.castShadow = false; mesh.receiveShadow = false;
@@ -568,6 +651,38 @@ export function hairRaycast(THREE) {
   };
 }
 
+// EXTRAS: a style as a whole: how long its strands are (long, metres), how much of all its hair is in strands of five centimetres and more
+// (tall, 0 to 1) and about where the middle of the head under it is (mid)
+function styleOf(lines) {
+  let long = 0, n = 0, top = -Infinity, tall = 0, one = 0;
+  const done = () => { long += one; if (one >= 0.05) tall += one; one = 0; };
+  for (const o of lines) {
+    const p = o.geometry.getAttribute('position'), idx = lineIndex(o);
+    for (let s = 0; s < idx.length; s += 2) {
+      const a = idx[s], b = idx[s + 1];
+      if (!s || a !== idx[s - 1]) { done(); n++; top = Math.max(top, p.getY(a)); }
+      one += Math.hypot(p.getX(b) - p.getX(a), p.getY(b) - p.getY(a), p.getZ(b) - p.getZ(a));
+    }
+  }
+  done();
+  return n ? {long: long / n, tall: tall / Math.max(long, 1e-9), mid: [0, top - 0.09, 0]} : null;
+}
+
+// EXTRAS: up to five hairs that stand bolt upright on a head, left in one file by its makers, are taken out
+export function dropStubs(root) {
+  const out = [];
+  root.traverse(o => { if ((o.isLineSegments || o.isLine) && stub(o)) out.push(o); });
+  for (const o of out) o.removeFromParent();
+}
+function stub(o) {
+  const p = o.geometry?.getAttribute('position'), i = p && lineIndex(o), n = i ? i.length >> 1 : 0, ends = [];
+  for (let s = 0, from = 0; s < n; s++) if (s === n - 1 || i[s * 2 + 2] !== i[s * 2 + 1]) { if (ends.push([i[from * 2], i[(from + s + 1 >> 1) * 2], i[s * 2 + 1]]) > 5) return false; from = s + 1; }
+  return ends.length > 0 && slotOf(o) === 'hair' && ends.every(([a, m, b]) => {
+    const at = [a, m, b].map(k => [p.getX(k), p.getY(k), p.getZ(k)]), off = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]), long = off(at[0], at[2]);
+    return long > 0.03 && at[2][1] - at[0][1] > 0.9 * long && off(at[0], at[1]) + off(at[1], at[2]) < 1.002 * long;
+  });
+}
+
 // every strand line under root replaced by its ribbon mesh (slices between strands); answers the segments drawn
 export async function buildAll(THREE, root, opts = {}) {
   const lines = [];
@@ -577,8 +692,9 @@ export async function buildAll(THREE, root, opts = {}) {
   if (opts.lash) for (const o of lines) if (slotOf(o) === 'lashes') opts.lash(o, lineIndex(o));     // EXTRAS (viewer-brow.js)
   const fileSegs = countSegments(root);
   const occ = await shellOcclusion(THREE, lines.filter(o => slotOf(o) === 'hair'), opts.yieldFn);
+  const style = opts.lamps && styleOf(lines.filter(o => slotOf(o) === 'hair'));                   // EXTRAS
   for (const o of lines) {
-    const m = await buildHair(THREE, o, {...opts, fileSegs, occ: occ.get(o) || null});
+    const m = await buildHair(THREE, o, {...opts, fileSegs, style, occ: occ.get(o) || null});
     if (opts.yieldFn) await opts.yieldFn();
     if (!o.parent) continue;
     if (m) { o.parent.add(m); segs += m.userData.sgSegments; }

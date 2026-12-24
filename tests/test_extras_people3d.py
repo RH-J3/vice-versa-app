@@ -1,0 +1,63 @@
+# Extras layer of this unofficial version (not in official Save Garage). GNU GPL v3, as the rest of Save Garage.
+"""What the 3D view needs to show the game's other people (ui/wardrobe/npc-more.json, made by extras-tools/gen_morepeople.py)."""
+import base64
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import synth  # noqa: E402,F401  (puts engine/ on the path)
+import charlooks as L  # noqa: E402
+
+UI = HERE.parent / 'ui'
+NEW = {k for k, p in L.PRESETS.items() if p.get('more')}
+
+
+class View(unittest.TestCase):
+    """ui/wardrobe/npc-more.json (viewer-npc.js withMore has what each thing is)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = json.loads((UI / 'wardrobe' / 'npc-more.json').read_text(encoding='utf-8'))
+
+    def test_the_colours(self):
+        self.assertEqual(self.doc['format'], 'vice-versa-npc/1')
+        self.assertTrue(all(re.fullmatch(r'[0-9a-f]{24}', x) for x in self.doc['ramps']))
+        self.assertTrue(all(re.fullmatch(r'[0-9a-f]{30}', x) for x in self.doc['irises']))
+        n, m = len(self.doc['ramps']), len(self.doc['irises'])
+        for who, rows in self.doc['hair'].items():
+            for i, r in rows.items():
+                self.assertIn((who, i), L.PRESETS)
+                self.assertTrue(3 <= len(r) <= 5 and all(-n <= x < n for x in r[:3] if x is not None) and all(0 <= x < m for x in r[3:] if x is not None), (i, r))
+
+    def test_the_people(self):
+        new = 0
+        for who, rows in self.doc['people'].items():
+            for i, r in rows.items():
+                self.assertIn((who, i), L.PRESETS)
+                if r == 0:
+                    continue
+                self.assertTrue(len(r) in (3, 4) and all(re.fullmatch(r'[a-z0-9_]+|wardrobe/(lucia|jason)/hair/[0-9a-f]{8}_[0-9a-f]{16}\.glb', x) for x in r[:3]), (i, r))
+                self.assertFalse(r[0].startswith('wardrobe/') or r[2].startswith('wardrobe/'))
+                self.assertTrue(len(r) == 3 or 0 < r[3] < 32, (i, r))
+                self.assertIn(i, self.doc['hair'][who])
+                new += (who, i) in NEW
+        self.assertEqual(new, 946)
+
+    def test_the_faces_shapes(self):
+        for name, places in (('shapes', 160), ('sits', 3)):
+            for who, rows in self.doc[name].items():
+                self.assertEqual(len(rows['mean']), places * 3)
+                self.assertTrue(all(len(base64.b64decode(x)) == places * 3 for i, x in rows.items() if i != 'mean'), (name, who))
+
+    def test_who_has_no_picture(self):
+        """Nobody the 3D view can't put together is on the wall with a face, or said to be there in 3D."""
+        wall = json.loads((UI / 'art' / 'people' / 'people.json').read_text(encoding='utf-8'))['people']
+        self.assertFalse([i for r in self.doc['people'].values() for i, x in r.items() if x == 0 and wall[i][0] != '-'])
+        self.assertFalse([i for i, c in wall.items() if c.endswith('x')])
+
+
+if __name__ == '__main__':
+    unittest.main()

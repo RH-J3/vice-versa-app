@@ -27,7 +27,8 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
   const r = v.renderer, kind = phone ? 'phone' : v.quality === 'hd' ? 'hd' : 'web';
   const lamps = La.createLamps(THREE, r, {phone, hd: kind === 'hd'}), film = Fi.createFilm(THREE, r, {kind}), trail = Fi.createTrail(THREE), tiles = Cl.tiles(THREE, r);
   const turnedBy = {value: [new THREE.Vector2(), new THREE.Vector2()]};
-  const coat = Co.createCoat(THREE, {lamps: {U: lamps.U, PARS: La.PARS, LOOP: La.LOOP, AFTER: La.AFTER}, tick: shared.sgTick, look: L, cloth: Cl, tiles, skinWrap: L.COAT_WRAP, gaze: turnedBy});
+  const bodyTone = {value: new THREE.Vector4(1, 1, 1, 0)};
+  const coat = Co.createCoat(THREE, {lamps: {U: lamps.U, PARS: La.PARS, LOOP: La.LOOP, AFTER: La.AFTER}, tick: shared.sgTick, look: L, cloth: Cl, tiles, skinWrap: L.COAT_WRAP, gaze: turnedBy, body: bodyTone});
   lamps.hair = o => H.castMaterial(THREE, o, {deep: lamps.deep, res: lamps.res, end: La.CAST_END});
   v.vvLamps = lamps;                                    // (lighting.js puts the mood's lights in them)
   if (v.ground) { v.ground.material.dispose(); v.ground.material = lamps.floor; v.ground.receiveShadow = false; v.ground.onBeforeRender = (r2, s, c) => { lamps.stand(v.base?.bones, v.ground.position.y); lamps.floorNow(r2, s, c); }; }
@@ -81,8 +82,9 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
 
   // ---- the eyes. Each turns on its own towards the camera, so close up the two meet, and rests straight ahead when that is
   // too far round. Their bones are in the body's file and carry nothing else; a new pose puts them back, which is their
-  // rest again. ease: a glance takes a moment. Answers whether they are still on their way
-  const LOOK = {side: 0.4, up: 0.2, down: 0.11, ms: 80}, eyes = {base: null, list: [], at: 0}, D = new THREE.Matrix4(), qd = new THREE.Quaternion(), qp = new THREE.Quaternion(), qe = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), to = new THREE.Vector3(), hold = (x, a, b) => Math.max(a, Math.min(b, x));
+  // rest again. An eye turns about its own middle, which in a person's file is not where the bone is (viewer-look.js seat).
+  // ease: a glance takes a moment. Answers whether they are still on their way
+  const LOOK = {side: 0.4, up: 0.2, down: 0.11, ms: 80}, eyes = {base: null, list: [], at: 0}, D = new THREE.Matrix4(), qd = new THREE.Quaternion(), qp = new THREE.Quaternion(), qe = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), to = new THREE.Vector3(), off = new THREE.Vector3(), scale = new THREE.Vector3(), hold = (x, a, b) => Math.max(a, Math.min(b, x));
   function gaze(camera, now, ease = true) {
     const b = v.base;
     if (eyes.base !== b) {
@@ -90,7 +92,9 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
       const mesh = b?.meshes?.find?.(m => m.isSkinnedMesh && m.skeleton?.bones.some(x => x.name === 'SKEL_Head')) || null; let own = mesh;
       if (!own) b?.root?.traverse(o => { if (!own && o.isSkinnedMesh && o.skeleton?.bones.some(x => x.name === 'SKEL_Head')) own = o; });
       const i = own ? own.skeleton.bones.findIndex(x => x.name === 'SKEL_Head') : -1;
-      if (i >= 0) { eyes.head = own.skeleton.bones[i]; eyes.inv = own.skeleton.boneInverses[i]; eyes.list = ['L', 'R'].map((s, k) => ({k, bone: b.bones.get(`FB_${s}_Eyeball`), rest: null, put: null, x: 0, y: 0})).filter(e => e.bone?.parent); }
+      if (i >= 0) { eyes.head = own.skeleton.bones[i]; eyes.inv = own.skeleton.boneInverses[i]; eyes.list = ['L', 'R'].map((s, k) => ({k, bone: b.bones.get(`FB_${s}_Eyeball`), rest: null, put: null, x: 0, y: 0, off: null})).filter(e => e.bone?.parent); }
+      let ball = null; b?.root?.traverse(o => { if (!ball && o.isSkinnedMesh && Co.isEye([].concat(o.material)[0])) ball = o; });
+      if (ball) { const two = L.eyeballs(THREE, ball); for (const e of eyes.list) { const j = ball.skeleton.bones.findIndex(x => x?.name === e.bone.name); if (j >= 0) { p.setFromMatrixPosition(D.copy(ball.skeleton.boneInverses[j]).invert()); const by = new THREE.Vector3(two[e.k].x, two[e.k].y, two[e.k].z).sub(p); if (by.length() > 2e-4) e.off = by; } } }
     }
     if (!eyes.list.length) return false;
     const dt = Math.min(60, Math.max(0, now - eyes.at)), share = ease ? 1 - Math.exp(-dt / LOOK.ms) : 1; let on = false;
@@ -99,7 +103,10 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
     qd.setFromRotationMatrix(D.extractRotation(D.multiplyMatrices(eyes.head.matrixWorld, eyes.inv)));
     for (const e of eyes.list) {
       if (!e.put || !e.bone.quaternion.equals(e.put)) e.rest = e.bone.quaternion.clone();
-      to.copy(camera.position).sub(p.setFromMatrixPosition(e.bone.matrixWorld)).applyQuaternion(qe.copy(qd).invert());
+      if (e.off) { if (!e.at || !e.bone.position.equals(e.at)) e.from = e.bone.position.clone(); e.bone.position.copy(e.from); e.bone.updateMatrixWorld(true); }
+      p.setFromMatrixPosition(e.bone.matrixWorld);
+      if (e.off) { off.copy(e.off).applyQuaternion(qd); p.add(off); }
+      to.copy(camera.position).sub(p).applyQuaternion(qe.copy(qd).invert());
       const side2 = Math.atan2(to.x, to.z), high = Math.atan2(to.y, Math.hypot(to.x, to.z)), near = 1 - THREE.MathUtils.smoothstep(Math.abs(side2), 1.15, 1.75);
       const tx = hold(side2, -LOOK.side, LOOK.side) * near, ty = hold(high, -LOOK.down, LOOK.up) * near;
       let x = tx, y = ty;
@@ -107,8 +114,9 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
       e.bone.parent.getWorldQuaternion(qp);
       qe.setFromEuler(eu.set(-y, x, 0)).premultiply(qd).multiply(qd.clone().invert());          // the turn, in the world
       e.bone.quaternion.copy(qp).invert().multiply(qe).multiply(qp).multiply(e.rest).normalize(); e.put = e.bone.quaternion.clone();
+      if (e.off) { p.copy(off).applyQuaternion(qe); off.sub(p).applyQuaternion(qp.invert()).divide(e.bone.parent.getWorldScale(scale)); e.bone.position.add(off); e.at = e.bone.position.clone(); }
       e.bone.updateMatrixWorld(true);
-      turnedBy.value[e.k].set(Math.sin(x) * 14, Math.sin(y) * 14);
+      turnedBy.value[e.k].set(x, y);
     }
     return on;
   }
@@ -188,7 +196,7 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
     } finally { mine.dispose(); out.dispose(); if (apart === mine) apart = null; kept = null; seen = -1; }
   }
 
-  return {lamps, film, tiles, draw, better, picture, see,
+  return {lamps, film, tiles, draw, better, picture, see, body: bodyTone.value,
     paint: (o, m, U, how) => coat.coat(o, m, U, {...how, redraw}),
     // the shaders of a model made ready before it is shown, as this view draws them. how: as paint
     async ready(obj, camera, scene, how = {}) {

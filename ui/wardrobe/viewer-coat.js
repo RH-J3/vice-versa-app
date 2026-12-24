@@ -81,10 +81,10 @@ vec3 sgBump( vec3 N, vec3 p, vec2 uv, vec2 s ) {
   return normalize( N + T * k * s.x + B * k * s.y );
 }
 #ifdef SG_SCALP
-uniform vec3 sgScalpCol; varying float vSgScalp; uniform float sgBrow; varying float vSgBrow;
+uniform vec3 sgScalpCol; varying float vSgScalp; uniform float sgBrow; varying float vSgBrow; uniform float sgEven; uniform float sgCrop; uniform vec2 sgFore; float sgHair = 0.0;
 #endif
 #ifdef SG_SKIN
-uniform vec3 sgScatter; uniform vec3 sgWrap; varying vec2 vSgSeam;
+uniform vec3 sgScatter; uniform vec3 sgWrap; uniform vec4 sgBody; varying vec2 vSgSeam;
 #endif
 #ifdef SG_LIPS
 uniform float sgLip[ SG_LIPS ]; uniform vec3 sgLipEnd;
@@ -96,7 +96,9 @@ float sgBetween( vec3 p ) {                                                     
 }
 #endif
 #ifdef SG_EYE
-varying vec3 vSgX; varying vec3 vSgY; varying vec3 vSgZ; uniform vec4 sgBall[ 2 ]; uniform vec2 sgGaze[ 2 ]; uniform vec4 sgKey; uniform float sgUnder;
+varying vec3 vSgX; varying vec3 vSgY; varying vec3 vSgZ; uniform vec4 sgBall[ 2 ]; uniform vec2 sgGaze[ 2 ]; uniform vec4 sgKey; uniform vec2 sgLids[ 18 ]; uniform vec3 sgIrisHue[ 5 ];
+// (the iris in another colour than its picture's, from the pupil out: hueOf)
+vec3 sgHueAt( float r ) { float f = clamp( ( r - 0.085 ) / 0.028, 0.0, 3.999 ); int i = int( f ); return mix( sgIrisHue[ i ], sgIrisHue[ i + 1 ], fract( f ) ); }
 float sgLid = 1.0, sgIris = 0.0, sgTear = 0.0; vec2 sgRing = vec2( 0.0 ); vec3 sgCornea, sgKeyed = vec3( 0.0 );
 #endif
 `;
@@ -131,7 +133,7 @@ const EYE_DIFFUSE = `{
   }`;
 // what an eye mirrors: the other lamps as soft patches, the main one as a small round spot. The clear front bulges, so round
 // its rim the same spot would show twice, on it and on the white beside it: it is on one of the two, where it is stronger
-const EYE_SHINE = SHINE.replace('irradiance *', 'irradiance * step( dot( directLight.direction, sgKey.xyz ), 0.93 ) * sgLid * sgLid *');
+const EYE_SHINE = SHINE.replace('irradiance *', 'irradiance * step( dot( directLight.direction, sgKey.xyz ), 0.93 ) * 0.25 * sgLid * sgLid *');
 const EYE_SPARK = `
 {
   vec3 sgH = normalize( sgKey.xyz + geometryViewDir ); float sgIn = smoothstep( 0.76, 0.81, dot( sgH, normalize( vSgZ ) ) );
@@ -141,10 +143,35 @@ const EYE_SPARK = `
 }`;
 
 const SCALP_COLOUR = `
+  sgHair = vSgScalp; float sgMost = 1.0;
   #ifdef USE_MAP
   { vec3 sgB = texture2D( map, vMapUv, 3.0 ).rgb, sgW = texture2D( map, vMapUv, 6.2 ).rgb; float sgD = saturate( dot( sgW - sgB, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( 0.02, dot( sgW, vec3( 0.2126, 0.7152, 0.0722 ) ) ) - 0.03 ); sgB *= 1.0 - 0.9 * saturate( sgD * 3.0 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * mix( sgB, sampledDiffuseColor.rgb, 0.3 ), sgBrow * smoothstep( 0.05, 0.3, vSgBrow ) ); }
+  if ( sgEven > 0.0 ) {
+    // the skin of many a face has its own hair painted on it, partings and all: how much darker than the forehead it is here
+    float sgTop = log2( float( textureSize( map, 0 ).x ) ); const vec3 sgY = vec3( 0.2126, 0.7152, 0.0722 );
+    vec3 sgClear = textureLod( map, sgFore, max( 0.0, sgTop - 5.0 ) ).rgb, sgSoft = textureLod( map, vMapUv, max( 0.0, sgTop - 5.5 ) ).rgb, sgHigh = textureLod( map, vec2( 0.5, 0.176 ), max( 0.0, sgTop - 5.0 ) ).rgb; float sgLit = max( 0.004, dot( sgClear, sgY ) );
+    // (many a forehead is darker right under the hair: the scalp goes on from there, unless that is hair already)
+    sgMost = 0.75 * max( 0.3 * sgLit, dot( sgHigh, sgY ) ); float sgPaint = min( sgLit, dot( sgHigh, sgY ) );
+    sgClear = mix( sgClear, sgHigh, smoothstep( 0.62, 0.74, dot( sgHigh, sgY ) / sgLit ) ); sgLit = max( 0.004, dot( sgClear, sgY ) );
+    float sgNear = smoothstep( 0.02, 0.07, vSgScalp ) * smoothstep( 0.2, 0.0, vSgBrow ), sgDark = dot( textureLod( map, vMapUv, max( 0.0, sgTop - 7.0 ) ).rgb, sgY ) / sgLit;
+    // round a cropped cut it is of the cut's colour. Between the first hairs of a longer one the skin still shows
+    float sgFull = saturate( ( vSgScalp - 0.08 ) / 0.92 ), sgOwn = step( sgEven, 1.5 );
+    sgHair = max( mix( smoothstep( 0.4, 1.0, sgFull ), sgFull, sgCrop ), 0.92 * sgOwn * sgCrop * sgNear * smoothstep( 0.8, 0.45, sgDark ) );
+    // painted for somebody else's haircut: it goes, all of it inside the hairline, and what is dark just outside
+    if ( sgEven > 1.5 ) {
+      // (is there any? The darkest of seven places a haircut covers tells: 0.75 of the forehead at most with paint, 0.8 at least without)
+      const vec2 SG_SPOTS[ 7 ] = vec2[ 7 ]( vec2( 0.5, 0.03 ), vec2( 0.5, 0.09 ), vec2( 0.5, 0.125 ), vec2( 0.27, 0.2 ), vec2( 0.73, 0.2 ), vec2( 0.06, 0.35 ), vec2( 0.94, 0.35 ) );
+      float sgLeast = 9.0; for ( int i = 0; i < 7; i ++ ) sgLeast = min( sgLeast, dot( textureLod( map, SG_SPOTS[ i ], max( 0.0, sgTop - 5.0 ) ).rgb, sgY ) );
+      sgPaint = smoothstep( 0.84, 0.76, sgLeast / max( 0.004, sgPaint ) );
+      float sgIn = smoothstep( 0.045, 0.075, vSgScalp ) * smoothstep( 0.05, 0.16, abs( sgDark - 1.0 ) ), sgRim = smoothstep( 0.004, 0.035, vSgScalp ) * smoothstep( 0.2, 0.0, vSgBrow ) * smoothstep( 0.98, 0.85, dot( sampledDiffuseColor.rgb, sgY ) / sgLit );
+      diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * sgClear, sgPaint * max( sgIn, sgRim ) ); sgSoft = mix( sgSoft, sgClear, sgPaint );
+    }
+    diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * sgSoft, smoothstep( 0.02, 0.2, sgHair ) );
+  }
   #endif
-  diffuseColor.rgb = mix( diffuseColor.rgb, sgScalpCol, vSgScalp * 0.86 );`;
+  // (a crop is short hairs, near and far. Under longer hair the skin only gets darker: grey or fair roots made dark skin glow)
+  vec3 sgRoots = sgScalpCol * mix( min( 1.0, min( sgMost, 0.6 * dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) / max( 0.001, dot( sgScalpCol, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ), 0.5 + 0.55 * sgNoise( vSgAt * 1500.0 ) + 0.45 * sgNoise( vSgAt * 620.0 + 5.0 ), sgCrop );
+  diffuseColor.rgb = mix( diffuseColor.rgb, sgRoots, sgHair * mix( 0.86, 0.97, sgCrop ) );`;
 // the colour of a surface, before any light. sgWeave: how often the tile repeats, its bumps, its light and dark, how worn;
 // sgFeel: fibres at the edge, how matt, how much shine is left, the darkest a colour's weakest part may be
 const SKIN_COLOUR = `
@@ -153,6 +180,7 @@ const SKIN_COLOUR = `
     float n = sgNoise( vSgAt * 46.0 ), m = sgNoise( vSgAt * 17.0 + 7.0 );
     diffuseColor.rgb *= 1.0 + ( n - 0.5 ) * vec3( 0.07, 0.09, 0.09 ) + ( m - 0.5 ) * vec3( 0.05, 0.09, 0.1 );
     diffuseColor.rgb *= mix( 1.0, sgDots.b * 2.0, 0.22 * sgWeave.z );
+    diffuseColor.rgb *= mix( sgBody.rgb, vec3( 1.0 ), smoothstep( sgBody.w - 0.05, sgBody.w + 0.05, vSgAt.y ) );      // (the files' bodies are paler than the faces on them)
   }`;
 const CLOTH_COLOUR = `
   sgDots = texture2D( sgTile, vSgUv * sgWeave.x ).rgb;
@@ -174,6 +202,8 @@ const CLOTH_COLOUR = `
     #endif
     // (the shop's picture of a black cloth is darker than any cotton: none takes in all the light)
     diffuseColor.rgb += vec3( 0.034, 0.0308, 0.0282 ) * smoothstep( 0.6, 0.85, sgFeel.y ) * exp( - 18.0 * dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) );
+    // (cotton is spun of threads that are not all as thick or as dark: heather, seen from close by)
+    diffuseColor.rgb *= 1.0 + smoothstep( 0.6, 0.85, sgFeel.y ) * ( ( sgNoise( vSgAt * vec3( 700.0, 260.0, 700.0 ) ) - 0.5 ) * 0.34 + ( sgNoise( vSgAt * 1500.0 + 3.0 ) - 0.5 ) * 0.3 + ( sgNoise( vSgAt * 60.0 + 9.0 ) - 0.5 ) * 0.16 );
     float top = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
     diffuseColor.rgb = max( diffuseColor.rgb, vec3( top * sgFeel.w ) );
     #ifdef SG_WASH
@@ -227,21 +257,28 @@ const EYE_COLOUR = `
     // millimetres from the middle of the ball; the two eyes have mirrored pictures
     float sx = vSgAt.x > 0.0 ? 1.0 : -1.0; int side = vSgAt.x > 0.0 ? 0 : 1; vec3 e = ( vSgAt - sgBall[ side ].xyz ) * 1000.0;
     vec3 V = normalize( vViewPosition ), Ve = normalize( vec3( dot( V, normalize( vSgX ) ), dot( V, normalize( vSgY ) ), dot( V, normalize( vSgZ ) ) ) );
-    float ru = length( vSgUv - 0.499 ), high = texture2D( map, vSgUv ).a;
+    // (sharper than the size on screen asks for: from two metres off an iris is eight dots of its picture, half of them the white. The
+    // passes of a picture even it out)
+    vec2 gx = dFdx( vSgUv ) * 0.1, gy = dFdy( vSgUv ) * 0.1; float ru = length( vSgUv - 0.499 ), high = textureGrad( map, vSgUv, gx, gy ).a;
     vec3 Rt = refract( - Ve, vec3( 0.0, 0.0, 1.0 ), 1.0 / 1.376 );
     vec2 q = vSgUv + vec2( sx, -1.0 ) * Rt.xy / max( - Rt.z, 0.35 ) * high * 0.082, d = q - 0.499; float r = length( d );
-    vec3 iris = texture2D( map, q ).rgb * 1.05 * mix( 0.16, 1.0, saturate( ( 0.209 - r ) / 0.036 ) );
-    iris = mix( vec3( 0.004, 0.003, 0.0026 ), iris * vec3( 0.70, 0.585, 0.78 ), smoothstep( 0.090, 0.112, r ) );     // (behind the clear front it is a well: much of the light stays in it)
+    vec3 iris = textureGrad( map, q, gx, gy ).rgb * sgHueAt( r );
+    // (against the white of the eye a brown one is half as bright in the game as in its picture, a blue one as bright: measured on both of them)
+    iris *= mix( vec3( 0.45, 0.42, 0.52 ), vec3( 0.90, 0.93, 0.84 ), smoothstep( 0.5, 0.95, iris.b / max( iris.r, 1e-3 ) ) ) * mix( 0.16, 1.0, saturate( ( 0.209 - r ) / 0.036 ) );
+    iris = mix( vec3( 0.004, 0.003, 0.0026 ), iris, smoothstep( 0.090, 0.112, r ) );     // (behind the clear front it is a well: much of the light stays in it)
     // the clear front stands out from the ball like a smaller one set into it: that is what the lamps shine on
     vec2 m = ( vSgUv - 0.499 ) * vec2( sx, -1.0 ) * 27.0; vec3 clear = normalize( vec3( m / 7.9 + vec2( sx * 0.075, 0.004 ), sqrt( max( 0.05, 1.0 - dot( m, m ) / 62.4 ) ) ) );
     clear = normalize( mix( normalize( e ), clear, smoothstep( 6.4, 5.2, length( m ) ) ) ); sgCornea = normalize( vSgX * clear.x + vSgY * clear.y + vSgZ * clear.z );
     float n = sgNoise( vec3( vSgUv * 36.0, sx ) );
-    vec3 white = mix( vec3( 0.36, 0.305, 0.27 ), vec3( 0.30, 0.145, 0.12 ), 0.55 * smoothstep( 0.27, 0.42, ru ) + ( n - 0.5 ) * 0.10 ) * mix( 0.5, 1.0, saturate( ( ru - 0.209 ) / 0.03 ) );
+    vec3 white = mix( vec3( 0.40, 0.34, 0.30 ), vec3( 0.33, 0.16, 0.13 ), 0.55 * smoothstep( 0.27, 0.42, ru ) + ( n - 0.5 ) * 0.10 ) * mix( 0.5, 1.0, saturate( ( ru - 0.209 ) / 0.03 ) );
     float w = smoothstep( 0.198, 0.218, ru );
     diffuseColor = vec4( mix( iris, white, w ), 1.0 ); sgIris = 1.0 - w; sgRing = r > 1e-4 ? vec2( sx, -1.0 ) * d / 0.209 : vec2( 0.0 );
-    e.xy += sgGaze[ side ];                                                 // (the lids stay where they are when the eye turns)
-    sgLid = mix( 1.0, 0.36, smoothstep( -0.8, 2.6, e.y ) ) * mix( 0.72, 1.0, smoothstep( -5.4, -3.4, e.y ) ) * mix( 1.0, 0.6, smoothstep( 7.0, 13.0, abs( e.x ) ) );
-    float under = e.y + sgUnder * ( 1.0 - pow( ( e.x * sx - 1.5 ) / 16.0, 2.0 ) ); sgTear = smoothstep( 0.42, 0.12, under ) * smoothstep( 11.5, 8.0, abs( e.x * sx - 1.5 ) );
+    // (the lids stay where they are when the eye turns: up, then round)
+    vec2 g = sgGaze[ side ]; e.yz = vec2( e.y * cos( g.y ) + e.z * sin( g.y ), e.z * cos( g.y ) - e.y * sin( g.y ) ); e.xz = vec2( e.x * cos( g.x ) + e.z * sin( g.x ), e.z * cos( g.x ) - e.x * sin( g.x ) );
+    // (the edges of the lids: over this point, the lower one's height; over the middle, how far up the upper one is)
+    float over = clamp( ( e.x * sx + 12.0 ) / 3.0, 0.0, 7.999 ); int at = side * 9 + int( over ); vec2 lid = mix( sgLids[ at ], sgLids[ at + 1 ], fract( over ) ); vec2 mid = sgLids[ side * 9 + 4 ];
+    sgLid = mix( 1.0, 0.36, smoothstep( mid.y - 3.4, mid.y, e.y ) ) * mix( 0.72, 1.0, smoothstep( mid.x, mid.x + 2.0, e.y ) ) * mix( 1.0, 0.6, smoothstep( 7.0, 13.0, abs( e.x ) ) );
+    sgTear = smoothstep( 0.42, 0.12, e.y - lid.x ) * smoothstep( 1.0, 4.0, lid.y - lid.x );
   }`;
 
 // Where two parts of a body meet (the head on the neck, the trunk on the hips) their colours and their shape are the same,
@@ -337,44 +374,45 @@ async function shut(THREE, o, P, own, yieldFn, {sides = 36, dot = 0.001, slack =
   return out;
 }
 
-// the two eyeballs of a mesh, from the points on them: [the left one's middle and radius, the right one's], in the
-// place the files have them (metres)
-export function eyeballs(THREE, o) {
-  const p = o.geometry.getAttribute('position'), v = new THREE.Vector3(), at = o.bindMatrix || new THREE.Matrix4();
-  return [1, -1].map(side => {
-    // a ball through many points: x2 + y2 + z2 = 2ax + 2by + 2cz + d, by least squares
-    const A = Array.from({length: 4}, () => new Float64Array(5));
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(at);
-      if (v.x * side <= 0) continue;
-      const r = [2 * v.x, 2 * v.y, 2 * v.z, 1, v.lengthSq()];
-      for (let a = 0; a < 4; a++) for (let b = 0; b < 5; b++) A[a][b] += r[a] * r[b];
+// the edges of the lids before each ball: at nine places across it, 3 mm apart with the temple last, how far the lower one
+// and the upper one are from its middle (millimetres; the same number twice: shut). Eighteen of them, the left eye's first.
+// It is the widest gap in the skin that lies before the ball
+export function lidLines(THREE, o, balls, isSkin) {
+  const N = 9, H = 130, v = new THREE.Vector3(), skins = [];
+  (o.parent || o).traverse(x => { const g = x.isSkinnedMesh && x !== o && x.geometry; if (g?.index && g.getAttribute('position') && [].concat(x.material || []).some(isSkin)) skins.push(x); });
+  return balls.flatMap((ball, side) => {
+    const sx = side ? -1 : 1, seen = Array.from({length: N}, () => new Uint8Array(2 * H + 1)), r = ball.w * 1000 - 0.15;
+    for (const x of skins) {
+      const p = x.geometry.getAttribute('position'), I = x.geometry.index.array, at = new Map();
+      // (millimetres from the middle of the ball, x towards the temple; null: not near its front)
+      const get = i => {
+        let q = at.get(i);
+        if (q === undefined) {
+          v.fromBufferAttribute(p, i).applyMatrix4(x.bindMatrix);
+          q = [(v.x - ball.x) * sx * 1000, (v.y - ball.y) * 1000, (v.z - ball.z) * 1000];
+          at.set(i, q = Math.abs(q[0]) < 17 && Math.abs(q[1]) < 17 && q[2] > 0 ? q : null);
+        }
+        return q;
+      };
+      for (let t = 0; t + 2 < I.length; t += 3) {
+        const a = get(I[t]), b = a && get(I[t + 1]), c = b && get(I[t + 2]);
+        if (!c) continue;
+        const T = [a, b, c], from = Math.max(0, Math.ceil((Math.min(a[0], b[0], c[0]) + 12) / 3)), to = Math.min(N - 1, Math.floor((Math.max(a[0], b[0], c[0]) + 12) / 3));
+        for (let k = from; k <= to; k++) {
+          const X = k * 3 - 12, cut = [];
+          for (let j = 0; j < 3; j++) { const m = T[j], n = T[(j + 1) % 3], u = m[0] - X, w = n[0] - X; if ((u < 0) !== (w < 0)) { const f = u / (u - w); cut.push([m[1] + (n[1] - m[1]) * f, m[2] + (n[2] - m[2]) * f]); } }
+          if (cut.length < 2) continue;
+          const [m, n] = cut[0][0] < cut[1][0] ? cut : [cut[1], cut[0]], long = n[0] - m[0];
+          for (let y = Math.max(-H, Math.floor(m[0] * 10)); y <= Math.min(H, Math.ceil(n[0] * 10)); y++) if (Math.hypot(X, y / 10, m[1] + (n[1] - m[1]) * (long > 1e-4 ? Math.min(1, Math.max(0, (y / 10 - m[0]) / long)) : 0)) > r) seen[k][y + H] = 1;
+        }
+      }
     }
-    for (let a = 0; a < 4; a++) {
-      let k = a; for (let b = a + 1; b < 4; b++) if (Math.abs(A[b][a]) > Math.abs(A[k][a])) k = b;
-      [A[a], A[k]] = [A[k], A[a]];
-      if (Math.abs(A[a][a]) < 1e-12) return new THREE.Vector4(side * 0.03, 0.65, 0.085, 0.014);
-      for (let b = 0; b < 4; b++) if (b !== a) { const f = A[b][a] / A[a][a]; for (let c = a; c < 5; c++) A[b][c] -= f * A[a][c]; }
-    }
-    const [x, y, z, d] = A.map((r, i) => r[4] / r[i]);
-    return new THREE.Vector4(x, y, z, Math.sqrt(Math.max(0, d + x * x + y * y + z * z)));
+    return seen.map(q => {
+      let low = 0, high = 0, s = -1;
+      for (let y = 0; y <= 2 * H + 1; y++) { if (y <= 2 * H && !q[y]) { if (s < 0) s = y; } else if (s >= 0) { if (y - 1 - s > high - low) { low = s; high = y - 1; } s = -1; } }
+      return high > low ? new THREE.Vector2((low - H) / 10, (high - H) / 10) : new THREE.Vector2();
+    });
   });
-}
-
-// how far under the middle of its ball the lower lid's edge lies, in millimetres: from the skin that touches the ball there
-export function lidUnder(THREE, o, ball, isSkin) {
-  const v = new THREE.Vector3(), at = new THREE.Matrix4(); let high = -9;
-  (o.parent || o).traverse(x => {
-    const p = x.isSkinnedMesh && x !== o && [].concat(x.material || []).some(isSkin) ? x.geometry.getAttribute('position') : null;
-    if (!p) return;
-    at.copy(x.bindMatrix);
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(at);
-      const a = v.x - ball.x, b = v.y - ball.y, c = v.z - ball.z;
-      if (Math.abs(a) < 0.002 && b < -0.002 && c > 0 && Math.hypot(a, b, c) < ball.w + 0.0004) high = Math.max(high, b);
-    }
-  });
-  return high > -0.01 ? -high * 1000 : 5;
 }
 
 // where a head's lips meet: its height every 2 mm from 30 mm to her right to 30 mm to her left, in the place the files have
@@ -414,8 +452,8 @@ export function lipLine(THREE, o, ball) {
 
 const WORN = new Set(['canvas', 'leather', 'suede', 'cord']);          // cloth that goes pale along its edges, beside denim
 // lamps: the lamps' uniforms (viewer-lamps.js U) and its shader text: {U, PARS, LOOP, AFTER}; gaze: how far each eye has
-// turned (viewer-live.js), in millimetres at its front
-export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, gaze = {value: [new THREE.Vector2(), new THREE.Vector2()]}}) {
+// turned (viewer-live.js), to its left and up, in radians; body: the skin's colour below the neck against the files' (w: the neck's height)
+export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, gaze = {value: [new THREE.Vector2(), new THREE.Vector2()]}, body = {value: new THREE.Vector4(1, 1, 1, 0)}}) {
   const phys = THREE.ShaderChunk.lights_physical_pars_fragment;
   if (!phys.includes(DIFFUSE) || !phys.includes(SHINE)) throw new Error('three.js has other light code');
   const flat = new THREE.Vector4(0, 0, 0, 0);
@@ -440,9 +478,9 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
     // the teeth and the mouth behind closed lips (the one part of the body with a picture of its own shade): no light gets in
     if (skin && m.aoMap && !m.userData.sgDark) { m.userData.sgDark = true; m.color.multiplyScalar(0.04); m.specularIntensity = 0.02; }
     // the head, whose eyes are a mesh of their own beside it
-    let eyes0 = null; for (let r = scalp && base ? o.parent : null; r && !eyes0; r = r.parent) r.traverse(x => { if (!eyes0 && x.isMesh && isEye([].concat(x.material)[0])) eyes0 = eyeballs(THREE, x)[0]; });
+    let eyes0 = null; for (let r = scalp && base ? o.parent : null; r && !eyes0; r = r.parent) r.traverse(x => { if (!eyes0 && x.isMesh && isEye([].concat(x.material)[0])) eyes0 = look.eyeballs(THREE, x)[0]; });
     const lips = eyes0 ? o.geometry.userData.sgLips !== undefined ? o.geometry.userData.sgLips : (o.geometry.userData.sgLips = lipLine(THREE, o, eyes0)) : null;
-    const balls = eye ? {value: eyeballs(THREE, o)} : null, under = eye ? {value: lidUnder(THREE, o, balls.value[0], look.isSkin)} : null;
+    const balls = eye ? {value: look.eyeballs(THREE, o)} : null, lids = eye ? {value: lidLines(THREE, o, balls.value, look.isSkin)} : null;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, lamps.U, {sgFade: U.sgFade, sgFadeSide: U.sgFadeSide, sgRim: U.sgRim, sgTick: tick, sgInset: inset, sgInsetAll: all, sgTile: tile, sgWeave: weave, sgFeel: feel});
       const def = `${skin ? '#define SG_SKIN\n' : ''}${eye ? '#define SG_EYE\n' : ''}${lips ? `#define SG_LIPS ${LIPS}\n` : ''}${scalp ? '#define SG_SCALP\n' : ''}${wash ? '#define SG_WASH\n' : ''}#define SG_WORN ${worn ? '1.0' : '0.28'}\n`;
@@ -451,10 +489,10 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       const put = (a, b) => { if (!t.includes(a)) throw new Error('missing ' + a); t = t.replace(a, b); };
       let light = phys;
       if (skin) light = light.replace(DIFFUSE, SKIN_DIFFUSE).replace(SHINE, SKIN_SHINE);
-      else if (eye) { light = light.replace(DIFFUSE, EYE_DIFFUSE).replace(SHINE, EYE_SHINE); Object.assign(sh.uniforms, {sgBall: balls, sgGaze: gaze, sgUnder: under}); }
+      else if (eye) { light = light.replace(DIFFUSE, EYE_DIFFUSE).replace(SHINE, EYE_SHINE); Object.assign(sh.uniforms, {sgBall: balls, sgGaze: gaze, sgLids: lids, sgIrisHue: U.sgIrisHue || {value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3(1, 1, 1))}}); }
       else if (f) light = light.replace(DIFFUSE, CLOTH_DIFFUSE);
-      if (skin) Object.assign(sh.uniforms, {sgScatter: {value: look.scatterColour(THREE, m)}, sgWrap: {value: new THREE.Vector3(...skinWrap)}});
-      if (scalp) Object.assign(sh.uniforms, {sgScalpCol: U.sgScalpCol, sgBrow: U.sgBrow});
+      if (skin) Object.assign(sh.uniforms, {sgScatter: {value: look.scatterColour(THREE, m)}, sgWrap: {value: new THREE.Vector3(...skinWrap)}, sgBody: body});
+      if (scalp) Object.assign(sh.uniforms, {sgScalpCol: U.sgScalpCol, sgBrow: U.sgBrow, sgEven: U.sgEven, sgCrop: U.sgCrop, sgFore: U.sgFore});
       if (lips) Object.assign(sh.uniforms, {sgLip: {value: lips.line}, sgLipEnd: {value: new THREE.Vector3(lips.end, eyes0.z - 0.02, lips.line[15])}});
       // light a shadow lets through: none but in skin, a few millimetres of it, red the furthest
       const thru = skin ? 'max( vec3( v.x ), 0.36 * exp( - v.y * vec3( 300.0, 620.0, 900.0 ) ) )' : 'vec3( v.x )';
@@ -463,7 +501,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       else if (eye) put('#include <map_fragment>', EYE_COLOUR);
       else if (f) put('#include <color_fragment>', `#include <color_fragment>\n${CLOTH_COLOUR}`);
       // how matt: a garment without a picture of it takes its fabric's
-      if (scalp) put('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, 1.0, vSgScalp );');
+      if (scalp) put('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, 1.0, sgHair );');
       else if (eye) put('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( 0.05, 0.2, 1.0 - sgIris );');
       else if (f) put('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, sgFeel.y, ${own ? '0.9' : '0.4'} * ( 1.0 - sgHard ) ); roughnessFactor = clamp( roughnessFactor + ( 0.5 - sgDots.b ) * 0.25 * sgWeave.z * ( 1.0 - sgHard ), 0.05, 1.0 );`);
       if (eye) put('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;');
@@ -473,11 +511,11 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       else if (skin) put('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize( mix( normal, nonPerturbedNormal, max( vSgSeam.x, 0.28 ) ) );');
       let after = '#include <lights_physical_fragment>';
       if (skin) after += '\n  material.specularColor *= mix( 1.0, min( sgDots.b * 2.0, 1.4 ), 0.6 ); material.specularF90 *= 0.6;';
-      if (scalp) after += '\n  material.specularColor *= 1.0 - 0.9 * vSgScalp; material.specularF90 *= 1.0 - 0.9 * vSgScalp;';
+      if (scalp) after += '\n  material.specularColor *= 1.0 - 0.9 * sgHair; material.specularF90 *= 1.0 - 0.9 * sgHair;';
       if (f && !skin) after += '\n  material.specularColor *= mix( sgFeel.z, 1.0, sgHard ); material.specularF90 *= mix( min( 1.0, sgFeel.z ) * 0.6, 1.0, sgHard );';
       put('#include <lights_physical_fragment>', after);
       put('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${lamps.LOOP}${eye ? EYE_SPARK : ''}`);
-      put('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${lamps.AFTER}${eye ? '\n  radiance *= sgLid * sgLid; iblIrradiance *= sgLid;' : kind === 'cloth' ? '\n  radiance *= mix( clamp( sgFeel.z, 0.3, 1.0 ), 1.0, sgHard );' : ''}`);
+      put('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${lamps.AFTER}${eye ? '\n  radiance *= 0.25 * sgLid * sgLid; iblIrradiance *= sgLid;' : kind === 'cloth' ? '\n  radiance *= mix( clamp( sgFeel.z, 0.3, 1.0 ), 1.0, sgHard );' : ''}`);
       put('#include <aomap_fragment>', '#include <aomap_fragment>\n  #ifdef USE_AOMAP\n  reflectedLight.directDiffuse *= mix( 1.0, ambientOcclusion, 0.55 );\n  #endif');
       put('void main() {', `void main() {
   { float sgH = fract( sgHash( gl_FragCoord.xy ) + sgTick ); if ( sgFadeSide < 0.5 ? sgH >= sgFade : sgH < sgFade ) discard; }`);

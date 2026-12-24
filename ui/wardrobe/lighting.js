@@ -49,10 +49,11 @@ export const RIGS = Object.freeze({
     {c: '#ffb878', i: 1.5, az: -160, el: 42}, {c: '#ff3f98', i: 1.5, az: -104, el: 12}],
     hemi: null, env: 0.85, exposure: 1, ground: 0.9, tint: '#2b1d1a', studio: true, look: [1.1, 1, 0.004, 0.05],
     // the same room as soft lamps (viewer-lamps.js): the big lamp over the mirror, the pale ceiling, light off the floor
-    // and off the wall in front, the window behind on one side and the closet's strips on the other. Little of it comes
-    // from the front, so a face has a light and a dark side
-    lobes: [{c: '#fff6ec', e: 2.8, az: -47, el: 26, r: 14, n: 4, blur: 0.006, big: true}, {c: '#eef2ff', e: 0.34, az: 20, el: 84, r: 60, n: 3, blur: 0.03}, {c: '#e8edff', e: 0.22, az: 40, el: 5, r: 40, n: 2, blur: 0.024},
-      {c: '#cfe0ff', e: 1.3, az: 149, el: 26, r: 12, n: 2, blur: 0.012}, {c: '#ffbd80', e: 1.4, az: -143, el: 24, r: 10, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.12, az: 0, el: -62, r: 30, n: 1, blur: 0.03}],
+    // and off the wall in front, the window behind on one side and the closet's strips on the other (so far round that they
+    // draw a line of light along an arm and not on the side of a nose). Little of it comes from the front, so a face has a
+    // light and a dark side
+    lobes: [{c: '#fff6ec', e: 2.3, az: -47, el: 26, r: 16, n: 4, blur: 0.006, big: true}, {c: '#eef2ff', e: 0.32, az: 20, el: 84, r: 60, n: 3, blur: 0.03}, {c: '#eef0ff', e: 0.45, az: 38, el: 8, r: 40, n: 2, blur: 0.024},
+      {c: '#cfe0ff', e: 1.7, az: 163, el: 30, r: 12, n: 2, blur: 0.012}, {c: '#ffbd80', e: 1.8, az: -160, el: 28, r: 10, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.12, az: 0, el: -62, r: 30, n: 1, blur: 0.03}],
     low: [0.6, -0.35, 0.56]},
   // the studio (1.57 studio pass): a large key (a touch warm) at the front left, a soft fill at the right, a cool and a warm rim
   // behind, a little top light; the viewer's studio environment (the same lamps as reflections) and Neutral tone mapping

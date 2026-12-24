@@ -158,8 +158,8 @@ export function create(ctx = {}) {
     const path = typeof a.npc === 'string' && /^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}\.json$/.test(a.npc) ? a.npc : M.N.INDEX;
     const p = (async () => {
       try {
-        const r = await fetch(new URL(path, b).href, {credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors', cache: 'no-cache', signal: AbortSignal.timeout?.(20000)});
-        return r.ok ? M.N.readIndex(await r.json(), b) : null;                 // no index (an older copy of the assets): the player's model
+        const more = M.N.loadMore(), r = await fetch(new URL(path, b).href, {credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors', cache: 'no-cache', signal: AbortSignal.timeout?.(20000)});
+        return r.ok ? M.N.withMore(M.N.readIndex(await r.json(), b), await more, b) : null;                 // no index (an older copy of the assets): the player's model
       } catch { return null; }
     })();
     npcIdx = {base: b, p};
@@ -577,16 +577,11 @@ export function create(ctx = {}) {
 
   // EXTRAS: the shape of the character's own head, for the hair put on it to lie on, and its ears, which lie flat under hair
   // that hangs over them (viewer-fit.js)
-  let skull = null;
-  function skullNow() {
-    const root = view?.base?.root;
-    if (!root || C?.npc) return null;
-    if (skull?.root !== root) skull = {root, shapes: {}, ears: M.Ft.findEars(M.THREE, root, M.L.isSkin, {yieldFn: () => slicer.yield()}).catch(() => null)};
-    return skull;
-  }
-  function headNow(flat = [0, 0]) {
-    const s = skullNow(), some = flat.some(Boolean);
-    if (!s) return null;
+  const skulls = new WeakMap();
+  const skullOf = root => { if (!skulls.has(root)) skulls.set(root, {root, shapes: {}, ears: M.Ft.findEars(M.THREE, root, M.L.isSkin, {yieldFn: () => slicer.yield()}).catch(() => null)}); return skulls.get(root); };
+  const skullNow = () => (view?.base?.root && !C?.npc ? skullOf(view.base.root) : null);
+  function shapeOf(s, flat) {
+    const some = flat.some(Boolean);
     return s.shapes[flat.join('')] ||= s.ears.then(ears => M.Ft.headShape(M.THREE, s.root, M.L.isSkin, {...(ears && some ? {ears, flat} : {}), yieldFn: () => slicer.yield()})).catch(() => null);
   }
   // where the left eye is in the space of the files: its bone, as the body was bound to it
@@ -595,23 +590,30 @@ export function create(ctx = {}) {
     root.traverse(o => { const k = at || !o.isSkinnedMesh ? -1 : o.skeleton.bones.findIndex(b => b?.name === 'FB_L_Eyeball'); if (k >= 0) at = new M.THREE.Vector3().setFromMatrixPosition(o.skeleton.boneInverses[k].clone().invert()).toArray(); });
     return at;
   }
-  async function fitHair(root, lines, key = '') {
-    if (!lines.length) return;
-    const ears = await skullNow()?.ears, flat = ears ? M.Ft.overEars(M.THREE, lines, ears, M.H.lineIndex) : [0, 0], head = await headNow(flat);
+  const skinNow = (root, of) => M.Ft.skinOf(M.THREE, root, M.L.isSkin, {inside: o => M.L.insideOf(M.THREE, o, M.L.hairline(of))});
+  // on: the head of one of the game's people, for hair moveOnto has put there (and filled); else it is the character's own. few: up to how many hairs across the forehead are left out
+  async function fitHair(root, lines, key = '', on = null, few = 26) {
+    const s = on ? skullOf(on) : skullNow();
+    if (!lines.length || !s) return;
+    const ears = await s.ears, flat = ears ? M.Ft.overEars(M.THREE, lines, ears, M.H.lineIndex) : [0, 0], head = await shapeOf(s, flat);
     root.userData.sgEars = flat;
     // (as it is worn, not as the file hangs it: viewer-style.js)
-    const eye = head && eyeOf(skull.root), yieldFn = () => slicer.yield();
-    if (head) await M.Ft.settleLines(M.THREE, root, lines, head, M.H.lineIndex, yieldFn, eye ? {long: M.Hs.pieceOf(key), most: 7, wear: (groups, h) => M.Hs.styled(groups, h, {eye, key, yieldFn})} : {});
+    const eye = head && eyeOf(s.root), yieldFn = () => slicer.yield();
+    const skin = head && !on && M.Ft.isBare(`_${key}`) ? s.skin ||= skinNow(s.root, who) : null;
+    if (head) await M.Ft.settleLines(M.THREE, root, lines, head, M.H.lineIndex, yieldFn, {skin, ...(eye ? {long: M.Hs.pieceOf(key), most: 7, wear: (groups, h) => M.Hs.styled(groups, h, {eye, key, few: on ? few : 0, yieldFn})} : {})});
   }
   function earsUnder() {
-    const v = view, flat = [0, 0];
+    const v = view, flat = [0, 0], root = v.base?.root;
     for (const s of v.slots.values()) if (!s.hidden) s.root?.userData?.sgEars?.forEach((x, k) => { flat[k] = Math.max(flat[k], x); });
-    if (skull || flat.some(Boolean)) skullNow()?.ears.then(e => { if (e && v === view && v.base?.root === skull.root && M.Ft.layEars(M.THREE, e, flat)) v.render(); });
+    let laid = !!root && (skulls.has(root) || flat.some(Boolean));
+    if (!laid) root?.traverse(o => { laid ||= !!o.geometry?.userData?.sgWas; });                                      // (under another haircut, a moment ago)
+    if (laid) skullOf(root).ears.then(e => { if (e && v === view && v.base?.root === root && M.Ft.layEars(M.THREE, e, flat)) v.render(); });
   }
   // ---- reading models: fetch (queue), parse (sliced), strand hair, normals, seams, pictures, then kept (cache)
   const inflight = new Map();
-  function template(src, tier, {signal, priority = 0, kind = 'garment', item = null} = {}) {
-    const key = `${src.url}|${quality === 'simple' ? 's' : 'f'}`;
+  // body: the hair of one of the game's people, laid on the head of this file, which is on its way; onto: made on another's face; full: with a bare place; wild: with hairs that fly across the forehead
+  function template(src, tier, {signal, priority = 0, kind = 'garment', item = null, onto = null, body = null, full = false, wild = false} = {}) {
+    const key = `${src.url}|${quality === 'simple' ? 's' : 'f'}${onto ? '|' + onto.key : ''}`;
     const hit = cache.get(key);
     if (hit) return Promise.resolve({...hit, key});
     let job = inflight.get(key);
@@ -628,10 +630,18 @@ export function create(ctx = {}) {
         L.fixTangents(THREE, obj);
         // (their own head only: how far a look's lids are open is that look's)
         const face = /characters\/(lucia|jason)\//.exec(src.url)?.[1], drop = M.Br.LID.drop[face] || 0;
+        if (kind === 'base') { L.dropCaps(obj); L.closeFace(THREE, obj); if (src.sit) L.seat(THREE, obj, src.sit); }
         if (kind === 'base' && drop) M.Br.lowerLids(THREE, obj, L.isSkin, eyeOf(obj), drop);
-        const segs = H.countSegments(obj);
-        if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, phone: phone(), yieldFn: () => slicer.yield(),
-          lash: (o, index) => M.Br.shapeLashes(THREE, o, index, {drop}), fit: item && ((root, lines) => fitHair(root, lines, /_([0-9a-f]{16})/.exec(src.url)?.[1]))});
+        H.dropStubs(obj);
+        const segs = H.countSegments(obj), cut = /\/hair\/[0-9a-f]{8}_([0-9a-f]{16})/.exec(src.url)?.[1];
+        let head = null;                                        // (longer hair is worn by them as by the character: fitHair)
+        if (body && segs) {
+          const e = await body.catch(() => null);
+          const r = await M.Ft.moveOnto(THREE, obj, onto, e && (e.skin ||= skinNow(e.root, /\/jason\//.test(e.url) ? 'jason' : 'lucia')), H.lineIndex, H.slotOf, () => slicer.yield(), {full: full || M.Ft.isBare(src.url), loose: true});
+          if (r.loose) head = e.root;
+        }
+        if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, person: !!body, phone: phone(), yieldFn: () => slicer.yield(),
+          lash: (o, index) => M.Br.shapeLashes(THREE, o, index, {drop}), fit: (item || head) && ((root, lines) => fitHair(root, lines, cut || (head ? '' : /_([0-9a-f]{16})/.exec(src.url)?.[1]), head, wild ? 90 : 26))});
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); if (live) await M.Co.markSeams(THREE, obj, L.isSkin, {yieldFn: () => slicer.yield()}); }
         const brows = live && kind === 'base' && /characters\/lucia\/base/.test(src.url) ? await browsOf(obj).catch(() => null) : null;
         const tones = kind === 'base' ? tonesOf(obj) : null;
@@ -648,6 +658,8 @@ export function create(ctx = {}) {
             for (let i = 0; i < from.length; i += 3) p.set(from[i], from[i + 1], from[i + 2]).applyMatrix4(o.matrixWorld).toArray(at, i);
             roots.push({kind: kind === 'lashes' || (kind === 'brows' && !buzz) ? 'brow' : kind, points: at, mean: o.geometry.userData.sgMean, geometry: o.geometry});
             o.geometry.userData.sgRoots = at;
+            const over = o.geometry.userData.sgOver;
+            for (let i = 0; i < (over?.length || 0); i += 3) p.fromArray(over, i).applyMatrix4(o.matrixWorld).toArray(over, i);
             // the brows sit about 2 cm over the lashes: that is where the skin is marked as brow (viewer-look.js BROW)
             if (kind === 'lashes') for (let i = 1; i < at.length; i += 3) at[i] += 0.019 + 0.006 * ((i % 7) / 6 - 0.5);
             o.geometry.userData.sgBrow = kind === 'lashes' ? 1 : kind === 'brows' && !buzz ? 2 : 0;
@@ -815,9 +827,10 @@ export function create(ctx = {}) {
     try {
       const {THREE, S, L} = M;
       const tiers = S.tiersFor(C.base, 'web');
-      const hairT = C.hair ? S.tiersFor(C.hair, 'web') : [];
-      const [eb, eh] = await Promise.all([template(tiers[0].src, 'web', {signal, priority: -10, kind: 'base'}),
-        hairT[0] ? template(hairT[0].src, 'web', {signal, priority: -5}).catch(e => { if (isAbort(e)) throw e; return null; }) : null]);
+      const strands = C.hairs || (C.hair ? [{slot: 'base-hair', src: C.hair}] : []);          // (EXTRAS: a person made of two files)
+      const body = template(tiers[0].src, 'web', {signal, priority: -10, kind: 'base'});
+      const [eb, ...ehs] = await Promise.all([body,
+        ...strands.map(x => template((x.src.hd && C.hairs && !phone() ? x.src.hd : S.tiersFor(x.src, 'web')[0].src), x.src.hd && C.hairs && !phone() ? 'hd' : 'web', {signal, priority: -5, ...(C.npc ? {onto: x.onto, body, full: x.full, wild: x.wild} : {})}).catch(e => { if (isAbort(e)) throw e; return null; }))]);
       await skinBody(eb, 'web', signal).catch(e => { if (isAbort(e)) throw e; });
       await host.tattoosReady?.();
       const inks = inkNow(w), pics = await M.Tt.load(w, inks.split(','));
@@ -825,12 +838,13 @@ export function create(ctx = {}) {
       clearAll();
       inkKey = inks; inked = pics;
       const U = L.pieceUniforms(THREE, {scalp: true});
-      U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0;
+      U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0; L.ownColours(THREE, U, who, C, live?.body);
       const obj = instance(eb, U, {base: true});
       v.useBase(obj, {meshLayers: C.layers || {}});
       base = {key: eb.key, tier: 'web', uniforms: U, src: C.base};
       putBrows(eb);
-      if (eh) putBaseHair([{slot: 'base-hair', entry: eh, tier: 'web'}], {fade: false});
+      const own = strands.map((x, i) => ({slot: x.slot, entry: ehs[i], tier: 'web', only: x.only})).filter(x => x.entry);
+      if (own.length) putBaseHair(own, {fade: false});
       if (sh) await applyShape(sh);
       stance.key = null; stance.feet = ''; stance.floor = v.ground ? v.ground.position.y : null; stance.y0 = v.base.root.position.y;
       pose(true);
@@ -889,12 +903,14 @@ export function create(ctx = {}) {
   // the default hair: one file (web, hd) or scalp and face files (HD+); nodes a worn hair piece covers stay hidden
   function putBaseHair(list, {fade = true} = {}) {
     const {THREE, L} = M, olds = baseHair, ins = [];
-    const next = list.map(({slot, entry, tier}) => {
+    const next = list.map(({slot, entry, tier, only}) => {
       const U = L.pieceUniforms(THREE), key = fade ? `${slot}#n` : slot;
       if (fade) U.sgFade.value = 0;
-      view.putSlot(key, instance(entry, U), {defer: true});
+      const made = instance(entry, U);
+      made.traverse(o => { if (o.userData?.sgHair) Object.assign(o.userData, {sgRamp: M.N.rampFor(C?.ramps, o.userData.sgHair, slot === 'base-cut', o.geometry?.userData?.sgTold), sgPerson: !!C?.npc}); });       // EXTRAS: the person's own colours
+      view.putSlot(key, made, {defer: true});
       ins.push(U);
-      return {slot, key: entry.key, slotKey: key, tier, uniforms: U};
+      return {slot, key: entry.key, slotKey: key, tier, uniforms: U, only};
     });
     baseHair = next;
     hairCover();
@@ -918,7 +934,7 @@ export function create(ctx = {}) {
     // sgHidden as well as visible: the layer culling sets every mesh's visible from sgHidden
     for (const h of baseHair) view.slots.get(h.slotKey)?.root.traverse(o => {
       if (!o.userData?.sgHair) return;
-      const show = !covered.has(o.userData.sgHair) && !(scalp && !h.scalp && o.userData.sgHair === 'hair' && !o.userData.sgStray);
+      const show = !covered.has(o.userData.sgHair) && !(scalp && !h.scalp && o.userData.sgHair === 'hair' && !o.userData.sgStray) && (!h.only || h.only.includes(o.userData.sgHair));
       o.visible = show; o.userData.sgHidden = !show;
     });
     view.slots.get('base-brow')?.root.traverse(o => { if (o.userData?.sgHair) o.visible = !(o.userData.sgHidden = covered.has('brows')); });
@@ -949,18 +965,24 @@ export function create(ctx = {}) {
     const styles = new Map(), of = slot => (slot.startsWith('base-') ? 'base-' : slot);
     for (const [slot, s] of view.slots) s.root?.traverse(o => { if (o.material?.uniforms?.sgDye) { const k = of(slot); if (!styles.has(k)) styles.set(k, []); styles.get(k).push([o, slot]); } });
     for (const all of styles.values()) {
-      const main = all.map(([o]) => o).filter(o => o.userData?.sgHair === 'hair' && o.geometry?.userData?.sgMean).map(o => o.geometry.userData.sgMean).sort((a, b) => lum(b) - lum(a))[0];
+      const main = all.map(([o]) => o).filter(o => o.userData?.sgHair === 'hair' && o.geometry?.userData?.sgTold).map(o => o.geometry.userData.sgMean).sort((a, b) => lum(b) - lum(a))[0];      // (white strands say nothing)
       for (const [o, slot] of all) {
         const u = o.material.uniforms.sgDye, k = hairKind(o, slot === 'base-hair'), m = o.geometry?.userData?.sgMean;
-        const none = main && k === 'hair' && m && lum(m) < 0.008 && Math.max(...m) - Math.min(...m) < lum(m) * 0.2 && lum(main) > lum(m) * 3, c = rgb[k] || (none ? brown(main) : null);
+        const none = main && k === 'hair' && m && lum(m) < 0.008 && Math.max(...m) - Math.min(...m) < lum(m) * 0.2 && lum(main) > lum(m) * 3;
+        const ramp = rgb[k] ? null : o.userData.sgRamp, c = rgb[k] || (none && !ramp ? brown(main) : null);           // (a colour picked for it goes first)
         if (c && m) u.value.set(c.r, c.g, c.b, Math.max(1e-4, lum(m)));
         else u.value.set(0, 0, 0, 0);
+        M.H.setRamp(M.THREE, o, ramp, o.userData.sgPerson);
+        o.userData.sgRoot = ramp ? ramp[0].map((x, i) => (x + ramp[1][i]) / 2) : null;
       }
     }
   }
   // the skin under the hair shown, darkened towards the hair's colour where strands start (viewer-look.js scalpShade)
   let scalpKey = '', scalpTimer = 0;
   function scalpSoon() { clearTimeout(scalpTimer); scalpTimer = setTimeout(scalpNow, 30); }
+  // fair hair darkens the skin under it less. Under a crop the skin is as good as hair itself: of its colour, and all of it
+  const shade = (fair, crop) => (1 - 0.55 * fair) * (1 - crop) + 2.5 * crop, cropped = long => 1 - M.THREE.MathUtils.smoothstep(long, 0.012, 0.02);
+  const CROP = [1, 0.97, 0.94];                               // (a trace of the skin comes through)
   function scalpNow() {
     if (!view?.renderer || !base) return;
     const worn = [], brows = [], seen = new Set();
@@ -972,17 +994,26 @@ export function create(ctx = {}) {
       // the thinned tiers keep a share of the strands: each stands for more of them. A beard shades less than a scalp
       const all = g.userData.sgLod?.strands || at.length / 3;
       // the skin takes one colour: under dyed hair, stubble in its own colour would get the dye's (a blue lip)
-      if (dyed.hair && (own || k === 'beard')) return;
-      worn.push({points: at, scale: (all / (at.length / 3)) * (k === 'beard' ? 0.07 : 1) * (all < 8000 ? 3 : 1), mean: g.userData.sgMean, n: k === 'beard' ? 0 : at.length});
+      if (k === 'beard' && (dyed.hair || base.uniforms.sgEven?.value)) return;                             // (the game's people have the skin under their beards painted)
+      if (dyed.hair && own) return;
+      worn.push({points: at, scale: (all / (at.length / 3)) * (k === 'beard' ? 0.07 * (all < 8000 ? 3 : 1) : 1), strands: k === 'beard' ? 0 : all, fair: o.userData.sgRamp && !dyed.hair ? M.H.lightOf(o.userData.sgRamp).fair : 0, mean: o.userData.sgRoot || g.userData.sgMean, n: k === 'beard' ? 0 : at.length, over: g.userData.sgOver,
+        crop: base.uniforms.sgEven?.value && k !== 'beard' ? cropped(g.userData.sgLong) : 0, all: (o.material?.uniforms?.sgRamped?.value.x ? o.material.uniforms.sgRamp.value[0].toArray() : g.userData.sgMean?.map(x => x * 2))?.map(x => x * (o.material?.uniforms?.sgTone?.value ?? 1))});
     });
     for (const [slot, s] of view.slots) add(s.root, slot === 'base-hair');
     const key = `${base.key}|${[...worn, ...brows].map(w => aid(w.points)).join()}`;
     if (key === scalpKey) return;
     scalpKey = key;
-    M.L.scalpShade(M.THREE, view.base.root, worn);
+    const top = worn.filter(w => w.n).sort((a, b) => b.n - a.n)[0] || worn[0], crop = top?.crop && M.L.onSkin(M.THREE, view.base.root, top.points) > 0.8 ? top.crop : 0;
+    // (a cut of few strands: each stands for more)
+    const few = Math.max(1, Math.min(3, 24000 / Math.max(1, worn.reduce((n, w) => n + w.strands, 0))));
+    for (const w of worn) w.scale *= shade(w.fair, w.n ? crop : 0) * (w.strands ? few : 1);
+    M.L.scalpShade(M.THREE, view.base.root, worn, {crop, fore: base.uniforms.sgEven?.value ? base.uniforms.sgFore.value : null, line: base.uniforms.sgEven?.value > 1.5 ? M.L.hairline(who) : null, whole: who === 'lucia'});
     M.L.scalpShade(M.THREE, view.base.root, brows, {attr: 'sgbrow', ...M.L.BROW});
-    const top = worn.filter(w => w.n).sort((a, b) => b.n - a.n)[0] || worn[0];
-    if (top && base.uniforms.sgScalpCol) base.uniforms.sgScalpCol.value.setRGB(...(dyed.hair ? tone(dyed.hair, 1).toArray() : top.mean).map((x, i) => x * [0.75, 0.6, 0.5][i]));
+    if (top && base.uniforms.sgScalpCol) {
+      const c = (dyed.hair ? tone(dyed.hair, 1).toArray() : top.mean).map((x, i) => x * [0.75, 0.6, 0.5][i]), own = !dyed.hair && crop && top.all;
+      base.uniforms.sgScalpCol.value.setRGB(...c.map((x, i) => (own ? x + (own[i] * CROP[i] - x) * crop : x)));
+      base.uniforms.sgCrop.value = crop;
+    }
     view.render();
   }
 
@@ -1976,7 +2007,7 @@ export function create(ctx = {}) {
       await skinBody(e, j.tier, signal).catch(x => { if (isAbort(x)) throw x; });
       if (signal.aborted || v !== view || !base) throw abortErr();
       const U = L.pieceUniforms(THREE, {scalp: true});
-      U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0;
+      U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0; L.ownColours(THREE, U, who, C, live?.body);
       U.sgFade.value = 0;
       const obj = instance(e, U, {base: true});
       const r = v.replaceBase(obj, {meshLayers: C.layers || {}});
@@ -1984,6 +2015,7 @@ export function create(ctx = {}) {
       const old = base;
       base = {key: e.key, tier: j.tier, uniforms: U, src: C.base};
       putBrows(e);
+      scalpNow();
       afterChange();
       await crossFade([U], [old.uniforms]);
       v.dropMeshes(r.old);
@@ -2506,6 +2538,7 @@ export function create(ctx = {}) {
   }
   // EXTRAS: the same made of many frames (viewer-live.js), beside the view, which stays as it is
   async function picture(w, h, {transparent = false} = {}) {
+    clearTimeout(scalpTimer); scalpNow();
     const v = view, cam = v.camera.clone(), a = w / h, aspect0 = v.camera.aspect;
     if (a < aspect0) cam.fov = M.THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(M.THREE.MathUtils.degToRad(cam.fov) / 2) * aspect0 / a));
     cam.aspect = a; cam.updateProjectionMatrix();
