@@ -7,6 +7,7 @@ import {texture, uv, uniform, attribute, vec2, vec3, float, positionWorld, norma
   abs, sign, max, min, pow, dot, mix, saturate, smoothstep, length, select, reflector} from 'three/tsl';
 
 export const ROOM = {min: [-6.2, 0, -6.5], max: [6.2, 4.3, 6]};          // the walls, for the camera and the mirror image in the paint
+export const DOOR = {z: [-0.75, 3.45], top: 2.5, out: 2.6};                  // the open roller door in the wall to the right: from, to, how high, how far out one can step
 const HERE = 'workshop/', CAR = [0.99, 2.35], SHADE = [4, 5];             // the car the shade was made with (half its size); how far its picture reaches
 let files = null;
 async function unzip(url) {
@@ -74,7 +75,7 @@ export function buildShop([buf, floorT, shellT, propsT, shadeT], {foot, shaded, 
   const spread = smoothstep(0, 2, out).mul(0.8).add(0.2), soft = spread.mul(worn.mul(1.8).add(2.1)).add(0.5), lod = max(float(0), soft.add(screenSize.y.div(1440).log2()).sub(1.1));
   const r = soft.mul(spread).mul(2.5).div(screenSize), tap = (x, y) => mirror.sample(mirror.uvNode.add(r.mul(vec2(x, y)))).level(lod).rgb;
   const image = tap(0, 0).mul(0.32).add(tap(-0.8, -0.35).add(tap(0.8, 0.35)).add(tap(0.35, -0.8)).add(tap(-0.35, 0.8)).mul(0.17));
-  const facing = saturate(dot(normalView, positionViewDirection)), fresnel = float(0.05).add(pow(float(1).sub(facing), 5).mul(0.95)).mul(float(1).sub(worn.mul(0.55)));
+  const facing = saturate(dot(normalView, positionViewDirection)), fresnel = float(0.075).add(pow(float(1).sub(facing), 5).mul(0.925)).mul(float(1).sub(worn.mul(0.55)));
   const base = light(texture(floorT, vec2(here.x.sub(x0).div(w), float(1).sub(here.y.sub(z0).div(d)))));
   shop.floor = flat(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), base.mul(shade).add(image.min(vec3(2.4)).mul(fresnel).mul(shop.shine)));
   // THE ORDER OF DRAWING. The floor's mirror hides the floor while it draws the scene. A pass that is started for the first

@@ -38,7 +38,7 @@ import {preview as fitPreview, end as fitPreviewEnd} from './studio-preview.js';
 import {initMore} from './studio-more.js';
 import {take, tidy, fingerprint, lookKey} from './studio-direct.js';
 import {bakeShade} from './studio-shade.js';
-import {loadShop, buildShop, ROOM as SHOP} from './studio-shop.js';
+import {loadShop, buildShop, ROOM as SHOP, DOOR as SHOP_DOOR} from './studio-shop.js';
 
 const $ = id => document.getElementById(id);
 // a message that ends in '…' (or a %) is work going on: it gets a turning ring, drawn by the browser itself, so it keeps
@@ -55,7 +55,7 @@ const QS = new URLSearchParams(location.search || (() => { try { return window.p
 // the places. garage: the hillside garage at a time of day; the others are open stages
 const PLACES = {
   // the night workshop (studio-shop.js): own: lit by its own lamps only; box: its walls; fov: a wide lens, close to the car
-  workshop: {bg: 0x06070c, own: true, box: SHOP, fov: 43, env: 0.78, exp: 1, hot: 0},
+  workshop: {bg: 0x06070c, own: true, box: SHOP, door: SHOP_DOOR, fov: 43, env: 0.78, exp: 1, hot: 0},
   cove: {hdr: 'studio', bg: 0x172640, amb: .35, env: 1.04, exp: 1, hot: 0},
   emerald: {bg: 0x031513, hdr: 'studio', amb: 0.14, env: 0.93, exp: 0.88, hot: 0},
   'garage-sunset': {garage: 'sunset'}, 'garage-night': {garage: 'night'}, 'garage-day': {garage: 'day'},
@@ -1289,10 +1289,11 @@ async function setPlace(place) {
   if (place === 'workshop' && !stage.shop) {
     const grain = await new THREE.TextureLoader().loadAsync(TEX + 'concrete_floor_worn_001_rough_2k.jpg');
     grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-    stage.shop = buildShop(files, {foot: footprint(), shaded: () => stage.blob.visible, lightMirror, mirrorScale: Math.min(0.5, LEVELS[S.level].mirror), grain});
+    stage.shop = buildShop(files, {foot: footprint(), shaded: () => !!S.car && S.car.root.visible && S.show !== 'person', lightMirror, mirrorScale: Math.min(0.5, LEVELS[S.level].mirror), grain});
     scene.add(stage.shop.group);
   }
   if (stage.shop) stage.shop.group.visible = place === 'workshop';
+  stage.blob.material.visible = place !== 'workshop';      // that floor carries the car's shade itself
   if (stage.cove) stage.cove.visible = place === 'cove';
   stage.neon.visible = place === 'neon';
   stage.soft.visible = place === 'studio';
@@ -1951,6 +1952,11 @@ function lampOf(m, kind, glass, pipe) {
   // metal. A real reflector is polished metal: it shows the room, dark with bright streaks
   if (bowl) {
     p.metalness = 1; p.roughness = 0.14; p.envMapIntensity = 1.4; p.color.multiplyScalar(0.92); p.userData.snBowl = true;
+    // the files give a dash's display the same material: inside the cabin it is dark glass with a little light behind it
+    const dash = step(abs(positionWorld.z), footprint().half.y.mul(0.5));
+    liveNode(p, 'colorNode', mix(materialColor, vec3(0.006, 0.008, 0.011), dash));
+    liveNode(p, 'metalnessNode', float(1).sub(dash));
+    p.emissiveNode = (p.emissiveNode || vec3(0)).add(vec3(0.004, 0.02, 0.028).mul(dash));
   }
   // THE LIGHT BLADE. Some cars draw their daytime running light as part of the lamp's housing, in plain plastic.
   // It is a frosted light guide: pale, soft-glossy, and it lights up with the headlights. ?blade=0: off
@@ -3137,7 +3143,7 @@ function viewOf(name) {
   const dirs = {hero: [-0.93, 0.16, -0.5], side: [-1, 0.1, -0.02], front: [-0.02, 0.14, -1], rear: [-0.78, 0.2, 0.8], top: [-0.3, 1.25, -0.5], low: [-0.9, 0.03, -0.62]};
   // in the neon room the hero view comes from the other front corner: from the usual one a light bar stands in front of the car
   if (S.place === 'cove' && name === 'hero') dirs.hero = [-.94,.123,-1];
-  if (S.place === 'workshop') Object.assign(dirs, {hero: [-0.66, 0.2, -0.75], rear: [-0.62, 0.22, 0.78], low: [-0.8, 0.02, -0.62]});
+  if (S.place === 'workshop') Object.assign(dirs, {hero: [-0.66, 0.2, -0.75], side: [1, 0.09, 0.04], rear: [-0.62, 0.22, 0.78], low: [-0.8, 0.02, -0.62]});
   const dir = V3(...(name === 'hero' && S.place === 'neon' ? [0.7, 0.16, -0.7] : dirs[name] || dirs.hero)).normalize();
   // the car's outline as seen from that side: its length and width turned to the view
   const wide = Math.abs(dir.x) * s.z + Math.abs(dir.z) * s.x + extra, d = fit(wide, s.y * 1.25 + (per ? 0.5 : 0)) + Math.max(s.x, s.z) * 0.32;
@@ -3153,7 +3159,10 @@ function indoors(p, t) {
   if (!B) return p;
   const d = p.clone().sub(t);
   let k = 1;
-  ['x', 'y', 'z'].forEach((a, i) => { const lo = B.min[i] + 0.2, hi = B.max[i] - 0.2; if (p[a] < lo) k = Math.min(k, (lo - t[a]) / d[a]); if (p[a] > hi) k = Math.min(k, (hi - t[a]) / d[a]); });
+  // an open door in the wall to the right: where the line of sight goes through it the camera may stand outside
+  const D = PLACES[S.place].door, u = D && d.x > 0 ? (B.max[0] - t.x) / d.x : 0, z = t.z + d.z * u, y = t.y + d.y * u;
+  const room = u ? THREE.MathUtils.clamp(Math.min(z - D.z[0], D.z[1] - z, D.top - y) / 0.6, 0, 1) * D.out : 0;
+  ['x', 'y', 'z'].forEach((a, i) => { const lo = B.min[i] + 0.2, hi = B.max[i] - 0.2 + (i ? 0 : room); if (p[a] < lo) k = Math.min(k, (lo - t[a]) / d[a]); if (p[a] > hi) k = Math.min(k, (hi - t[a]) / d[a]); });
   return t.clone().addScaledVector(d, Math.max(0.1, k));
 }
 // THE CAR EDITOR'S VIEWS FIT THE CAR IN THE SPACE BESIDE THE PANEL, whatever its size. The other views take a
