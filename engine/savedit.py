@@ -594,8 +594,8 @@ def _apply(b, edits, items0):
     # went missing is put back (none of them takes any out today). The look parts below change a look on purpose.
     b, klog = _step('npcDress', npcdress.rekeep, b, looks_held)
     log += klog
-    if any(edits.get(k) for k in ('storyHair', 'barber', 'tattoos', 'eyeColour')):     # EXTRAS (lookmend.py): a face the
-        import lookmend                              # game took out goes back before the hair, the tattoos and the eyes
+    import lookmend                                  # EXTRAS (lookmend.py): a face the game took out goes back before the
+    if any(edits.get(k) for k in lookmend.FIRST):    # hair, the tattoos, the eyes and the clothes put on now are written
         b, flog = _step('charLooks', lookmend.first, b, edits)
         log += flog
     if edits.get('storyHair'):                       # Lucia's story hairstyle and colour (storyhair.py): a KitName swap in

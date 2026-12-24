@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0          # the build number is the number of commits (extras-tools/live_pack.py)
+          fetch-depth: 0          # the build number counts the commits (extras-tools/live_pack.py)
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -201,8 +201,11 @@ jobs:
             --notes "Unofficial, modified version of Save Garage by NotHGM (https://github.com/NotHGM/save-garage). PS5 and Xbox, as in Save Garage. Windows (easiest): download ViceVersa-<version>-windows-app.zip, unzip, open the ViceVersa folder, double-click ViceVersa.exe. Or the windows-x64 zip: unzip, double-click Start Vice Versa.bat. macOS: unzip, double-click Start Vice Versa.command. Linux: untar, run ./SaveGarage --open. After that the app shows an Update button when something new is out. Built from $GITHUB_SHA."
       - name: The live update, head.json last
         # A release of its own, a prerelease, so "Latest" stays the download. The files of the last three versions stay,
-        # for a copy that is fetching one right now.
+        # for a copy that is fetching one right now. Nothing new in the app: what is out stays as it is.
         run: |
+          build() { python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['build'])" "$1" 2> /dev/null || true; }
+          gh release download vice-versa-live -p head.json -D build_out/out 2> /dev/null || true
+          if [ "$(build build_out/out/head.json)" = "$(build build_out/live/head.json)" ]; then echo "This version is out already."; exit 0; fi
           gh release view vice-versa-live > /dev/null 2>&1 || gh release create vice-versa-live --prerelease --target "$GITHUB_SHA" \
             --title "Vice Versa live updates" \
             --notes "The files a running Vice Versa brings itself up to date with. Nothing to download by hand: get the app from the release named vice-versa-latest."

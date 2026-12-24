@@ -4488,7 +4488,9 @@ def slot_items(slot):
             out['errors']['invRepair'] = repr(e)[:200]
         try:                                    # EXTRAS (lookmend.py): the hair, the tattoos and the eyes are read with a
             import lookmend                     # face the game took out back in place, the way an edit there writes them
-            seen = lookmend.whole(b)
+            import lookwas
+            with lookwas.scope(looks_before(slot)):
+                seen = lookmend.whole(b)
         except Exception:                       # a save this can't read leaves the rest of the section working
             seen = b
         try:                                    # Lucia's story hairstyle now and the ones on offer (storyhair.py)
@@ -4535,7 +4537,8 @@ def slot_items(slot):
             out['errors']['npcWear'] = repr(e)[:200]
         try:                                    # Character looks: the looks on offer and what each character's looks hold (charlooks.py)
             import charlooks
-            with charlooks.session_scope(charlooks_customs()):  # 1.65.0: recognise a this-session custom look as 'now'
+            import lookwas
+            with charlooks.session_scope(charlooks_customs()), lookwas.scope(looks_before(slot)):  # 1.65.0: recognise a this-session custom look as 'now'
                 out['charLooks'] = charlooks.read(b, lazy=True)     # the generated looks: GET /api/charlooks/presets, once
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['charLooks'] = None
@@ -4557,12 +4560,49 @@ def written_path(slot):
     return Path(slot['dir']) / slot['inner'], False
 
 
+WAS_FILES = 60                                  # EXTRAS (looks_before): the most saves read for a face that is missing
+
+
+def looks_before(slot):
+    """EXTRAS (lookwas.py): seen(who) for lookwas.scope(): the looks of somebody else that character has in the other saves
+    on this computer, as downloaded and as edited, the newest first, as [(look, near)]. near: from the same download or
+    session, or the same save of the game. The files are read when seen() is asked, which is when a face is missing in
+    this save, and once a session. In web-edit mode only the open session's."""
+    sess, here = Path(STATE['session']), Path(slot['dir']) / slot['inner']
+
+    def around():
+        roots = [sess]
+        if not WEBEDIT:
+            downloads = DATA / 'consoles'
+            roots += [*downloads.glob('*/sessions/*'), *downloads.glob('*/sessions/*/recoveries/*'), *(DATA / 'decrypted-edits').glob('*')]
+        found = {}
+        for root in roots:
+            for p in [*root.glob('dec/*/*'), *root.glob('mod/*/*'), *root.glob('edited/*')]:
+                if p in found or p == here or p.is_symlink() or not re.fullmatch(r'SARC[0-9]{4}|memory\.dat', p.name):
+                    continue
+                try:                            # when the PS5 or an edit dated it, else when it was put on this computer
+                    when = savetimes.from_params(sfo_fields(p.parent / 'sce_sys' / 'param.sfo').get('PARAMS'))
+                except (OSError, ValueError, struct.error, IndexError):
+                    when = None
+                try:
+                    found[p] = (when or savetimes.iso(int(p.stat().st_mtime)) or '', root == sess or p.name == here.name)
+                except OSError:
+                    continue
+        newest = sorted(found, key=lambda p: found[p][0], reverse=True)[:WAS_FILES]
+        return [(p, found[p][1]) for p in newest]
+
+    def seen(who):
+        import lookwas
+        return cached(('looks-before', slot['file'], who), lambda: lookwas.others(around(), who))
+    return seen
+
+
 def slot_looks_now(slot):
     """1.60.0 (npcnow, GitHub #337): the look each character has in the save as last written (written_path), for NPC
     swap's and Character looks' "Lucia now: ..." line and its warning: {'written': read from the edited copy,
     'characters': {who: {'now', 'cacheMissing', 'problem', 'shape', 'shapeAny'}}} (charlooks.read's fields;
     'shape'/'shapeAny' added by shapesync-164 so the Body sliders panel reflects the save as last written; Extras: and
-    'mend', what lookmend.py can put right, when there is something). Until 1.60.0 the line read the
+    'mend', what lookmend.py can put right, and 'was', whose face is missing, when there is something). Until 1.60.0 the line read the
     save as downloaded, so after Save edits it still said "her own look" and players took the write as failed. Nothing
     is written. Cached per session, file, and the edited copy's size and time, so a new Save edits reads it again."""
     path, written = written_path(slot)
@@ -4570,7 +4610,8 @@ def slot_looks_now(slot):
 
     def build():
         import charlooks
-        with charlooks.session_scope(charlooks_customs()):   # 1.65.0: a this-session custom look reads back as 'now'
+        import lookwas
+        with charlooks.session_scope(charlooks_customs()), lookwas.scope(looks_before(slot)):   # 1.65.0: a this-session custom look reads back as 'now'
             r = charlooks.read(path.read_bytes(), lazy=True)
         # shapesync-164 (GitHub #506): the body-slider kits the save holds as last written, so the Body sliders panel
         # and its Copy code / per-row remove / clear-all / apply act on the effective shape (after a saved body/look
@@ -4578,7 +4619,7 @@ def slot_looks_now(slot):
         return {'written': written, 'characters': {w: {'now': c.get('now'), 'cacheMissing': bool(c.get('cacheMissing')),
                                                        'problem': c.get('problem'), 'shape': c.get('shape') or {},
                                                        'shapeAny': bool(c.get('shapeAny')),
-                                                       **({'mend': c['mend']} if c.get('mend') else {})}      # Extras (lookmend.py)
+                                                       **{k: c[k] for k in ('mend', 'was') if c.get(k)}}      # Extras (lookmend.py)
                                                    for w, c in (r.get('characters') or {}).items()}}
     return cached(('looksnow', slot['file'], str(path), st.st_size, st.st_mtime_ns), build)
 
@@ -6532,7 +6573,8 @@ def patch_prepare(slot_file, edits):
         # 1.65.0 (kerosene-165): this session's pasted custom looks resolve as presets for this write only
         # (charlooks.session_scope); they are never merged into the module PRESETS other sessions share.
         import charlooks
-        with charlooks.session_scope(charlooks_customs()):
+        import lookwas
+        with charlooks.session_scope(charlooks_customs()), lookwas.scope(looks_before(slot)):      # EXTRAS (lookwas.py)
             data, plog = savedit.apply(orig, edits)
     except money.SaveError as e:                     # its detail, when it has one, names the item it was about; a
         # bad_request's names the part of the edit and the field (savedit.named), its part goes to the page too

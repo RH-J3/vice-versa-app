@@ -168,6 +168,7 @@ import hairsets as HS
 import items
 import lookkits as LK
 import money
+import morepeople as MP
 import outfitdata as D
 import player as P
 import storyhair as SH
@@ -228,11 +229,12 @@ ALL_COLOURS = {_i(i) for i in BD.ALL_COLOURS}
 # them), never a kit storyhair rules out as hair
 LOOK_HAIR = frozenset(h for h in ({_i(k) for k, r in CLD.ROLES.items() if r == 'hair'}
                                   | {_i(k) for k in CLN.ROLES.get('hair', '').split()}
-                                  | {_i(k) for k, r in LK.kits().items() if r == 'hair'})     # EXTRAS (lookkits.py): people no look here holds
+                                  # EXTRAS: the added people (morepeople.py), and those no look here holds (lookkits.py)
+                                  | {_i(k) for k in MP.ROLES.get('hair', '').split()} | {_i(k) for k, r in LK.kits().items() if r == 'hair'})
                       if not SH._never_hair(h, SH.STYLE_SLOT))
 # another character's face (Character looks): a look with one and no hair known here is barber_look_face, not no_hair
 _HEADS = ({k for k, r in CLD.ROLES.items() if r == 'head'} | set(CLN.ROLES.get('head', '').split())
-          | {k for k, r in LK.kits().items() if r == 'head'})
+          | set(MP.ROLES.get('head', '').split()) | {k for k, r in LK.kits().items() if r == 'head'})
 LOOK_HEADS = {w: frozenset(_i(k) for k in _HEADS if k not in CLD.OWN[w]) for w in ('lucia', 'jason')}
 
 

@@ -106,6 +106,7 @@ the same swap on other kits; not yet loaded on a console. Changing hair at a sal
 import json
 import re
 
+import barberdata
 import featurelib as fl
 import gamenames
 import garmentdata
@@ -253,7 +254,7 @@ def name(h):
     return (next((n for i, n, _, _ in STYLES + JASON_STYLES + BEARDS + BROWS + LASHES + NPC_STYLES if int(i, 16) == h), None)
             or (gamenames.text(h) if hair else None)
             or COLOUR_NAMES.get(h) or hairdata.NAMES.get('%08x' % h)
-            or (gamenames.text(HS.CUTS['%08x' % h]) if '%08x' % h in HS.CUTS else None))     # EXTRAS: a set's cut
+            or barberdata.NAMES.get(HS.CUTS.get('%08x' % h)))                    # EXTRAS: a set's cut
 
 
 def _named(hs):
@@ -397,6 +398,49 @@ def _current(recs, i):
     return None
 
 
+# ---------------------------------------------------------------- somebody else's hair (EXTRAS)
+def _others(t, who):
+    """Whether a look of hers holds hair this module doesn't know: somebody else's (Character looks). The Barber knows all of
+    it, so what she wears is read there then, and the style goes on with its writer (_barbers)."""
+    import barber as BB                                      # (barber imports this module)
+    try:
+        recs = BB._records(t, who)
+    except fl.FeatureError:
+        return False
+    return any(BB._look_hair(r['kits'][i][0]) for r in recs if not r['odd'] for i in r['by'].get('style') or [] if r['kits'][i])
+
+
+def _worn_of(b, who):
+    """What the Barber says she wears, as read() below tells it, or {} when it can't tell either."""
+    import barber as BB
+    x = next((c for c in BB.read(b)['characters'] if c['key'] == who), None)
+    if not x or x['problem'] or not x['current'].get('style'):
+        return {}
+    st, co = x['current']['style'], x['current'].get('colour')
+    named = {k['id']: k.get('name') or ('Hair from another character’s look' if k.get('look') else None) for k in (st, co) if k}
+    return {'style': st['id'], 'styleName': named[st['id']], 'colour': co and co['id'], 'colourName': co and named[co['id']],
+            'records': x['records'], 'styles': [st['id']], 'colours': [co['id']] if co else [], 'names': {k: n for k, n in named.items() if n},
+            'problem': None, 'problemReason': None, 'problemRecord': None}
+
+
+def _barbers(b, who, style, colour):
+    """(bytes, log) with the style put on by the Barber, or None where this module's own swap does: her own hair. Somebody else's
+    look can also lack a hair colour to swap for the story's, which the Barber then adds."""
+    import barber as BB
+    t = fl.Save(b).text(LOOKS)
+    if not _others(t, who):
+        try:
+            _plan(t, who, style, colour)
+            return None
+        except fl.FeatureError as e:
+            if str(e) != 'no_hair':
+                return None
+    try:
+        return BB.apply(b, {who: {'style': '%08x' % style, **({'colour': '%08x' % STORY_COLOUR} if colour == 'story' else {})}})
+    except (fl.FeatureError, money.SaveError):
+        return None                                          # (it can't either: the reason comes from here)
+
+
 # ---------------------------------------------------------------- read
 def read(b):
     """What the page shows: per character its current hair style and colour (hex, with a name when known: styleName,
@@ -430,6 +474,8 @@ def read(b):
         if not styles:                     # what is different, for the page: looks skipped, or a colour and no style
             c['problemReason'] = skipped[0][1] if skipped else 'style_unknown' if colours else None
             c['problemRecord'] = '%08x' % skipped[0][0] if skipped and skipped[0][0] is not None else None
+        if _others(t, who):
+            c.update(_worn_of(b, who))
         chars.append(c)
     import lookrepair                                    # what "Fix Lucia's look after a story hairstyle" would change
     try:
@@ -536,6 +582,12 @@ def apply(b, edit):
         rest = {k: x for k, x in v.items() if k != 'repair'}
         if rest or not v.get('repair'):
             styles[who] = rest
+    for who, (style, colour) in _norm(styles).items():       # EXTRAS: over somebody else's hair
+        did = _barbers(b, who, style, colour)
+        if did:
+            b = did[0]
+            log += did[1]
+            del styles[who]
     if not styles:
         return b, log
     out, slog = _apply_style(b, styles)

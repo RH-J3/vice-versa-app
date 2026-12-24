@@ -24,7 +24,7 @@
     const known = new Set(GROUPS.flatMap(g => g.tabs)), all = H().SECTIONS.map(x => x[0]), rest = all.filter(x => x !== 'overview' && !known.has(x));
     return GROUPS.map((g, i) => ({...g, tabs: [...g.tabs.filter(t => all.includes(t)), ...(i === GROUPS.length - 1 ? rest : [])]})).filter(g => g.tabs.length);
   }
-  const SHORT = {world: 'Lucia and Jason', body: 'Body', npcswap: 'Play as', ammo: 'Weapons and ammo', completion: '100%'};
+  const SHORT = {world: 'Lucia and Jason', body: 'Body shape', npcswap: 'Play as', ammo: 'Weapons and ammo', completion: '100%'};
   const nameOf = id => tr(SHORT[id] || H().SECTIONS.find(x => x[0] === id)?.[1] || id);
   // The picture behind each part: Rockstar's own screenshots and artwork (art/scenes, credited in art/CREDITS.md). A key is
   // a section (or section|tab): '' is its picture, '@lucia' and '@jason' the one for their parts, and the others are parts by

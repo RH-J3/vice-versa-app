@@ -108,7 +108,8 @@ class Data(unittest.TestCase):
         exp = {pid for _, pid in L.EXPERIMENTAL_IDS}     # 1.64.0 (redneck17b-164): hand-added looks may share a head too
         for who in L.WHO:
             looks = [p for (w, pid), p in L.PRESETS.items() if w == who and pid != 'own' and p.get('src') != 'story'
-                     and not p.get('community')]
+                     and not p.get('community')
+                     and not p.get('more')]                  # EXTRAS: of those now() takes the one with the most pieces (test_extras_morepeople)
             by_head = collections.defaultdict(list)
             for p in looks:
                 for h in heads(p):

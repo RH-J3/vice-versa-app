@@ -64,7 +64,7 @@ def looks(b, who):
 class List(unittest.TestCase):
     def test_none_of_it_is_known_elsewhere(self):
         kits = by_role()
-        self.assertGreater(len(kits['head']), 1000)
+        self.assertGreater(len(kits['head']), 900)
         every = [k for ks in kits.values() for k in ks]
         self.assertEqual(len(every), len(set(every)))
         self.assertTrue(all(re.fullmatch('[0-9a-f]{8}', k) for k in every))

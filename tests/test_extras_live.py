@@ -432,7 +432,18 @@ class Updates(Case):
         self.git('add', '-A')
         self.git('commit', '-q', '-m', 'On the way')
         self.git('merge', '-q', '--no-ff', '-m', 'Bring the side in', 'side')
+        self.write('ui/app.js', '3\n')
         self.assertEqual([t for _, t in self.make('Last')['notes']], ['Last', 'On the way', 'The first'])
+
+    def test_a_change_beside_the_app_is_no_new_version(self):
+        self.write('ui/app.js', '2\n')
+        self.git('add', 'ui')
+        self.git('commit', '-q', '-m', 'In the app')
+        self.assertEqual(live_pack.build(root=self.src), 2)
+        self.write('tests/test_part.py', 'pass\n')
+        self.git('add', 'tests')
+        self.git('commit', '-q', '-m', 'A test')
+        self.assertEqual((live_pack.build(root=self.src), live_pack.notes(self.src)), (2, [[2, 'In the app'], [1, 'The first']]))
 
 
 class Starts(Case):

@@ -97,7 +97,7 @@ body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pr
 .vm-on #panel#panel :is(.wd3-who, .ns-who) { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 100%; max-width: 34rem; } .vm-on #panel#panel :is(.wd-who-card, .ns-who-card) { width: 100%; max-width: none; margin: 0; }
 .vm-on #panel#panel :is(.wd-who-card, .ns-who-card) { min-height: 3.75rem; padding: .35rem .75rem; border: 0; border-radius: 0; box-shadow: none; background: color-mix(in srgb, var(--sg-text-1) 9%, transparent); color: var(--sg-text-1); }
 .vm-on #panel#panel :is(.wd-who-card, .ns-who-card).is-on { background: var(--vv-on-bg); color: var(--vv-on-fg); }
-.vm-on #panel#panel :is(.wd-who-card, .ns-who-card).is-on :is(span, .icon) { color: inherit; }
+.vm-on #panel#panel :is(.wd-who-card, .ns-who-card).is-on :is(span, b, .icon) { color: inherit; }
 .vm-on #panel#panel .wd-who-bg, .vm-on #panel#panel .wd-who-card::after, .vm-on #panel#panel .wd-who-card::before { display: none; }
 
 /* its settings are open already: the button that closes them is only in the way */
@@ -174,6 +174,12 @@ body:not(.vv-edit) #main { padding-top: var(--sg-space-6); }
   .pending:not(.is-small) > .row:has([data-act="local-export"]) .btn { flex: 1 1 auto; }
   .pending:not(.is-small) > .row { order: -1; }
 }
+/* a tablet: the words take what is left beside the buttons, and the fold button has a place of its own at the end */
+@media (min-width: 600.02px) and (max-width: 1023.98px) {
+  .pending:not(.is-small) { column-gap: 1rem; padding-inline-end: 4.5rem; }
+  .pending:not(.is-small) > .sum { flex: 1 1 12rem; }
+  .pending:not(.is-small) > .bar-fold { position: absolute; inset-block-start: 50%; inset-inline-end: 1.1rem; translate: 0 -50%; }
+}
 @media (prefers-reduced-motion: reduce) { .bar-fold svg { transition: none; } }
 
 /* the part column is narrower than Save Garage's own width rules think */
@@ -207,9 +213,23 @@ body #panel#panel .rx select { max-width: 100%; }
 body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { display: none; }
 .pending .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--vv-pop) 80%, #fff); }
 .vv-edit:has(.pending:not([hidden])) .vm-bar { background: var(--vm-shade); }
+/* the line about an Autosave with nothing in it, over the box about saves that couldn't be read */
+.auto-empty ~ .callout.skipped { margin-block-start: var(--sg-space-3); }
 /* a save whose face the game took out (clMend): the card between who is changing and the sliders */
-.cl-mend { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0; }
+.cl-mend { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; margin: 0; }
 .cl-mend p { margin: 0; }
+.cl-mend-t { flex: 1 1 13rem; min-width: 0; }
+.cl-mend-go { display: flex; flex-wrap: wrap; gap: .5rem; }
+.cl-mend .ns-pic { position: relative; flex: none; inline-size: 4rem; aspect-ratio: 4 / 5; }
+.cl-mend .ns-pic > img { position: absolute; inset: 0; }
+/* the few it could have been */
+.cl-was { flex: 1 1 100%; min-width: 0; }
+.cl-was > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr)); gap: .5rem; max-width: 46rem; margin: .65rem 0 0; padding: 0; list-style: none; }
+.cl-was-one { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; inline-size: 100%; block-size: 100%; padding: 0; border: 0; background: rgb(255 255 255 / .05); color: inherit; text-align: start; cursor: pointer; overflow: hidden; }
+.cl-was-one > .ns-pic { inline-size: 100%; }
+.cl-was-one > b { display: block; padding: .4rem .5rem .55rem; font-size: var(--sg-text-label); line-height: 1.25; }
+.cl-was-one:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .cl-was-one:hover { background: var(--vv-on-bg); color: var(--vv-on-fg); } }
 .vm-on #panel#panel .ns-who-pick { display: flex; flex-wrap: nowrap; align-items: flex-start; }
 .vm-on #panel#panel .ns-who-pick .icon { flex: none; margin-block-start: .15em; }
-.bs-view > .cl-mend { margin-block: 1rem; }
+:not(.ns-pick) > .cl-mend { margin-block: 1rem; }

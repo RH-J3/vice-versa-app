@@ -270,6 +270,10 @@
     decrypt: 'This save couldn’t be decrypted, the others are fine.',
     damaged: 'No readable copy of this save came back. In the game, make a manual save, close the game fully, then download again.',
     empty: 'This save is empty on the PS5: the game hasn’t saved anything in it yet.'};
+  // EXTRAS: an Autosave the game has nothing in right now is no fault, and there is nothing to do about it: one quiet line
+  // under the saves, in place of the box about saves that couldn't be read
+  const cantRead = st => (st.skipped || []).filter(x => !(x.why === 'empty' && isAuto(x)));
+  const emptyAuto = st => (cantRead(st).length === (st.skipped || []).length ? '' : `<p class="note auto-empty">${esc('There is nothing in the Autosave right now. The game fills it the next time it saves by itself.' + (cantRead(st).length ? '' : ' Your other saves are all here.'))}</p>`);
   // garage.py edition_not_owned (GitHub #196): the add-on's car the save shows no sign of; the Garage's pick says it too
   const GA_ED_MISSING_NOTE = 'This car comes with an add-on that this save shows no sign of: none of its edition cars and not its garage. Save Garage can’t see what your account owns, so either the add-on isn’t on this account or the game hasn’t given it out in this save yet. Save Garage adds the car anyway only with Experimental on. That isn’t tested: the game may not show a car from an add-on the account doesn’t have.';
   const ERR = {
@@ -2792,9 +2796,10 @@
     const caret = had && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     S.mainKey = key; S.shownView = view;
-    const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null;
+    const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null, wall = view === 'edit' && !newView ? globalThis.SGPeople?.keep(main, morph) : null;   // wall: EXTRAS (ui/extras-people.js)
     main.innerHTML = (xboxUI() && view === 'edit' ? window.SGXboxFlow.editorNav() : '') + ({connect: viewConnect, signin: viewSignin, pair: viewPair, download: viewDownload, edit: viewEdit, send: viewSend, credits: viewCredits, help: viewHelp, usage: viewUsage, discord: viewDiscord})[view]();
     if (xboxUI() && view === 'edit') main.insertAdjacentHTML('beforeend', window.SGXboxFlow.editorSend());
+    wall?.();
     const kept = editor ? editor() : false;      // the wardrobe editor: the same elements, patched (keepEditor), before anything mounts in it
     const recent = main.querySelector('[data-local-recent]');
     if (recent && !recent.closest('details:not([open])')) showRecent(recent);
@@ -2825,6 +2830,7 @@
     if (view === 'edit') {                       // the save chosen stays in view in its row, which scrolls sideways on phones
       afterEdit(); savesRowShow(); window.scrollTo(0, scroll);
       if (kept) editor.anchor();
+      wall?.anchor();
     }
     if (!newView) inner();                       // the panels that scroll on their own (the Wardrobe's clothes picker) stay where they were
     if (!kept) pickerBack();
@@ -5105,13 +5111,13 @@
     const body = `<section ${home ? 'id="panel" aria-labelledby="glance-h"' : `role="tabpanel" id="panel" aria-labelledby="tab-${sel}"`}>${home ? `<h2 class="h3 glance-h${vv ? ' vh' : ''}" id="glance-h">${vv ? 'What do you want to change?' : 'At a glance'}</h2>` : ''}${panel(s)}</section>`;
     return `${vv ? body : ''}
       ${st.webEdit ? webEditBar() : ''}
-      ${home ? (vv ? vv.head(s, st) : head) + (vv ? '' : stepGuide('edit')) + autoNote + (multi ? pickHint + row : '') + removedList(st) : sectionNav(sel) + (multi ? `<details class="other-save change-save" data-keep="changeSave" ${S.keep.changeSave ? 'open' : ''}><summary>${ic('chevron-down')}Change save</summary>${row}</details>` : '')}
+      ${home ? (vv ? vv.head(s, st) : head) + (vv ? '' : stepGuide('edit')) + autoNote + (multi ? pickHint + row : '') + emptyAuto(st) + removedList(st) : sectionNav(sel) + (multi ? `<details class="other-save change-save" data-keep="changeSave" ${S.keep.changeSave ? 'open' : ''}><summary>${ic('chevron-down')}Change save</summary>${row}</details>` : '')}
       ${st.reuseSummary?.localGroup ? `<div class="callout info reused">Save Garage used an earlier download again instead of copying the saves from the PS5.${st.reuseSummary.sourceDate ? ` Download date: ${when(st.reuseSummary.sourceDate)}` : ''}</div>` : ''}
       ${snapshotNote(st)}
       ${st.localEdit ? '' : `${WDC_HOST}
       ${returnFile ? returnPanel(s) : ''}
       ${s.recovered && !returnFile ? `<div class="callout info recovered">This save holds your file from this computer now, and it goes to the PS5 with the rest of this download. It keeps its own mission title on the PS5.</div>${S.journeyFrom && st.recoveredSlot === s.file ? `<div class="plat-journey">${journey('send', S.journeyFrom, true)}</div>` : ''}` : ''}`}
-      ${(st.skipped || []).length ? `<div class="callout skipped"><div>Save Garage couldn’t read these saves, so they can’t be edited this time. They stay on the PS5 as they are, and you can edit the other saves as usual. Downloading again later may help.<ul class="skipped-list">${st.skipped.map(x => `
+      ${cantRead(st).length ? `<div class="callout skipped"><div>Save Garage couldn’t read these saves, so they can’t be edited this time. They stay on the PS5 as they are, and you can edit the other saves as usual. Downloading again later may help.<ul class="skipped-list">${cantRead(st).map(x => `
         <li><span>${label(x)}</span>: <span data-no-i18n>${esc(skippedName(x))}</span>${saved(x.savedAt)}${SKIP_NOTE[x.why] ? ` <span class="note">${SKIP_NOTE[x.why]}</span>` : ''}${canRemoveSave(x, st) ? ` <button type="button" class="btn small quiet" data-act="remove-save" data-file="${esc(x.file)}" ${running() ? 'disabled' : ''}>${ic('trash')}Remove this save</button>` : ''}</li>`).join('')}</ul></div></div>` : ''}
       ${home && !vv ? taskHub(s) : ''}
       ${home && st.localEdit ? `<div class="edit-local">${xboxUI() ? window.SGXboxFlow.localPanel() : localPanel(s)}</div>` : ''}
@@ -7439,15 +7445,17 @@
   function nw3CharLooks(f) {
     const R = f && S.items[f]?.charLooks;
     if (!R?.characters) return null;
+    globalThis.SGPeople?.want();               // EXTRAS: the looks' own pictures
     const pick = clEdit(draftOf(f).charLooks), out = {experimental: wdExp(), who: {}}, s = slotOf(f);
     for (const who of ['lucia', 'jason']) {
       const c0 = R.characters[who] || {}, c = (s && clNowOf(s, R, who)) || c0, list = (R.presets?.[who] || []).filter(p => p.id !== 'own');   // 1.60.0 (npcnow): as written
-      const named = list.find(p => p.id === c.now);
+      const back = c.now === 'stripped' && pick[who]?.repair !== 'own' && clWas(c).id;     // EXTRAS: whose face comes back with an edit
+      const named = list.find(p => p.id === (back || c.now));
       out.who[who] = {now: named ? 'preset' : c.now || null, nowName: named ? named.name : null, nowId: named ? named.id : null, problem: c.problem || null, picked: pick[who] || null,
         // in Character looks' order (1.58.0, npcall: confirmed, story characters, other people, each A to Z)
         presets: clSort(list).map(p => ({id: p.id, name: p.name, about: p.about || '', src: p.src || '', pieces: (p.kits?.face || 0) + (p.kits?.hair || 0) + (p.kits?.body || 0),
           outfit: clOutfitN(p), confirmed: !!p.confirmed, tested: clProven(p), players: clPlayers(p), gen: !!p.gen, playersLabel: clPlayers(p) ? clPlayersLabel(p) : '', whole: clWhole(p), kind: p.kind || 'cast', faceOnly: !!p.faceOnly, skinUnsure: clSkinU(p), note: clNote(p), aka: clAka(p), model: p.model || '',
-          face: npcfUrl(p.model)}))};   // 1.61.0 (npcfaces): the face picture, '' for none
+          face: npcfUrl(p.model), ...(globalThis.SGPeople?.url(p.id) ? {face: globalThis.SGPeople.url(p.id)} : {})}))};   // 1.61.0 (npcfaces): the face picture, '' for none (EXTRAS: the app's own first)
     }
     return out;
   }
@@ -9875,7 +9883,7 @@
   function b3dChoices(who, ph) {
     const s = slotOf(S.slot), file = s.file, R = S.items[file].charLooks, d = draftOf(file);
     const pick = clEdit(d.charLooks)[who], now = clNowOf(s, R, who) || R.characters[who];
-    const active = pick?.restore ? 'own' : pick?.preset || (d.mmChar?.model?.id ? '#' + d.mmChar.model.id : ['unlisted', 'stripped'].includes(now.now) ? 'own' : now.now || 'own');
+    const active = pick?.restore ? 'own' : pick?.preset || (d.mmChar?.model?.id ? '#' + d.mmChar.model.id : now.now === 'stripped' && pick?.repair !== 'own' && clWas(now).id || (['unlisted', 'stripped'].includes(now.now) ? 'own' : now.now || 'own'));
     const source = JSON.stringify([file, who, active]);
     if (B3.choice?.source !== source) B3.choice = {source, model: '', fit: '', region: 'All', before: false, dots: false};
     const choice = B3.choice, model = choice.model || active;
@@ -11394,7 +11402,7 @@
         const parts = CL_PARTS.filter(p => (Array.isArray(v.parts) ? v.parts : CL_PARTS).includes(p));
         if (parts.length) out[who] = {preset: v.preset, parts, ...clMandyOption(who, v, parts), ...(v.ownSkin === true ? {ownSkin: true} : {}), ...(v.addPieces === true ? {addPieces: true} : {}), ...(v.redraw === true ? {redraw: true} : {}),   // 1.60.0 (npcskin); vickiredraw2-164: redraw
           ...(v.repair === 'face' ? {repair: 'face'} : {})};   // EXTRAS (clMend)
-      } else if (['face', 'drawing'].includes(v.repair)) out[who] = {repair: v.repair};   // EXTRAS (clMend): alone, or with sliders or custom hashes
+      } else if (['face', 'own', 'drawing'].includes(v.repair)) out[who] = {repair: v.repair};   // EXTRAS (clMend): alone, or with sliders or custom hashes
       // BODY SLIDERS (from expcodes' fork, PR #332): {layer: kit, or '' to take that control's kit out}, with a look or
       // alone; alone, with the kept copy's file length (size) when it only takes kits out: the file comes back byte for byte
       const shape = v.shape && typeof v.shape === 'object' && !v.restore ? Object.fromEntries(Object.entries(v.shape).filter(([k, x]) => clHex(k) && (x === '' || clHex(x)))) : null;
@@ -11426,41 +11434,64 @@
   // EXTRAS (engine/lookmend.py; read()'s 'mend'): what the page can put right in a save's look, each with its button:
   // 'face': the game took the face out (it does when it can't draw the person a look put on); 'part': out of one of the
   // places it keeps the look in, so a new look changed the clothes and nothing else; 'drawing': the save has nothing to
-  // draw the person with, which is how the first two start. The pick is d.charLooks[who] = {repair: 'face' | 'drawing'}.
+  // draw the person with, which is how the first two start. The pick is d.charLooks[who] = {repair: 'face' | 'own' |
+  // 'drawing'}: 'face' is the person the character was, where the engine can tell who (clWas), 'own' always the player's own.
   // Nobody has to press it: every other edit of that character's look brings it along (clFaced), and the page works as
   // on any save, with one line that says so
   const CL_MEND = {
     lucia: {
-      face: {say: 'Lucia’s face comes back with your next edit here.', go: 'Put it back now', wait: 'Lucia’s face goes back when you save.', done: 'Lucia’s face is back in the save.'},
+      face: {say: 'Lucia’s own face comes back with your next edit here.', go: 'Put it back now', wait: 'Lucia’s own face goes back when you save.', done: 'Lucia’s own face is back in the save.',
+        had: 'The face Lucia had:', other: 'The face Lucia had comes back with your next edit here.', otherWait: 'The face Lucia had goes back when you save.', otherDone: 'The face Lucia had is back in the save.', own: 'Use Lucia’s own face', ask: 'What is left in the save also fits these people. If Lucia was one of them, pick that face:'},
       part: {say: 'One copy of Lucia’s look has no face. It gets it back with your next edit here.', go: 'Mend it now', wait: 'Lucia’s look is mended when you save.', done: 'Lucia’s look is whole again in the save.'},
       drawing: {say: 'The save doesn’t hold all the game needs to draw this person. The rest goes in with your next edit here.', go: 'Add it now', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}},
     jason: {
-      face: {say: 'Jason’s face comes back with your next edit here.', go: 'Put it back now', wait: 'Jason’s face goes back when you save.', done: 'Jason’s face is back in the save.'},
+      face: {say: 'Jason’s own face comes back with your next edit here.', go: 'Put it back now', wait: 'Jason’s own face goes back when you save.', done: 'Jason’s own face is back in the save.',
+        had: 'The face Jason had:', other: 'The face Jason had comes back with your next edit here.', otherWait: 'The face Jason had goes back when you save.', otherDone: 'The face Jason had is back in the save.', own: 'Use Jason’s own face', ask: 'What is left in the save also fits these people. If Jason was one of them, pick that face:'},
       part: {say: 'One copy of Jason’s look has no face. It gets it back with your next edit here.', go: 'Mend it now', wait: 'Jason’s look is mended when you save.', done: 'Jason’s look is whole again in the save.'},
       drawing: {say: 'The save doesn’t hold all the game needs to draw this person. The rest goes in with your next edit here.', go: 'Add it now', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}}};
-  const clMendSay = (who, c, pick, wait) => CL_MEND[who][pick.repair === 'drawing' ? 'drawing' : c?.mend === 'part' ? 'part' : 'face'][wait ? 'wait' : 'done'];
+  const CL_WAS = {say: 'It comes back with your next edit here.', wait: 'This face goes back when you save:', done: 'This face is back in the save:',
+    waitIt: 'This face goes back when you save.', doneIt: 'This face is back in the save.'};
   const clFaceless = c => c?.mend === 'face';
+  // whose face the lost one is (engine/lookwas.py; read()'s 'was'): {id, name, sure: true}, both '' for somebody no list
+  // knows; {maybe: [{id, name}]} when a few people fit what is left; {} when nothing tells
+  const clWas = c => (clFaceless(c) && c.was) || {};
+  // a repair picked, or in the save, as a line: {t: the words, name: whose face}. brief: where the name is beside it anyway
+  function clMendLine(who, c, pick, wait, brief) {
+    const M = CL_MEND[who], k = wait ? 'wait' : 'done', W = clWas(c);
+    if (pick.repair === 'drawing' || (c?.mend === 'part' && pick.repair === 'face')) return {t: M[pick.repair === 'drawing' ? 'drawing' : 'part'][k]};
+    if (pick.repair === 'own' || !W.sure) return {t: M.face[k]};
+    return !W.name ? {t: M.face[wait ? 'otherWait' : 'otherDone']} : brief ? {t: CL_WAS[k + 'It']} : {t: CL_WAS[k], name: W.name};
+  }
+  const clMendSay = (...x) => { const L = clMendLine(...x); return `<span>${esc(L.t)}</span>${L.name ? ` <b data-no-i18n>${esc(L.name)}</b>` : ''}`; };
   // what is missing comes along with any edit. (With the look of somebody else, only the face: that look has the rest)
   const clFaced = (c, v) => (!v || !CL_MEND.lucia[c?.mend] || v.restore || v.repair || (v.preset && !clFaceless(c)) ? v
     : {...v, repair: c.mend === 'drawing' ? 'drawing' : 'face'});
-  // its button; for a lost face, the copy of the own look kept from before the swap when it still fits: that is whole
+  // its buttons: the face that is missing, and, where that is somebody else's, the character's own beside it. For the own
+  // one the copy of the own look kept from before the swap when it still fits: that is whole
   function clMendGo(s, who, c, kind, on, pre) {
-    const kept = on && kind === 'face' && s && clKept(s.file, who) && clKb(s, who)?.match !== false;     // that one is an Experimental option
-    return `<button type="button" class="btn small primary" data-act="${pre}-${kept ? 'restore' : 'repair'}" data-what="${kind === 'drawing' ? 'drawing' : 'face'}" data-who="${who}">${ic('restore')}<span>${esc(!kept ? CL_MEND[who][kind].go : who === 'jason' ? 'Put Jason’s own look back' : 'Put Lucia’s own look back')}</span></button>`;
+    const W = clWas(c), M = CL_MEND[who], kept = on && kind === 'face' && s && clKept(s.file, who) && clKb(s, who)?.match !== false;     // that one is an Experimental option
+    const go = (act, what, cls, icon, t) => `<button type="button" class="btn small ${cls}" data-act="${pre}-${act}" data-what="${what}" data-who="${who}">${icon ? ic(icon) : ''}<span>${esc(t)}</span></button>`;
+    if (kind === 'face' && W.sure) return go('repair', 'face', 'primary', 'restore', M.face.go) + go(kept ? 'restore' : 'repair', 'own', 'quiet', '', M.face.own);
+    return go(kept ? 'restore' : 'repair', kind === 'drawing' ? 'drawing' : 'face', 'primary', 'restore', !kept ? M[kind].go : who === 'jason' ? 'Put Jason’s own look back' : 'Put Lucia’s own look back');
   }
   const CL_MEND_NEW = 'Experimental, not tested on a console yet. Keep a backup of your save.';
+  const clWasPic = (p, any) => { const P = globalThis.SGPeople; return P?.on() && (any || (p.id && P.url(p.id))) ? P.pic(p) : ''; };   // the wall's picture of somebody
   // the line, or what is picked; '' when there is nothing to mend or a look picked does it
   function clMend(s, who, c, pick, on, pre) {
+    if (c?.was) globalThis.SGPeople?.want();
     if (pick?.repair && !pick.preset) {
       if (pick.shape || pick.custom) return '';              // it goes with those; the cards at the top say so
-      return `<div class="row cl-back cl-mended"><span class="of-srow-state is-on">${esc(clMendSay(who, c, pick, clPending(s, who)))}</span><button type="button" class="btn small quiet" data-act="${pre}-unpick" data-who="${who}">${esc('Remove pick')}</button></div>`;
+      return `<div class="row cl-back cl-mended"><span class="of-srow-state is-on">${clMendSay(who, c, pick, clPending(s, who))}</span><button type="button" class="btn small quiet" data-act="${pre}-unpick" data-who="${who}">${esc('Remove pick')}</button></div>`;
     }
-    const M = CL_MEND[who][c?.mend];
+    const M = CL_MEND[who][c?.mend], W = clWas(c);
     if (!M || pick?.preset || pick?.restore) return '';
-    return `<div class="cl-mend"><p>${esc(M.say)}</p>${clMendGo(s, who, c, c.mend, on, pre)}</div>`;
+    const say = W.sure && W.name ? `<p><span>${esc(M.had)}</span> <b data-no-i18n>${esc(W.name)}</b></p><p>${esc(CL_WAS.say)}</p>` : `<p>${esc(W.sure ? M.other : M.say)}</p>`;
+    const them = (W.maybe || []).map(p => `<li><button type="button" class="cl-was-one" data-act="${pre}-was" data-id="${esc(p.id)}" data-who="${who}">${clWasPic(p, true)}<b data-no-i18n>${esc(p.name)}</b></button></li>`).join('');
+    return `<div class="cl-mend">${W.sure ? clWasPic(W) : ''}<div class="cl-mend-t">${say}</div><div class="cl-mend-go">${clMendGo(s, who, c, c.mend, on, pre)}</div>${them ? `<div class="cl-was"><p>${esc(M.ask)}</p><ul role="list">${them}</ul></div>` : ''}</div>`;
   }
-  // the pages of the hair, the tattoos and the eyes: a lost face comes back with an edit there as well (lookmend.first)
-  const clNamed = (d, who) => !!(d.barber?.[who] || d.storyHair?.[who] || d.eyeColour?.[who]
+  // the pages of the hair, the tattoos, the eyes and the clothes worn now: a lost face comes back with an edit there as
+  // well (lookmend.first)
+  const clNamed = (d, who) => !!(d.barber?.[who] || d.storyHair?.[who] || d.eyeColour?.[who] || d.npcDress?.[who] || d.npcWear?.[who] || d.wearOutfit?.[who]
     || Object.values(d.tattoos || {}).some(x => x?.owner === who));
   const clAlong = (file, who) => !!CL_MEND.lucia[S.items[file]?.charLooks?.characters?.[who]?.mend];
   const clMendAlong = (s, who, on) => !clAlong(s.file, who) || clNamed(draftOf(s.file), who) ? ''
@@ -11729,7 +11760,7 @@
     const kept = clKept(s.file, who), restoring = !!pick?.restore, ownPick = pick?.preset === 'own';
     const own = c.now === 'own' && !ahOn(s.file, who, c.own);   // 1.62.0 (anyhash-162): custom hashes on: not the own look
     const kb = kept && !restoring && !ownPick && !own ? clKb(s, who) : null;
-    if (clFaceless(c) && !restoring && !ownPick && !(kb?.match === false && kb.anyway)) return '';   // EXTRAS: clMend has it
+    if (clFaceless(c) && !restoring && !ownPick) return '';   // EXTRAS: clMend has it
     if (kb && kb.match === false) return clLookbackHtml(who, kb, on, pre);
     return own && !pick ? '' : `<div class="row cl-back">${restoring || ownPick
       ? `<span class="of-srow-state is-on">${esc(who === 'jason' ? 'Jason’s own look goes back when you save.' : 'Lucia’s own look goes back when you save.')}</span><button type="button" class="btn small quiet" data-act="${pre}-unpick" data-who="${who}">${esc('Remove pick')}</button>`
@@ -11810,7 +11841,7 @@
     return wd3Problem({
       title: noLook ? CL_NO_LOOK_TITLE[who] : (who === 'jason' ? 'Jason’s look can’t be changed in this save' : 'Lucia’s look can’t be changed in this save'),
       what: esc(ERR['save_' + (c?.problem || 'looks_layout')] || ERR.save_looks_layout),
-      fix: esc(mend ? CL_NO_FACE_FIX : noLook ? CL_NO_LOOK_FIX : CL_PROBLEM_FIX) + (mend ? ` ${esc(CL_MEND_NEW)}` : ''),
+      fix: esc(mend ? CL_NO_FACE_FIX : noLook ? CL_NO_LOOK_FIX : CL_PROBLEM_FIX) + (mend ? ` ${esc(CL_MEND_NEW)}${clWas(c).name ? ` <span>${esc(CL_MEND[who].face.had)}</span> <b data-no-i18n>${esc(clWas(c).name)}</b>` : ''}` : ''),
       acts: (mend ? clMendGo(s, who, c, 'face', on, pre) : '') + (dl ? `<button type="button" class="btn small ${mend ? 'quiet' : 'primary'}" data-act="pb-go" data-go="${esc(JSON.stringify({view: 'download', open: 'dlEarlier'}))}">${ic('restore')}<span>${esc('Earlier downloads')}</span></button>` : '')})
       + (c?.detail ? `<p class="note" data-no-i18n>${esc(c.problem + ': ' + c.detail)}</p>` : '');
   }
@@ -12118,7 +12149,11 @@
     else if (a === 'cl-unpick') set(shapeNow ? {shape: shapeNow} : null);
     else if (a === 'cl-repair') {                            // EXTRAS (clMend)
       if (!c.mend) return;                                   // needs no switch: every other edit of the look brings it along as it is
-      set({repair: b.dataset.what === 'drawing' ? 'drawing' : 'face'});
+      set({repair: ['drawing', 'own'].includes(b.dataset.what) ? b.dataset.what : 'face'});
+    }
+    else if (a === 'cl-was') {                               // EXTRAS (clMend): one of the people what is left in the save fits
+      const p = clWas(c).maybe?.some(x => x.id === b.dataset.id) && (R.presets?.[who] || []).find(x => x.id === b.dataset.id);
+      if (p) set({preset: p.id, parts: clPartsFor(p, CL_LOOK) || [...CL_LOOK]});   // (the clothes on now stay)
     }
     else if (a === 'cl-sl-x' || a === 'cl-sl-clear') {       // one slider, or all of them, back to what the save holds / taken out of the save
       const sh = {...(shapeNow || {})}, pk = clEdit(d.charLooks)[who] || {};
@@ -12137,7 +12172,7 @@
       if (!wdExp()) return;                                  // a write: Experimental options on
       if (c.now === 'own' && c.own && !Object.keys(c.shape || {}).length) clKeep(s.file, who, c.own);   // the own look, kept before the first write
       d.charLooks = clEdit(d.charLooks);
-      d.charLooks[who] = clFaceless(c) ? {repair: 'face', shape: Object.fromEntries(Object.keys(c.shape || {}).map(k => [k, '']))}   // EXTRAS
+      d.charLooks[who] = clFaceless(c) ? {repair: clEdit(d.charLooks)[who]?.repair || 'face', shape: Object.fromEntries(Object.keys(c.shape || {}).map(k => [k, '']))}   // EXTRAS
         : {resetShape: true};                                // sliders only, alone: it drops any staged pick for this character
       if (!clCount(d.charLooks)) delete d.charLooks;
     }
@@ -12453,15 +12488,15 @@
     return own?.size ? NF.url(model, own, M.assets?.base) : NPCF.set?.size ? NF.url(model, NPCF.set, NPCF.base) : '';
   }
   // a look's portrait: the picture as a button that shows it bigger, else the fallback (its round initial)
-  const npcfFace = (p, fallback) => (NF ? NF.html({name: p.name, url: npcfUrl(p.model), fallback, label: T('Face preview')}) : fallback);
+  const npcfFace = (p, fallback) => (NF ? NF.html({name: p.name, url: globalThis.SGPeople?.url(p.id) || npcfUrl(p.model), fallback, label: T('Face preview')}) : fallback);   // (SGPeople: EXTRAS, ui/extras-people.js)
   // the note over a list with any face: how to see one bigger
   const NPCF_NOTE = 'Point at a face, tap it or move to it with Tab to see it bigger.';
-  const npcfNote = list => (list.some(p => npcfUrl(p.model)) ? `<p class="note npcf-note"><b>${esc('Preview')}</b> <span>${esc(NPCF_NOTE)}</span></p>` : '');
+  const npcfNote = list => (list.some(p => globalThis.SGPeople?.url(p.id) || npcfUrl(p.model)) ? `<p class="note npcf-note"><b>${esc('Preview')}</b> <span>${esc(NPCF_NOTE)}</span></p>` : '');
   // the pick for Lucia (and Jason) as one line: a look (with its name), the own look going back, or nothing
   function paPicked(file) {
     const all = clEdit(draftOf(file).charLooks), line = who => { const pick = all[who];
       if (!pick) return '';
-      if (pick.repair && !pick.preset) return clMendSay(who, S.items[file]?.charLooks?.characters?.[who], pick, true);   // EXTRAS
+      if (pick.repair && !pick.preset) { const L = clMendLine(who, S.items[file]?.charLooks?.characters?.[who], pick, true); return L.name ? `${T(L.t)} ${L.name}` : L.t; }   // EXTRAS
       if (!pick.preset && !pick.restore && pick.custom) return who === 'jason' ? 'Custom hashes go on Jason’s look when you save.' : 'Custom hashes go on Lucia’s look when you save.';   // 1.62.0 (anyhash-162)
       if (!pick.preset && !pick.restore) return '';           // EXTRAS: body sliders alone are not a look
       if (!pick.preset || pick.preset === 'own') return who === 'jason' ? 'Jason’s own look goes back when you save.' : 'Lucia’s own look goes back when you save.';
@@ -12491,11 +12526,12 @@
   // engine's line is "Mandy look (Lucia)"): "Lucia will look like Mandy". The lists aren't translated as a whole
   // (.review holds the game's names), so the words are translated here.
   // A look not proven on a console says so there too (clProven).
-  const CL_MENDED = {lucia: {face: 'Lucia’s face goes back', drawing: 'What the game needs to draw Lucia’s look'}, jason: {face: 'Jason’s face goes back', drawing: 'What the game needs to draw Jason’s look'}};   // EXTRAS
+  const CL_MENDED = {lucia: {face: 'Lucia’s face goes back', own: 'Lucia’s own face goes back', drawing: 'What the game needs to draw Lucia’s look'}, jason: {face: 'Jason’s face goes back', own: 'Jason’s own face goes back', drawing: 'What the game needs to draw Jason’s look'}};   // EXTRAS
+  const clMended = (who, what, c) => (what === 'face' && clWas(c).name ? T(`${whoName(who)} gets this face back: ${clWas(c).name}`) : T(CL_MENDED[who][what] || CL_MENDED[who].face));
   function clReview(x, file) {
     // BODY SLIDERS: a slider pick is a line of its own, with or without a look; tested on PS5 by players (1.60.0)
     return Object.entries(clEdit(x)).flatMap(([who, v]) => [...(v.preset || v.restore ? [v] : v.repair ? [{mend: v.repair}] : []), ...(v.shape ? [{sliders: Object.keys(v.shape).length}] : []), ...(v.resetShape ? [{reset: true}] : []), ...(v.custom ? [{hashes: v.custom.length}] : [])].map(v => {
-      if (v.mend) return {label: T(CL_MENDED[who][v.mend]), plain: T('Experimental, not tested yet')};   // EXTRAS
+      if (v.mend) return {label: clMended(who, v.mend, S.items[file]?.charLooks?.characters?.[who]), plain: T('Experimental, not tested yet')};   // EXTRAS
       if (v.reset) return {label: `${whoName(who)}: ${T('Reset to default')}`, plain: T(CL_SL_STATUS)};   // resetsliders-164: body sliders back to default
       if (v.sliders) return {label: T(`${whoName(who)}: ${nf.format(v.sliders)} body ${v.sliders === 1 ? 'slider' : 'sliders'}`), plain: T(CL_SL_STATUS)};
       if (v.hashes) return {label: T(`${whoName(who)}: ${nf.format(v.hashes)} custom ${v.hashes === 1 ? 'hash' : 'hashes'}`), plain: T('Experimental, not tested yet')};   // 1.62.0 (anyhash-162)
@@ -12506,16 +12542,17 @@
   }
   // a lost face that goes back with the hair, a tattoo or the eyes (clMendAlong)   EXTRAS
   const clAlongReview = (d, file) => ['lucia', 'jason'].filter(w => clAlong(file, w) && clNamed(d, w) && !d.charLooks?.[w])
-    .map(w => ({label: T(CL_MENDED[w][S.items[file].charLooks.characters[w].mend === 'drawing' ? 'drawing' : 'face']), plain: T('Experimental, not tested yet')}));
+    .map(w => ({label: clMended(w, S.items[file].charLooks.characters[w].mend === 'drawing' ? 'drawing' : 'face', S.items[file].charLooks.characters[w]), plain: T('Experimental, not tested yet')}));
   const clSentSl = (who, n) => ({label: T(`${whoName(who)}: ${nf.format(n)} body ${n === 1 ? 'slider' : 'sliders'}`), value: T(CL_SL_STATUS)});
   function clSent(c) {
     if (c?.feature !== 'charlooks' || !['lucia', 'jason'].includes(c.character)) return null;
     if (c.look === 'sliders' && c.reset) return {label: `${whoName(c.character)}: ${T('Reset to default')}`, value: T(CL_SL_STATUS)};   // resetsliders-164: body sliders reset
     if (c.look === 'sliders') return clSentSl(c.character, c.sliders || 0);
-    if (c.look === 'repair') return {label: T(CL_MENDED[c.character][c.repair === 'drawing' ? 'drawing' : 'face']), value: T('Experimental, not tested yet')};   // EXTRAS
+    if (c.look === 'repair' || /^Face put back /.test(c.label)) return {label: T(CL_MENDED[c.character][c.repair === 'drawing' ? 'drawing' : 'face']), value: T('Experimental, not tested yet')};   // EXTRAS
     if (c.look === 'custom') { const n = (c.custom || []).length; return {label: T(`${whoName(c.character)}: ${nf.format(n)} custom ${n === 1 ? 'hash' : 'hashes'}`), value: T('Experimental, not tested yet')}; }   // 1.62.0 (anyhash-162)
     const m = /^(.+) look \((?:Lucia|Jason)\)$/.exec(String(c.label || ''));
-    return {label: c.look === 'restore' || !m ? T(c.character === 'jason' ? 'Jason’s own look goes back' : 'Lucia’s own look goes back') : T(`${whoName(c.character)} will look like ${m[1]}`),
+    return {label: c.look === 'restore' || !m ? T(c.character === 'jason' ? 'Jason’s own look goes back' : 'Lucia’s own look goes back')
+      : T(c.repair === 'face' ? `${whoName(c.character)} gets this face back: ${m[1]}` : `${whoName(c.character)} will look like ${m[1]}`),   // EXTRAS: repair
       value: T(c.look === 'restore' ? 'Experimental' : (c.parts || []).includes('outfit') && c.confirmed !== false ? 'With her clothes' : c.tested === true ? 'Experimental' : c.players === true ? 'Experimental, confirmed by players' : 'Experimental, not tested yet')};
   }
   // 1.61.0 (sendsum, Discord idomhim): a look picked together with body sliders is one engine line (look: the look's
@@ -12892,14 +12929,16 @@
   // what a filter and a search show (a search on the name and the game's model name, accents ignored)
   function nsShown(list, f, q) {
     const words = clFold(q).split(/\s+/).filter(Boolean);
-    return nsSort(list).filter(p => nsMatch(p, f) && words.every(w => clFold(`${p.name} ${clAka(p)} ${p.model || ''}`).includes(w) || clModelHit(p.model, w)));
+    const P = globalThis.SGPeople, W = S.wd || {};      // EXTRAS: by their hair, and by where they are met (ui/extras-people.js)
+    const by = nsSort(list), sorted = P ? ['added', 'proven', 'players', 'story', 'people'].flatMap(g => P.order(by.filter(p => nsGroup(p) === g))) : by;
+    return sorted.filter(p => nsMatch(p, f) && (!P || P.match(p, W, f)) && words.every(w => clFold(`${p.name} ${clAka(p)} ${p.model || ''}`).includes(w) || clModelHit(p.model, w) || (P && clFold(P.says(p.id)).includes(w))));
   }
   const nsCount = d => clCount(d.charLooks) + ['lucia', 'jason'].filter(w => lpOn(d.lookPiercings, w)).length + (d.mmChar?.model?.id ? 1 : 0);
   // where a look comes from, in a few words
   function nsFrom(p, who) {
     const from = p.src === 'save' ? 'From a save players confirmed working' : p.src === 'community' ? 'From a community save' : p.src === 'pick' ? 'From a community outfit file'
       : p.src === 'story' ? (who === 'jason' ? 'A story disguise of Jason’s own pieces' : 'A story disguise of Lucia’s own pieces')
-      : p.kind === 'people' ? 'One of the game’s other people' : p.gen ? 'Made from the game’s data for this character' : 'From the game’s data for this character';
+      : p.more === 'mission' ? 'From a mission or an encounter' : p.more === 'face' ? 'A face from the game’s files' : p.kind === 'people' ? 'One of the game’s other people' : p.gen ? 'Made from the game’s data for this character' : 'From the game’s data for this character';
     return esc(from) + (p.faceOnly || p.kind === 'people' ? ` <span aria-hidden="true">·</span> ${esc('Face and hair only')}` : '');
   }
   // the look a character has now, in one line: "Lucia now: her own look", "Lucia now: Mandy"
@@ -12910,7 +12949,8 @@
     if (!c0 || (c0.problem && !clFaceless(c0))) return esc(who === 'jason' ? 'Jason’s look can’t be changed in this save' : 'Lucia’s look can’t be changed in this save');
     const c = clNowOf(s, R, who);
     if (!c) return esc('Reading this save…');
-    if (clFaceless(c)) return esc(who === 'jason' ? 'Jason now: his face is missing' : 'Lucia now: her face is missing');   // EXTRAS
+    if (clFaceless(c)) return clWas(c).name ? `<span>${esc(`${whoName(who)} now:`)}</span> <b data-no-i18n>${esc(clWas(c).name)}</b><span>, ${esc('face missing')}</span>`   // EXTRAS
+      : esc(who === 'jason' ? 'Jason now: his face is missing' : 'Lucia now: her face is missing');
     const named = (R.presets?.[who] || []).find(p => p.id === c.now && p.id !== 'own');
     if (named) return `<span>${esc(`${whoName(who)} now:`)}</span> <b data-no-i18n>${esc(named.name)}</b>`
       + (c.cacheMissing ? ` <span class="ns-who-warn">${sign('caution')}<span>${esc('Written without the game’s drawing data')}</span></span>` : '');   // 1.59.0: CL_SKIP below the cards
@@ -12929,7 +12969,7 @@
       const wait = clPending(s, k);
       const staged = (look ? (p ? `<span class="ns-who-pick">${ic('check')}<span>${esc(wait ? 'Picked:' : 'In the save:')}</span> <b data-no-i18n>${esc(p.name)}</b></span>`
         : wait ? `<span class="ns-who-pick">${ic('restore')}<span>${esc(k === 'jason' ? 'Jason’s own look goes back when you save.' : 'Lucia’s own look goes back when you save.')}</span></span>` : '')
-        : pick?.repair && wait ? `<span class="ns-who-pick">${ic('restore')}<span>${esc(clMendSay(k, R.characters?.[k], pick, true))}</span></span>` : '')   // EXTRAS
+        : pick?.repair && wait ? `<span class="ns-who-pick">${ic('restore')}<span>${esc(clMendLine(k, R.characters?.[k], pick, true, true).t)}</span></span>` : '')   // EXTRAS
         + (n ? `<span class="ns-who-pick">${ic('sliders')}<span>${esc(T(`${nf.format(n)} body ${n === 1 ? 'slider' : 'sliders'} set`))}</span></span>` : '')
         + (pick?.custom?.length ? `<span class="ns-who-pick">${ic('wrench')}<span>${esc(T(`${nf.format(pick.custom.length)} custom ${pick.custom.length === 1 ? 'hash' : 'hashes'} picked`))}</span></span>` : '')   // 1.62.0 (anyhash-162)
         + (wait && (look || n || pick?.custom?.length) ? `<span class="ns-who-wait">${esc(CL_WAIT)}</span>` : '');
@@ -12961,32 +13001,33 @@
   }
   // one look as a card: its initial, name, where it comes from, its status and Select (or Picked and Remove pick)
   function nsCard(p, who, pick, nowId, on) {
-    const picked = pick?.preset === p.id, st = clStatus(p);
+    const picked = pick?.preset === p.id, st = clStatus(p), P = globalThis.SGPeople?.on() ? globalThis.SGPeople : null;   // P: EXTRAS, the wall of faces
     const pc = st === 'players' && (p.playerConfirmed.platform || p.playerConfirmed.note)
       ? `<span class="ns-card-pc" data-no-i18n>${esc([p.playerConfirmed.platform, p.playerConfirmed.note && T(p.playerConfirmed.note)].filter(Boolean).join(': '))}</span>` : '';
     const act = picked
-      ? `<span class="pa-tile-s">${ic('check')}<span>${esc('Picked')}</span></span><button type="button" class="btn small quiet" data-act="ns-unpick" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove pick')}</button>`
+      ? `<span class="pa-tile-s">${ic('check')}<span>${esc('Picked')}</span></span>${P?.shows(p.id) ? `<button type="button" class="btn small primary" data-act="ns-dress" data-who="${who}">${esc('See in 3D')}</button>` : ''}<button type="button" class="btn small quiet" data-act="ns-unpick" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove pick')}</button>`
       : `<button type="button" class="btn small${st === 'untested' ? '' : ' primary'}" data-act="ns-use" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T('Select'))}: ${esc(p.name)}" ${on ? '' : 'disabled'}>${esc('Select')}</button>`;
+    if (P) return P.card(p, {st, picked, act, now: nowId === p.id, from: nsFrom(p, who), tag: CL_TAG[st](p), notes: pc + [clSkinU(p) ? CL_SKIN : '', clNote(p)].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join(''), cov: nsCov(p)});
     return `<li class="ns-card is-${st}${picked ? ' is-picked' : ''}" data-nsid="${esc(p.id)}">${npcfFace(p, paAv(p.id, p.name))}
         <span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(p.name)}</b>${nowId === p.id ? ` <span class="ns-card-now">${esc('Look now')}</span>` : ''}
           <span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}</span>
         <span class="ns-card-act">${act}</span></li>`;
   }
   // the search, the filters (with their counts) and the cards, a page at a time; a picked look always shows, at the top
-  function nsList(s, who, list, pick, nowId, on) {
-    const W = S.wd, f = NS_FILTERS.some(([k]) => k === W.nsF) ? W.nsF : 'all', q = W.nsQ || '', lim = W.nsLimit || NS_PAGE;
-    const shown = nsShown(list, f, q), total = shown.length, base = shown.slice(0, lim);
-    const pk = pick?.preset && list.find(p => p.id === pick.preset), extra = pk && !base.includes(pk) ? pk : null;
+  function nsList(s, who, list, pick, nowId, on, from = 0) {      // from: EXTRAS, the cards of the wall from there on (nsGrow)
+    const P = globalThis.SGPeople?.on() ? globalThis.SGPeople : null, W = S.wd, f = NS_FILTERS.some(([k]) => k === W.nsF) ? W.nsF : 'all', q = W.nsQ || '', lim = W.nsLimit || NS_PAGE;
+    const shown = nsShown(list, f, q), total = shown.length, base = shown.slice(from, lim);
+    const pk = pick?.preset && list.find(p => p.id === pick.preset), extra = pk && !from && !base.includes(pk) ? pk : null;
     const page = extra ? [extra, ...base] : base;
     const chip = ([k, label]) => `<button type="button" class="ga-pill${f === k ? ' is-on' : ''}" data-act="ns-f" data-f="${k}" data-who="${who}" aria-pressed="${f === k}"><span>${esc(label)}</span><span class="n" data-no-i18n>${nf.format(list.filter(p => nsMatch(p, k)).length)}</span></button>`;
     const tools = `<div class="ns-tools"><div class="finder wd-tools"><span class="search">${ic('search')}<input type="search" placeholder="${esc(T('Search characters, like “Nicole” or “police”'))}" aria-label="${esc(T('Search characters'))}" value="${esc(q)}" data-ns-q data-who="${who}" autocomplete="off" spellcheck="false"></span></div>
-        <div class="wd-mode-bar ns-filters" role="group" aria-label="${esc(T('Which characters'))}">${NS_FILTERS.map(chip).join('')}</div></div>`;
+        <div class="wd-mode-bar ns-filters" role="group" aria-label="${esc(T('Which characters'))}">${NS_FILTERS.map(chip).join('')}</div>${P ? P.tools(W, who, list, f) : ''}</div>`;
     const heads = {added: 'Added this session', proven: 'Proven on console', players: 'Confirmed by players', story: 'Story characters', people: 'Other people'};
     let html = '', open = '';
     for (const p of page) {
       const g = p === extra ? 'picked' : nsGroup(p);
       if (g !== open) {
-        html += `${open ? '</ul>' : ''}${g === 'picked' ? '' : `<h4 class="ns-group-h">${esc(heads[g])}</h4>`}<ul class="ns-grid" role="list">`;
+        html += `${open ? '</ul>' : ''}${g === 'picked' || (P && f !== 'all') ? '' : `<h4 class="ns-group-h">${esc(heads[g])}</h4>`}<ul class="ns-grid" role="list"${P ? ` data-g="${g}"` : ''}>`;
         open = g;
       }
       html += nsCard(p, who, pick, nowId, on);
@@ -12994,8 +13035,8 @@
     if (open) html += '</ul>';
     const empty = f === 'players' && !q.trim() ? 'No player reports yet. Looks players confirm working in the game show here.' : 'No character matches that search.';
     const more = total > lim ? `<div class="row"><button type="button" class="btn small quiet" data-act="ns-more" data-who="${who}">${esc(`Show more (${nf.format(total - lim)} left)`)}</button></div>` : '';
-    return tools + `<p class="note ns-count" role="status">${esc(`${nf.format(total)} characters`)}</p>` + npcfNote(page)
-      + (page.length ? `<div class="ns-cards" aria-label="${esc(T('Characters you can play as'))}" role="region">${html}</div>` : `<p class="note">${esc(empty)}</p>`) + more;
+    return tools + `<p class="note ns-count" role="status">${esc(total === 1 ? '1 character' : `${nf.format(total)} characters`)}</p>` + (P ? '' : npcfNote(page))
+      + (page.length ? `<div class="ns-cards${P ? ` ns-wall" data-wall="${esc(P.key(W, who, f))}` : ''}" aria-label="${esc(T('Characters you can play as'))}" role="region">${html}${P ? '<i class="ns-soon" aria-hidden="true"></i>' : ''}</div>` : `<p class="note">${esc(empty)}</p>`) + more;
   }
   // Advanced: the player model swap, Character glitches' own controls, behind the same Experimental gate
   function nsAdvanced(s, who) {
@@ -13049,6 +13090,7 @@
     const R = S.items[s.file]?.charLooks, W = S.wd, who = W.who === 'jason' ? 'jason' : 'lucia';
     clMergeCustom(R);                          // 1.65.0 (kerosene-165): this session's added characters, at the front
     npcfLoad();                                // the looks' face pictures (npcfaces), when the assets have them
+    globalThis.SGPeople?.want();               // EXTRAS: the wall of faces
     const on = wdExp(), c = R?.characters?.[who];
     const head = `<div class="section-head ns-head"><h2>NPC swap</h2>${riskTag('experimental')}
         <p class="wd3-lead">${esc('Play as another character: give Lucia or Jason the face, hair and body of Mandy, Vicki or one of the game’s other people. Nothing changes in your save until you save your edits.')}</p></div>`;
@@ -13058,7 +13100,7 @@
     const warn = `<div class="callout danger"><strong>${esc('Experimental, not tested on a PS5.')}</strong> <span>${esc('The game may not show the new look, or may show it broken (no face, or the wrong skin). Keep a backup of your save.')}</span></div>`;
     const top = head + gate + warn + clHowFold(R, who);
     // 1.67.0 (rd167b): the whole page in one centred column, like the approved Money page (.mx-page)
-    const wrap = h => `<div class="ns-page">${h}</div>`;
+    const P = globalThis.SGPeople?.on() ? globalThis.SGPeople : null, wrap = h => `<div class="ns-page${P ? ' is-wall' : ''}">${h}</div>`;
     if (!R?.characters) return wrap(top + `<div class="callout">${esc('Character looks can’t read this save.')}</div>`);
     const cw = clNowOf(s, R, who);           // 1.60.0 (npcnow): the warning, as the now line, from the save as last written
     const pick = clEdit(draftOf(s.file).charLooks)[who];
@@ -13067,13 +13109,21 @@
     const list = (R.presets?.[who] || []).filter(p => p.id !== 'own');
     const back = clBackHtml(s, who, c, pick, on || !!pick, 'ns');
     const pierce = clPierceFixHtml(s, who, c, 'ns');   // 1.62.0 (piercebuy, GitHub #400)
+    const opts = clPartsHtml(who, list, pick, on || !!pick, c), after = `<div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div>`;
     const pickHtml = `<section class="group ns-pick" aria-labelledby="ns-pick-h"><div class="ns-pick-head"><h3 id="ns-pick-h">${esc(who === 'jason' ? 'Who should Jason look like?' : 'Who should Lucia look like?')}</h3></div>
-        ${clUnlisted(cw || c, who)}${clMend(s, who, c, pick, on || !!pick, 'ns')}${back}${pierce}${clPartsHtml(who, list, pick, on || !!pick, c)}
+        ${clUnlisted(cw || c, who)}${clMend(s, who, c, pick, on || !!pick, 'ns')}${back}${pierce}${P ? P.folds(opts, after, S.wd.clParts?.[who] || pick?.parts || CL_PARTS) : opts}
         ${list.length ? nsList(s, who, list, pick, cw?.now, on) : `<p class="note">${esc('No character looks for this body yet.')}</p>`}
-        <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div></section>${globalThis.SGExtrasNpcTattoos?.html({who, on, custom: pick?.custom || [], face: npcfFace}) || ''}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
+        ${P ? '' : after}</section>${globalThis.SGExtrasNpcTattoos?.html({who, on, custom: pick?.custom || [], face: npcfFace}) || ''}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
     // 1.59.1: the body sliders (Character looks' own block and actions) in the play-as hub too; 1.62.0: in Body sliders,
     // their own section, with a link here where they were (bsLink)
     return wrap(top + whoHtml + pickHtml + bsLink(who, c, on || !!pick) + nsAdvanced(s, who));
+  }
+  // EXTRAS: the next cards of the wall of faces (ui/extras-people.js), without a drawing of the page
+  function nsGrow() {
+    const s = slotOf(S.slot), who = S.wd.who === 'jason' ? 'jason' : 'lucia', R = S.items[s?.file]?.charLooks, from = S.wd.nsLimit || NS_PAGE;
+    if (S.tab !== 'npcswap' || !R?.characters?.[who]) return '';
+    S.wd.nsLimit = from + NS_PAGE;
+    return nsList(s, who, (R.presets?.[who] || []).filter(p => p.id !== 'own'), clEdit(draftOf(s.file).charLooks)[who], clNowOf(s, R, who)?.now, wdExp(), from);
   }
   // open NPC swap (for a character, or at its Advanced part); on another step it opens the Edit step first
   function nsOpen(who, adv) {
@@ -13205,8 +13255,8 @@
       $('[data-ah-hash]')?.focus({preventScroll: true});
       return;
     }
-    if (a === 'ns-repair') {                         // EXTRAS (clMend)
-      await onCharLooks('cl-repair', {dataset: {who, what: b.dataset.what}});
+    if (a === 'ns-repair' || a === 'ns-was') {       // EXTRAS (clMend)
+      await onCharLooks(a.replace('ns', 'cl'), {dataset: {who, what: b.dataset.what, id: b.dataset.id}});
       $('.ns-pick .cl-back button')?.focus({preventScroll: true});
       return;
     }
@@ -35244,7 +35294,7 @@
     gaDraft, gaTidy, redraw: () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); }, go: tab => { S.tab = tab; S.mainKey = ''; renderMain(); renderCounts(); window.scrollTo(0, 0); },
     find: FIND, findGo, TASKS, MORE_TOOLS, SECTIONS, view: () => (S.state ? viewFor(S.state) : ''), T, onState, xboxUI, counts: renderCounts,
     // the home page (ui/extras-home.js)
-    nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR};   // EXTRAS: the frame (ui/extras-nav.js)
+    nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR, morph, nsGrow};   // EXTRAS: the frame (ui/extras-nav.js)
   globalThis.SGShell?.tick();
   if (globalThis.SGExtras) globalThis.SGExtras.ready();
 })();
