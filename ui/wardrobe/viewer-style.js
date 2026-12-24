@@ -8,8 +8,9 @@
 //   back    what the game ties back and the file lets hang over the forehead goes the way of the hair beside it
 //   braid   what is a braid in the game and a few loose threads in the file is plaited
 //   part    what hangs in front of the face goes round the head to its own side; a fringe is cut above the eyes, in points
+//   frame   what grows at the front falls from the parting over the temples, not straight back along the skull
 //   lock    each strand goes part of the way to one of a few hundred that lead, more and more towards its end
-//   full    from the ears down hair spreads outwards, its outer strands most
+//   full    hair stands up a little from the skull, and from the ears down it spreads outwards, its outer strands most
 //   wave    each lock swings a little on its way, no two alike; the styles in WORN as much as the game shows them to
 // Braids, buns and tight curls are left alone (they turn more than STYLE.tight on their way). No DOM, no three.js.
 export const NAME = 'viewer-style';
@@ -17,7 +18,9 @@ export const STYLE = Object.freeze({
   tight: 34, long: 0.11,                                                    // radians a metre from which on a group is left alone; the shortest strand that hangs
   brow: 0.030, mouth: -0.066, open: 0.80, band: 1.36, short: -0.05,         // heights from the eyes; how far to the side the face is free, and the band the strands go into (radians); the lowest end of what is a fringe
   points: 0.17,                                                             // a fringe ends in points this far apart (radians)
-  full: 0.024, from: 0.0, to: -0.2,                                         // how far the outer hair stands off at most, between which heights it gets there
+  front: 0.75, frame: 0.9,                                                  // what grows this near to the front (radians) falls over the temples, by this share
+  lift: 0.011,                                                              // how far the outer hair stands up from the skull
+  full: 0.030, from: 0.0, to: -0.2,                                         // how far more it stands off the neck, between which heights it gets there
   locks: 620, lock: 0.62, start: 0.12,                                      // how many locks a full head of hair has, how much of the way to its lead a strand goes, and from where on
   wave: Object.freeze([0.0028, 0.11]), round: 0.7,                          // how far a lock swings and over what length (metres); 1: round like a spring, 0: flat
 });
@@ -84,6 +87,7 @@ export async function styled(groups, head, {eye, key = '', yieldFn = async () =>
     if (i % 1500 === 1499) await yieldFn();
   }
   const hang = all.filter(s => s.l[s.l.length - 1] > look.long && !lies(s, head, eye));
+  if (look.frame) for (let i = 0; i < hang.length; i++) { if (!hang[i].laid) frame(hang[i], head, eye, zc, look); if (i % 2000 === 1999) await yieldFn(); }
   out.locks = await gather(hang, look, yieldFn);
   for (let i = 0; i < hang.length; i++) { spread(hang[i], head, eye, zc, look); if (i % 2000 === 1999) await yieldFn(); }
   for (const s of all) { delete s.l; delete s.id; delete s.lead; delete s.to; delete s.of; delete s.laid; }
@@ -168,10 +172,34 @@ function part(s, mean, head, eye, zc, look, to = 0) {
     q[k * 3] = x + dx; q[k * 3 + 1] = y; q[k * 3 + 2] = z + dz;
   }
   // (as long as it was: it ends higher by what the way round took)
-  const way = {p: q, l: new Float32Array(n)}, at = [0, 0, 0];
+  follow(p, q, l);
+  return true;
+}
+// p goes along the line q as far as it is long
+function follow(p, q, l) {
+  const n = l.length, way = {p: q, l: new Float32Array(n)}, at = [0, 0, 0];
   for (let k = 1; k < n; k++) way.l[k] = way.l[k - 1] + Math.hypot(q[k * 3] - q[k * 3 - 3], q[k * 3 + 1] - q[k * 3 - 2], q[k * 3 + 2] - q[k * 3 - 1]);
   for (let k = 1; k < n; k++) { place(way, Math.min(l[k], way.l[n - 1]), at); p[k * 3] = at[0]; p[k * 3 + 1] = at[1]; p[k * 3 + 2] = at[2]; }
-  return true;
+}
+
+// a strand that grows at the front goes down from its root in a slant, to where it passes the eyes
+function frame(s, head, eye, zc, look) {
+  const {p, l} = s, n = l.length, a0 = Math.atan2(p[0], p[2] - zc), y0 = p[1], share = look.frame * smooth((p[2] - zc - 0.022) / 0.03) * smooth((look.front + 0.25 - Math.abs(a0)) / 0.25);
+  if (!(share > 0.02) || y0 < eye[1] + 0.045 || p[n * 3 - 2] > eye[1] - 0.03) return;
+  let k = 1;
+  while (k < n - 1 && p[k * 3 + 1] > eye[1]) k++;
+  const a1 = Math.atan2(p[k * 3], p[k * 3 + 2] - zc);
+  if (Math.abs(a1) < 0.5 || a1 * a0 < -0.02) return;
+  const q = p.slice();
+  for (let i = 1; i < k; i++) {
+    const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], a = Math.atan2(x, z - zc), f = Math.max(0, Math.min(1, (y0 - y) / (y0 - eye[1]))), b = a + (mix(a0, a1, Math.pow(f, 1.1)) - a) * share, d0 = Math.max(0.002, Math.min(0.012, head.at(x, y, z)));
+    if (Math.abs(b) > Math.abs(a)) continue;
+    const ux = Math.sin(b), uz = Math.cos(b);
+    let r = Math.hypot(x, z - zc);
+    for (let turn = 0; turn < 4; turn++) { const d = head.at(ux * r, y, zc + uz * r); if (!(d < Infinity)) break; const by = (d0 - d) / Math.max(0.4, head.n[0] * ux + head.n[2] * uz); r += Math.max(-0.02, Math.min(0.02, by)); if (Math.abs(by) < 0.0004) break; }
+    q[i * 3] = ux * r; q[i * 3 + 2] = zc + uz * r;
+  }
+  follow(p, q, l);
 }
 
 // where a hair of a fringe ends: the direction of its point, and the height. In the middle of a point hair is longest
@@ -368,9 +396,13 @@ function spread(s, head, eye, zc, look) {
   for (let k = 1; k < n; k++) {
     const x = p[k * 3], y = p[k * 3 + 1], z = p[k * 3 + 2] - zc, r = Math.hypot(x, z) || 1e-6, a = Math.abs(Math.atan2(x, z)), ux = x / r, uz = z / r;
     const off = look.full * own * smooth((eye[1] + look.from - y) / (look.from - look.to)) * smooth((a - 0.5) / 0.6);
-    let free = smooth((eye[1] + 0.012 - y) / 0.075);
-    if (free < 1) free = Math.max(free, smooth((Math.min(0.1, head.at(x, y, z + zc)) - 0.012) / 0.03));
+    let free = smooth((eye[1] + 0.012 - y) / 0.075), up = 0;
+    if (free < 1) {
+      free = Math.max(free, smooth((Math.min(0.1, head.at(x, y, z + zc)) - 0.012) / 0.03));
+      up = look.lift * own * smooth(l[k] / 0.035) * (1 - smooth((eye[1] + 0.012 - y) / 0.075)) * smooth((a - 0.2) / 0.5 + (y - eye[1] - 0.05) / 0.03);
+    }
+    const nx = head.n[0] * up, ny = head.n[1] * up, nz = head.n[2] * up;
     const way = size * free * smooth(l[k] / w * 5), u = (eye[1] - y) / long * 6.283 + from, side = way * Math.sin(u), out = off + way * look.round * Math.cos(u);
-    p[k * 3] = x + ux * out + uz * side; p[k * 3 + 2] = z + zc + uz * out * (a < 1.1 ? 0.35 + 0.65 * a / 1.1 : 1) - ux * side;
+    p[k * 3] = x + ux * out + uz * side + nx; p[k * 3 + 1] = y + ny; p[k * 3 + 2] = z + zc + uz * out * (a < 1.1 ? 0.35 + 0.65 * a / 1.1 : 1) - ux * side + nz;
   }
 }
