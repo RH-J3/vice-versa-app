@@ -95,6 +95,8 @@ In detail:
 - Florinida (GPL-3.0-or-later) and [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT): the factory parts data and part names.
 - [DriveBay](https://github.com/ImWeeabooTrash/DriveBay) by ImWeeabooTrash (GPL-3.0, a modified Save Garage): front, all or rear-wheel drive for a parked car (`engine/garagedrive.py`, its parts of `engine/garage.py` and `ui/app.js`), and the made-up save in `tests/fixtures/drive-save.bin`.
 - [gtaboss.gg](https://gtaboss.gg): the mod shops' snorkel lists.
+- [gta6-runtime-hashes](https://github.com/shyncf-source/gta6-runtime-hashes) by shyncf-source: the item names behind the barber's hairstyle sets (`engine/hairsets.py`, worked out from `data/items/cosmetics.tsv`).
+- [VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots (MIT): its list of the game's 19,828 wearable pieces, which the pieces of those sets were checked against. None of its code is in here.
 - [zemabinks](https://github.com/zemabinks): the download proxy helper in `engine/extras_models.py` (GPL-3.0, from the Save Garage development fork).
 - [three.js](https://github.com/mrdoob/three.js), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT), and [Poly Haven](https://polyhaven.com) (CC0): Vice Studio.
 

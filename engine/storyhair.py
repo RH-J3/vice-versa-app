@@ -110,6 +110,7 @@ import featurelib as fl
 import gamenames
 import garmentdata
 import hairdata
+import hairsets as HS
 import items
 import money
 import outfitdata as D
@@ -233,8 +234,9 @@ def _never_hair(h, slot):
 def is_style(h):
     """Whether a KitName is a hair style: a catalogue hair item at the style slot, one of the story styles (1.57.0: and
     the other characters' hair, NPC_STYLES), or one of the game's hair styles (hairdata.STYLES); never a kit _never_hair
-    rules out."""
-    return (h in STORY_STYLE_IDS or h in hairdata.STYLES or _catalogue_slot(h) == STYLE_SLOT) and not _never_hair(h, STYLE_SLOT)
+    rules out. EXTRAS: and the cuts of the barber's sets (hairsets.py)."""
+    return ((h in STORY_STYLE_IDS or h in hairdata.STYLES or _catalogue_slot(h) == STYLE_SLOT or '%08x' % h in HS.CUTS)
+            and not _never_hair(h, STYLE_SLOT))
 
 
 def is_colour(h):
@@ -250,7 +252,8 @@ def name(h):
     hair = '%08x' % h in hairdata.NAMES or _catalogue_slot(h) is not None or h in COLOUR_NAMES
     return (next((n for i, n, _, _ in STYLES + JASON_STYLES + BEARDS + BROWS + LASHES + NPC_STYLES if int(i, 16) == h), None)
             or (gamenames.text(h) if hair else None)
-            or COLOUR_NAMES.get(h) or hairdata.NAMES.get('%08x' % h))
+            or COLOUR_NAMES.get(h) or hairdata.NAMES.get('%08x' % h)
+            or (gamenames.text(HS.CUTS['%08x' % h]) if '%08x' % h in HS.CUTS else None))     # EXTRAS: a set's cut
 
 
 def _named(hs):

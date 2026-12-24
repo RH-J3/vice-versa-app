@@ -37,6 +37,8 @@ Everything in Save Garage, plus an **Extras** section in the editor:
 | Xbox safety scan | Finds things known to freeze or be lost on a console (stuck bank money, levels past the cap) and offers fixes. | Read only |
 | Did it stick? | After you play and download again, shows which of your last edits the game kept. | Read only |
 | Save Vault and Scout | Compares two of your kept downloads (money, cars, stats) and reports parts of the save that aren't editable yet. | Read only |
+| A lost face comes back | The game takes Lucia's or Jason's face out of a save when it can't draw the person a look put on. Your next edit of their look, hair, tattoos or eyes puts it back, with the haircut and the beard they bought. Before the end of the prologue a save has no look yet, and the page says so. | Untested |
+| Hair on any look | The Barber also works while another character's look is on, on people who aren't on the list, and on a look without hair. Its clip, pin, headband and scarf styles go in as the pieces the game wears. | Untested |
 | NPC swap pictures | Shows a picture of each look in NPC swap, loaded from GTA VI Explorer (six.mics.dev). | n/a |
 | Phone mode | Use the editor from a phone on your home Wi-Fi while the PC runs it (`scripts/extras_phone.bat`). | Untested |
 
@@ -317,8 +319,8 @@ slider out of the save**.
   separate **Player model swap** (Tools & hair, Character glitches) that does change it; nobody has
   shown that working, and it may stop the save from loading. Use it only with a backup.
 - **The 3D view in Save Garage shows the character's own look.** The new look shows in the game once you save and load.
-- While another character's look is on, the Barber and Story hairstyles can't change the hair: put the own look back
-  first.
+- While another character's look is on, pick a hairstyle at the Barber to change the hair; a hair colour goes on with it.
+  Story hairstyles (Tools & hair) need the own look back first.
 - **Not tested by us on a PS5 yet.** The game may not show the look, or may show it broken (no face, or the wrong skin).
   If that happens, put the own look back. Report what you see on the [Discord](https://discord.gg/savegarage) or in an
   [issue](https://github.com/NotHGM/save-garage/issues/new/choose).

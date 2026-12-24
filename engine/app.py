@@ -4476,21 +4476,26 @@ def slot_items(slot):
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['invRepair'] = None
             out['errors']['invRepair'] = repr(e)[:200]
+        try:                                    # EXTRAS (lookmend.py): the hair, the tattoos and the eyes are read with a
+            import lookmend                     # face the game took out back in place, the way an edit there writes them
+            seen = lookmend.whole(b)
+        except Exception:                       # a save this can't read leaves the rest of the section working
+            seen = b
         try:                                    # Lucia's story hairstyle now and the ones on offer (storyhair.py)
             import storyhair
-            out['storyHair'] = storyhair.read(b)
+            out['storyHair'] = storyhair.read(seen)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['storyHair'] = None
             out['errors']['storyHair'] = repr(e)[:200]
         try:                                    # the parlours' tattoos, and which ones each character has (tattoos.py)
             import tattoos
-            out['tattoos'] = tattoos.read(b)
+            out['tattoos'] = tattoos.read(seen)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['tattoos'] = None
             out['errors']['tattoos'] = repr(e)[:200]
         try:                                    # the Barber: hair, colours, beards, brows and lashes now and on offer (barber.py)
             import barber
-            out['barber'] = barber.read(b)
+            out['barber'] = barber.read(seen)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['barber'] = None
             out['errors']['barber'] = repr(e)[:200]
@@ -4508,7 +4513,7 @@ def slot_items(slot):
             out['errors']['fursuit'] = repr(e)[:200]
         try:                                    # 1.66.0 (eyecolour.py, experimental): each character's worn eye kit now and the colours on offer
             import eyecolour
-            out['eyeColour'] = eyecolour.read(b)
+            out['eyeColour'] = eyecolour.read(seen)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['eyeColour'] = None
             out['errors']['eyeColour'] = repr(e)[:200]

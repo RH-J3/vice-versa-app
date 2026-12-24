@@ -7476,11 +7476,11 @@
   // the hair the save will hold: the Barber's picks, else what the looks hold now
   function cloHair(who) {
     const f = cloFile(), R = S.items[f]?.barber, c = R?.characters?.find(x => x.key === who);
-    if (!c || c.problem) return null;
+    if (!c || c.problem && !c.bald) return null;             // EXTRAS (bbBlock)
     const picks = draftOf(f).barber?.[who] || {}, kinds = {};
     for (const k of BB_KINDS[who]) {
-      const cur = c.current?.[k], offer = R.offer?.[who]?.[k] || [], held = cur && offer.find(x => x.id === cur.id || x.wears === cur.id);
-      const block = k === 'colour' && c.lookHair && !c.lookHair.recolour && !picks.style ? ERR.save_barber_look_hair : '';
+      const cur = c.current?.[k], offer = R.offer?.[who]?.[k] || [], held = bbHeld(offer, cur);
+      const block = bbBlock(c, k, picks);
       if (!offer.length && !cur) continue;
       kinds[k] = {pick: picks[k] || '', block, now: cur ? {id: held?.id || cur.id, name: held?.name || cur.name || (cur.look ? T('Hair from another character’s look') : '')} : null,
         list: offer.map(x => ({id: x.id, name: x.name, source: x.source, model: x.model || '', flat: ['style', 'beard'].includes(k) && !!S.models3d?.manifest && !w3dItem(who, x.model), sw: R.swatches?.[x.id] || null}))};
@@ -7533,8 +7533,8 @@
       setSlot: (who, slot, v) => { if (v.startsWith('unpick:')) onOutfits('of-unpick', {dataset: {who, id: v.slice(7)}}); else onOutfitSlot({dataset: {ofSlot: `${who}|${slot}`}, value: v}); },
       share: (how, who, slot) => onShare(how === 'file' ? 'osh-file' : 'osh-copy', {dataset: {key: `ofs:${who}:${slot}`}, closest: () => null}),
       edit: (who, slot) => oeOpen(cloFile(), who, slot),
-      pickHair: (who, kind, id) => { const f = cloFile(), d = draftOf(f); if (id) { bbSetPick(f, who, kind, id); return; }
-        if (d.barber?.[who]) { delete d.barber[who][kind]; if (!Object.keys(d.barber[who]).length) delete d.barber[who]; if (!bbCount(d.barber)) delete d.barber; } },
+      pickHair: (who, kind, id) => { const f = cloFile(); if (id) { bbSetPick(f, who, kind, id); return; }
+        bbDrop(f, who, kind); },
       expOn: () => { S.wd.exp = true; try { localStorage.setItem(WD_EXP, '1'); } catch { /* this page only */ } },
       redraw: () => wdRender(true)};
   }
@@ -10581,7 +10581,7 @@
     const picked = Object.values(draftOf(s.file).tattoos || {}).filter(p => p.owner === who).length;
     const allBar = `<div class="mm-pe-foot tt-all">${ttAllOffBtn(s.file, who)}
         ${picked ? `<button type="button" class="btn small quiet" data-act="wd-tt-all">${esc(`Undo ${nf.format(picked)} tattoo picks`)}</button>` : ''} ${PM_BADGE}</div>`;
-    return head + intro + how + tools + ttLookNote(s.file, who) + allBar + `<div id="tt-items">${ttList(s, who)}</div>` + ttOtherList(s, who);
+    return head + intro + how + clMendAlong(s, who, wdExp()) + tools + ttLookNote(s.file, who) + allBar + `<div id="tt-items">${ttList(s, who)}</div>` + ttOtherList(s, who);
   }
   function onTattoo(el) {
     const s = slotOf(S.slot);
@@ -10634,6 +10634,22 @@
     if (!ok(a)) return `<span class="bb-sw is-none" aria-hidden="true"></span>`;
     return `<span class="bb-sw" aria-hidden="true" style="background:${ok(b) ? `linear-gradient(135deg, ${a} 0 50%, ${b} 50% 100%)` : a}"></span>`;
   }
+  // EXTRAS (engine/hairsets.py): the offer a look wears now: its own entry, else the one worn as this piece (a set with a
+  // band only with its band, which the engine reads)
+  const bbHeld = (list, cur) => (cur && (list.find(x => x.id === cur.id) || list.find(x => x.wears === cur.id && !x.with))) || null;
+  // why nothing of a kind can be picked yet; '' when it can. EXTRAS (barber.py _bald): a look without hair takes a
+  // hairstyle first
+  const BB_BALD = 'Pick a hairstyle first. There is no hair in this look yet.';
+  const bbBlock = (c, kind, picks) => kind === 'style' || picks?.style ? '' : c.bald ? BB_BALD
+    : kind === 'colour' && c.lookHair && !c.lookHair.recolour ? ERR.save_barber_look_hair : '';
+  // a pick taken back; without its hairstyle a look with no hair can't keep the others
+  function bbDrop(file, who, kind) {
+    const d = draftOf(file);
+    if (!d.barber?.[who]) return;
+    delete d.barber[who][kind];
+    if (!Object.keys(d.barber[who]).length || kind === 'style' && S.items[file]?.barber?.characters?.find(x => x.key === who)?.bald) delete d.barber[who];
+    if (!bbCount(d.barber)) delete d.barber;
+  }
   function bbSection(s, who, kind, R, c, on) {
     const W = S.wd, d = draftOf(s.file), pick = d.barber?.[who]?.[kind] || '', cur = c.current?.[kind];
     const list = R.offer?.[who]?.[kind] || [];
@@ -10646,14 +10662,15 @@
     const radio = (id, checked) => `<input type="radio" class="sg-radio" name="bb-${who}-${kind}" data-bb="${kind}" data-bb-who="${who}" data-bb-id="${esc(id)}" ${checked ? 'checked' : ''} ${on ? '' : 'disabled'}>`;
     const srcTag = x => x.source === 'barber' ? `<span class="bb-src is-barber">${esc('Barber')}</span>`
       : x.source === 'npc' ? `<span class="bb-src is-npc">${esc('Other characters')}</span>` : `<span class="bb-src is-story">${esc('Story')}</span>`;
-    const isNow = x => cur && (cur.id === x.wears || cur.id === x.id);
+    const held = bbHeld(list, cur), isNow = x => x === held;
     // 1.61.0 (#400): the hair of an NPC swap look whose colour no barber sells can't take a barber colour, unless a
     // barber hairstyle is picked with it (engine barber.py HAIR FROM A CHARACTER LOOK)
-    const lookHair = kind === 'colour' && c.lookHair && !c.lookHair.recolour && !d.barber?.[who]?.style;
+    const block = bbBlock(c, kind, d.barber?.[who]), lookHair = !!block;
+    if (block) on = false;
     if (kind === 'colour' || kind === 'beardColour') {
       const opts = lookHair ? '' : list.map(x => `<li><label class="bb-col${pick === x.id ? ' on' : ''}">${radio(x.id, pick === x.id)}${bbSwatch(R, x.id)}<span class="bb-col-nm"${x.source === 'barber' ? ' data-no-i18n' : ''}>${esc(x.name)}</span>${isNow(x) ? `<span class="sub">${esc('Has it now')}</span>` : ''}${x.source === 'story' ? srcTag(x) : ''}</label></li>`).join('');
       return `<section class="group bb-sec" aria-labelledby="bb-h-${kind}"><div class="section-head"><h3 id="bb-h-${kind}">${esc(BB_HEAD[kind])}</h3></div>${now}
-        ${lookHair ? `<p class="note">${esc(ERR.save_barber_look_hair)}</p>` : ''}
+        ${block ? `<p class="note">${esc(block)}</p>` : ''}
         <ul class="bb-cols" aria-labelledby="bb-h-${kind}"><li><label class="bb-col is-keep${pick ? '' : ' on'}">${radio('', !pick)}<span class="bb-sw is-keep" aria-hidden="true">${ic('restore')}</span><span class="bb-col-nm">${esc(keepLbl)}</span></label></li>${opts}</ul>
         ${lookHair ? '' : '<p class="note">The swatches are close to the game’s colours, not exact.</p>'}
         ${kind === 'beardColour' ? '<p class="note">These are the five beard colours the barber sells. The game writes each as its own beard colour and four matching shades, copied here from game saves.</p>' : ''}</section>`;
@@ -10683,7 +10700,8 @@
     const tools = kind !== 'style' ? '' : `<div class="bb-tools"><div class="wd-mode-bar" role="group" aria-label="${esc(T('Where it comes from'))}">${pill('all', 'All', list.length)}${pill('barber', 'Barber', nB)}${pill('story', 'Story', nS)}${nN ? pill('npc', 'Other characters', nN) : ''}</div>
         <div class="finder wd-tools"><span class="search">${ic('search')}<input type="search" placeholder="Search hairstyles" aria-label="Search hairstyles" value="${esc(W.bbQ || '')}" data-bb-q autocomplete="off" spellcheck="false"></span></div></div>`;
     const more = total > lim ? `<div class="row"><button type="button" class="btn small quiet" data-act="bb-more">${esc(`Show more (${nf.format(total - lim)} left)`)}</button></div>` : '';
-    const extra = (kind === 'beard' ? `<p class="note">${esc(`The barber sells ${nf.format(R.beardsSold || 0)} beards. ${nf.format(R.beardsOffered || 0)} are here: for the others, the piece the game wears in his looks isn’t known yet.`)}</p>` : '')
+    const extra = (block ? `<p class="note">${esc(block)}</p>` : '')
+      + (kind === 'beard' ? `<p class="note">${esc(`The barber sells ${nf.format(R.beardsSold || 0)} beards. ${nf.format(R.beardsOffered || 0)} are here: for the others, the piece the game wears in his looks isn’t known yet.`)}</p>` : '')
       // 1.57.0: other characters' long straight hair for Lucia (engine storyhair.NPC_STYLES), and the way in for a code
       + (kind === 'style' && nN && (src === 'all' || src === 'npc') ? `<p class="note">${riskTag('experimental')} ${esc('Other characters: long straight hair other characters wear in the game. No player’s save has held one, so the game may swap it for her own hair after a load. Keep a backup of your save.')}</p>` : '')
       + (kind === 'style' ? `<p class="note"><button type="button" class="link" data-act="ic-open">${esc('Have a hair code? Add by item code')}</button></p>` : '');
@@ -10700,7 +10718,7 @@
         <p>A story style for Lucia also takes her barber hairstyle out of her inventory, as the game does when the story gives her one. Pick a barber style here or at a salon to get one back.</p>
         <p>Not tested on a PS5 yet. After loading the save, check the hair, save in the game, load again, and visit a barber once to check it still works. Keep a backup of your save.</p>`);
     if (!R || !c) return intro + `<div class="callout">${esc('The Barber can’t read this save.')}</div>`;
-    if (c.problem) return intro + how + wd3Problem({title: who === 'jason' ? 'Jason’s hair can’t be changed in this save' : 'Lucia’s hair can’t be changed in this save',
+    if (c.problem && !c.bald) return intro + how + wd3Problem({title: who === 'jason' ? 'Jason’s hair can’t be changed in this save' : 'Lucia’s hair can’t be changed in this save',
       what: esc(ERR['save_' + c.problem] || ERR.save_barber_layout), fix: esc(/^barber_look_/.test(c.problem)
         ? (who === 'jason' ? 'Put Jason’s own look back in NPC swap, then try again.' : 'Put Lucia’s own look back in NPC swap, then try again.')
         : 'Load a save the game wrote after the prologue, then try again.')})
@@ -10728,7 +10746,9 @@
     // 1.60.0 (piercings): more of the shop's face piercings than a player buys can come on her face with a hair change
     const pierce = who === 'lucia' ? clPierceHtml(c) : '';
     const lists = BB_KINDS[who].map(k => bbSection(s, who, k, R, c, on)).join('');
-    return intro + how + head + beardFix + several + pierce + skipped + doubled + story + (CLO.failed ? lists : `<div data-closet="hair"></div>${wd3Fold('cloHair', 'Everything as a list', lists, 'clo-list-fold')}`)
+    // EXTRAS: a lost face comes back with a pick (clMendAlong), and a look without hair takes a hairstyle
+    const calm = clMendAlong(s, who, on) + (c.bald ? `<p class="note">${esc('There is no hair in this look. Pick a hairstyle and it goes on.')}</p>` : '');
+    return intro + how + head + calm + beardFix + several + pierce + skipped + doubled + story + (CLO.failed ? lists : `<div data-closet="hair"></div>${wd3Fold('cloHair', 'Everything as a list', lists, 'clo-list-fold')}`)
       + `<p class="note">${esc('After loading the save, check the hair, save in the game, load again, and visit a barber once to check it still works.')}</p>`
       + `<div class="nl-stage">${wdNailsStage(s, who)}</div>`;
   }
@@ -10827,14 +10847,10 @@
   function onBarber(el) {
     const s = slotOf(S.slot);
     if (!s) return;
-    const d = draftOf(s.file), who = el.dataset.bbWho, kind = el.dataset.bb, id = el.dataset.bbId;
+    const who = el.dataset.bbWho, kind = el.dataset.bb, id = el.dataset.bbId;
     if (!BB_KINDS[who]?.includes(kind)) return;
     if (id) bbSetPick(s.file, who, kind, id);
-    else if (d.barber?.[who]) {
-      delete d.barber[who][kind];
-      if (!Object.keys(d.barber[who]).length) delete d.barber[who];
-      if (!bbCount(d.barber)) delete d.barber;
-    }
+    else bbDrop(s.file, who, kind);
     wdRender(true);
     $(`[data-bb="${CSS.escape(kind)}"][data-bb-who="${CSS.escape(who)}"][data-bb-id="${CSS.escape(id || '')}"]`)?.focus({preventScroll: true});
   }
@@ -10873,7 +10889,7 @@
     const d = draftOf(s.file), on = wdExp() || !!eyeCount(d.eyeColour);
     const head = `<div class="bb-head">${riskTag('experimental')}${on ? '' : `<p class="note">${esc(WD_EXP_GO)}</p>`}</div>`;
     if (!c.on) return intro + head + `<p class="note">${esc('No eye colour to change on this character in this save.')}</p>`;
-    return intro + head + eyeSection(s, who, R, c, on)
+    return intro + head + clMendAlong(s, who, on) + eyeSection(s, who, R, c, on)
       + `<p class="note">${esc('Eye colour is experimental and not tested on a console in Save Garage yet, so it may not show in the game. Keep a backup of your save.')}</p>`;
   }
   function onEyes(el) {
@@ -11396,8 +11412,8 @@
   const clCount = x => Object.keys(clEdit(x)).length;
   const clStaged = (file, who) => clEdit(draftOf(file).charLooks)[who] ? 1 : 0;
   const CL_NOW = {
-    lucia: {own: 'Lucia’s look now: her own.', mixed: 'Lucia’s look now: a mix of looks.', unlisted: 'Lucia’s look now: someone who isn’t on the list.', stripped: 'Lucia’s look now: no face in this save.'},
-    jason: {own: 'Jason’s look now: his own.', mixed: 'Jason’s look now: a mix of looks.', unlisted: 'Jason’s look now: someone who isn’t on the list.', stripped: 'Jason’s look now: no face in this save.'}};
+    lucia: {own: 'Lucia’s look now: her own.', mixed: 'Lucia’s look now: a mix of looks.', unlisted: 'Lucia’s look now: someone who isn’t on the list.', stripped: 'Lucia’s look now: her face is missing.'},
+    jason: {own: 'Jason’s look now: his own.', mixed: 'Jason’s look now: a mix of looks.', unlisted: 'Jason’s look now: someone who isn’t on the list.', stripped: 'Jason’s look now: his face is missing.'}};
   // EXTRAS: the save holds the face of someone no look here has (engine/lookkits.py): put on with another tool, or from a
   // newer list. It used to read as a face the game had taken away, with no way on from there
   const clUnlisted = (c, who) => c?.now !== 'unlisted' || c.mend ? '' : `<div class="callout info cl-unlisted" role="note"><span>${esc(who === 'jason'
@@ -11406,26 +11422,23 @@
   // EXTRAS (engine/lookmend.py; read()'s 'mend'): what the page can put right in a save's look, each with its button:
   // 'face': the game took the face out (it does when it can't draw the person a look put on); 'part': out of one of the
   // places it keeps the look in, so a new look changed the clothes and nothing else; 'drawing': the save has nothing to
-  // draw the person with, which is how the first two start. The pick is d.charLooks[who] = {repair: 'face' | 'drawing'}
+  // draw the person with, which is how the first two start. The pick is d.charLooks[who] = {repair: 'face' | 'drawing'}.
+  // Nobody has to press it: every other edit of that character's look brings it along (clFaced), and the page works as
+  // on any save, with one line that says so
   const CL_MEND = {
     lucia: {
-      face: {title: 'The game took Lucia’s face out of this save', what: 'The game does this when it can’t draw the person she was swapped to. Her hair, make-up and clothes are still here.',
-        fix: 'Put her face back, then save your edits. Or pick anyone from the list: that brings a face too.', go: 'Put Lucia’s face back', wait: 'Lucia’s face goes back when you save.', done: 'Lucia’s face is back in the save.'},
-      part: {title: 'Part of Lucia’s look lost its face', what: 'The game keeps her look in more than one place, and one of them has no face any more. A new look can then change her clothes and nothing else.',
-        fix: 'Mend it here, then save your edits. Or pick anyone from the list: that mends it too.', go: 'Mend Lucia’s look', wait: 'Lucia’s look is mended when you save.', done: 'Lucia’s look is whole again in the save.'},
-      drawing: {title: 'The game may not show the person Lucia is now', what: 'The save has nothing to draw them with. The game can then show no face, and take it out of the save the next time it saves.',
-        fix: 'Add what the game needs, then save your edits. Or pick anyone from the list to take their place.', go: 'Add what the game needs', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}},
+      face: {say: 'Lucia’s face comes back with your next edit here.', go: 'Put it back now', wait: 'Lucia’s face goes back when you save.', done: 'Lucia’s face is back in the save.'},
+      part: {say: 'One copy of Lucia’s look has no face. It gets it back with your next edit here.', go: 'Mend it now', wait: 'Lucia’s look is mended when you save.', done: 'Lucia’s look is whole again in the save.'},
+      drawing: {say: 'The save doesn’t hold all the game needs to draw this person. The rest goes in with your next edit here.', go: 'Add it now', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}},
     jason: {
-      face: {title: 'The game took Jason’s face out of this save', what: 'The game does this when it can’t draw the person he was swapped to. His hair, beard and clothes are still here.',
-        fix: 'Put his face back, then save your edits. Or pick anyone from the list: that brings a face too.', go: 'Put Jason’s face back', wait: 'Jason’s face goes back when you save.', done: 'Jason’s face is back in the save.'},
-      part: {title: 'Part of Jason’s look lost its face', what: 'The game keeps his look in more than one place, and one of them has no face any more. A new look can then change his clothes and nothing else.',
-        fix: 'Mend it here, then save your edits. Or pick anyone from the list: that mends it too.', go: 'Mend Jason’s look', wait: 'Jason’s look is mended when you save.', done: 'Jason’s look is whole again in the save.'},
-      drawing: {title: 'The game may not show the person Jason is now', what: 'The save has nothing to draw them with. The game can then show no face, and take it out of the save the next time it saves.',
-        fix: 'Add what the game needs, then save your edits. Or pick anyone from the list to take their place.', go: 'Add what the game needs', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}}};
+      face: {say: 'Jason’s face comes back with your next edit here.', go: 'Put it back now', wait: 'Jason’s face goes back when you save.', done: 'Jason’s face is back in the save.'},
+      part: {say: 'One copy of Jason’s look has no face. It gets it back with your next edit here.', go: 'Mend it now', wait: 'Jason’s look is mended when you save.', done: 'Jason’s look is whole again in the save.'},
+      drawing: {say: 'The save doesn’t hold all the game needs to draw this person. The rest goes in with your next edit here.', go: 'Add it now', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}}};
   const clMendSay = (who, c, pick, wait) => CL_MEND[who][pick.repair === 'drawing' ? 'drawing' : c?.mend === 'part' ? 'part' : 'face'][wait ? 'wait' : 'done'];
   const clFaceless = c => c?.mend === 'face';
-  // a save without the face takes nothing else until it has one again: every other pick brings it along
-  const clFaced = (c, v) => (v && clFaceless(c) && !v.restore && !v.repair ? {...v, repair: 'face'} : v);
+  // what is missing comes along with any edit. (With the look of somebody else, only the face: that look has the rest)
+  const clFaced = (c, v) => (!v || !CL_MEND.lucia[c?.mend] || v.restore || v.repair || (v.preset && !clFaceless(c)) ? v
+    : {...v, repair: c.mend === 'drawing' ? 'drawing' : 'face'});
   // its button; for a lost face, the copy of the own look kept from before the swap when it still fits: that is whole
   function clMendGo(s, who, c, kind, on, pre) {
     const kept = kind === 'face' && s && clKept(s.file, who) && clKb(s, who)?.match !== false;
@@ -11433,15 +11446,22 @@
   }
   const CL_MEND_EXP = 'Turn on Experimental options at the top of this page first.';
   const CL_MEND_NEW = 'Experimental, not tested on a console yet. Keep a backup of your save.';
-  // the card, or what is picked; '' when there is nothing to mend or a look picked does it
+  // the line, or what is picked; '' when there is nothing to mend or a look picked does it
   function clMend(s, who, c, pick, on, pre) {
     if (pick?.repair && !pick.preset) {
+      if (pick.shape || pick.custom) return '';              // it goes with those; the cards at the top say so
       return `<div class="row cl-back cl-mended"><span class="of-srow-state is-on">${esc(clMendSay(who, c, pick, clPending(s, who)))}</span><button type="button" class="btn small quiet" data-act="${pre}-unpick" data-who="${who}">${esc('Remove pick')}</button></div>`;
     }
     const M = CL_MEND[who][c?.mend];
     if (!M || pick?.preset || pick?.restore) return '';
-    return `<div class="cl-mend">${wd3Problem({title: M.title, what: esc(M.what), fix: `${esc(M.fix)} ${esc(on ? CL_MEND_NEW : CL_MEND_EXP)}`, acts: clMendGo(s, who, c, c.mend, on, pre)})}</div>`;
+    return `<div class="cl-mend"><p>${esc(M.say)}</p>${clMendGo(s, who, c, c.mend, on, pre)}</div>`;
   }
+  // the pages of the hair, the tattoos and the eyes: a lost face comes back with an edit there as well (lookmend.first)
+  const clNamed = (d, who) => !!(d.barber?.[who] || d.storyHair?.[who] || d.eyeColour?.[who]
+    || Object.values(d.tattoos || {}).some(x => x?.owner === who));
+  const clAlong = (file, who) => !!CL_MEND.lucia[S.items[file]?.charLooks?.characters?.[who]?.mend];
+  const clMendAlong = (s, who, on) => !clAlong(s.file, who) || clNamed(draftOf(s.file), who) ? ''
+    : clMend(s, who, S.items[s.file].charLooks.characters[who], draftOf(s.file).charLooks?.[who], on, 'cl');
   // 1.60.0 (npcnow, GitHub #337): the "now" line and its warning say what the save holds as last written. GET /api/items
   // reads the save as downloaded (the edits always go onto it), so after Save edits "Lucia now: her own look" stayed,
   // and players took the write as failed. A save with saved edits is read again as written (GET /api/charlooks/now,
@@ -11774,11 +11794,15 @@
   const CL_NO_LOOK_TITLE = {lucia: 'Lucia’s face isn’t stored in this save', jason: 'Jason’s face isn’t stored in this save'};
   const CL_NO_LOOK_FIX = 'The reliable fix is to restore one of your earlier downloads or backups from before the swap. Open Earlier downloads on the Download step, pick a save from before it happened and send that one back: it still has the character’s face. If this is instead a new save from before you get past the prologue, play past the prologue, save in the game and download again. Save Garage can’t rebuild a face the game has already removed, and restoring an older save won’t make an invisible swap show in the game, which is the console’s own display.';
   const CL_PROBLEM_FIX = 'Load a save the game wrote after the prologue, then try again.';
+  const CL_FRESH = {lucia: 'Lucia’s look starts after the prologue', jason: 'Jason’s look starts after the prologue'};   // EXTRAS: a save that has none yet (read()'s 'fresh')
+  const CL_FRESH_WHAT = 'This save is from before the end of the prologue, and the game hasn’t stored a face in it yet. Nothing is wrong with it.';
+  const CL_FRESH_FIX = 'Play past the prologue, save in the game and download again.';
   const CL_NO_FACE_FIX = 'If you are past the prologue, the game has taken the face out: put it back with the button below, or send back an earlier download from before the swap. In a new save from before the end of the prologue there is no face yet: play past the prologue, save in the game and download again.';   // EXTRAS (clMend)
   // the problem card for the three looks panels (Character looks, NPC swap, Body sliders): the save's own message under
   // "What is wrong", and under "How to fix it" either the honest no_look recovery with an Earlier downloads button (when
   // the Download step is open), or the plain prologue line for every other looks problem.
   function clProblemCard(who, c, s, on, pre = 'cl') {
+    if (c?.fresh) return wd3Problem({title: CL_FRESH[who], what: esc(CL_FRESH_WHAT), fix: esc(CL_FRESH_FIX), acts: ''});   // EXTRAS
     const noLook = c?.problem === 'no_look', dl = noLook && available('download', S.state || {}), mend = noLook && clFaceless(c);   // EXTRAS: mend
     return wd3Problem({
       title: noLook ? CL_NO_LOOK_TITLE[who] : (who === 'jason' ? 'Jason’s look can’t be changed in this save' : 'Lucia’s look can’t be changed in this save'),
@@ -12477,6 +12501,9 @@
       return {label: own ? T(who === 'jason' ? 'Jason’s own look goes back' : 'Lucia’s own look goes back')
         : T(`${whoName(who)} will look like ${p?.name || (who === 'lucia' ? paName(file, v.preset) : v.preset)}`), plain: T(own || clProven(p) ? 'Experimental' : clPlayers(p) ? 'Experimental, confirmed by players' : 'Experimental, not tested yet')}; }));
   }
+  // a lost face that goes back with the hair, a tattoo or the eyes (clMendAlong)   EXTRAS
+  const clAlongReview = (d, file) => ['lucia', 'jason'].filter(w => clAlong(file, w) && clNamed(d, w) && !d.charLooks?.[w])
+    .map(w => ({label: T(CL_MENDED[w][S.items[file].charLooks.characters[w].mend === 'drawing' ? 'drawing' : 'face']), plain: T('Experimental, not tested yet')}));
   const clSentSl = (who, n) => ({label: T(`${whoName(who)}: ${nf.format(n)} body ${n === 1 ? 'slider' : 'sliders'}`), value: T(CL_SL_STATUS)});
   function clSent(c) {
     if (c?.feature !== 'charlooks' || !['lucia', 'jason'].includes(c.character)) return null;
@@ -12880,7 +12907,7 @@
     if (!c0 || (c0.problem && !clFaceless(c0))) return esc(who === 'jason' ? 'Jason’s look can’t be changed in this save' : 'Lucia’s look can’t be changed in this save');
     const c = clNowOf(s, R, who);
     if (!c) return esc('Reading this save…');
-    if (clFaceless(c)) return esc(who === 'jason' ? 'Jason now: no face in this save' : 'Lucia now: no face in this save');   // EXTRAS
+    if (clFaceless(c)) return esc(who === 'jason' ? 'Jason now: his face is missing' : 'Lucia now: her face is missing');   // EXTRAS
     const named = (R.presets?.[who] || []).find(p => p.id === c.now && p.id !== 'own');
     if (named) return `<span>${esc(`${whoName(who)} now:`)}</span> <b data-no-i18n>${esc(named.name)}</b>`
       + (c.cacheMissing ? ` <span class="ns-who-warn">${sign('caution')}<span>${esc('Written without the game’s drawing data')}</span></span>` : '');   // 1.59.0: CL_SKIP below the cards
@@ -13113,9 +13140,8 @@
     const whoHtml = nsWho(s, R, who);
     const pick = clEdit(draftOf(s.file).charLooks)[who];
     if (!c || (c.problem && !(clFaceless(c) && pick))) return wrap(head + (clFaceless(c) ? gate : '') + whoHtml + clProblemCard(who, c, s, on));
-    // EXTRAS (clMend): a save the game took the face out of gets it back first, then the sliders work
-    const mend = clMend(s, who, c, pick, on || !!pick, 'cl'), live = !clFaceless(c) || !!pick;
-    const card = clSliders(s, who, R, c, pick, live && (on || !!pick), true);
+    const mend = clMend(s, who, c, pick, on || !!pick, 'cl');   // EXTRAS: what is missing in the look comes along with a slider
+    const card = clSliders(s, who, R, c, pick, on || !!pick, true);
     if (!card) return wrap(head + whoHtml + `<div class="callout">${esc('Character looks can’t read this save.')}</div>`);
     // the approximate 3D preview (GitHub #465): a button that opens a live figure built from the slider amounts, and
     // the figure's host, both inside this section only (never NPC swap or Wardrobe). Once open, the figure docks to the
@@ -13123,7 +13149,7 @@
     // while the sliders below are dragged; on a narrow screen it falls back to stacking above the sliders as before
     const preview = `<div class="bs-3d"><div class="row bs-3d-head">${b3dButton(who)}</div>${b3dPlace(who)}</div>`;
     const grid = `<div class="bs-grid${S.wd.body3d ? ' is-docked' : ''}">${preview}${card}</div>`;
-    return wrap(head + gate + whoHtml + mend + `<section class="group bs-sec" aria-label="${esc(T('Body sliders'))}">${bsCode(who, live && on)}${grid}</section>`);
+    return wrap(head + gate + whoHtml + mend + `<section class="group bs-sec" aria-label="${esc(T('Body sliders'))}">${bsCode(who, on)}${grid}</section>`);
   }
   // open Body sliders (for a character); on another step it opens the Edit step first
   function bsOpen(who) {
@@ -32923,6 +32949,7 @@
       .concat(bbReview(d.barber, s.file))
       .concat(mcReview(d.mmChar, s.file))
       .concat(clReview(d.charLooks, s.file))
+      .concat(clAlongReview(d, s.file))
       .concat(lpReview(d.lookPiercings))
       .concat(ndReview(d.npcDress))
       .concat(nwReview(d.npcWear))
