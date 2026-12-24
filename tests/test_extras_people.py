@@ -1,8 +1,8 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Vice Versa's own parts of the 3D stage: one garment over another (viewer.js coverAll, viewer3d.js cull), the way the
 bumps of a cloth are lit (viewer-look.js fixTangents), hair that lies on the head and falls over the shoulders
-(viewer-fit.js), grown eyebrows (viewer-brow.js) and which fabric a piece is made of (viewer-cloth.js). Made-up shapes
-only, in Node with the page's own three.js; no page, no graphics card."""
+(viewer-fit.js), grown eyebrows (viewer-brow.js), the muscles of the standing pose (viewer-muscle.js) and which fabric a
+piece is made of (viewer-cloth.js). Made-up shapes only, in Node with the page's own three.js; no page, no graphics card."""
 import unittest
 
 from test_wardrobe3d_viewer import NODE, OURS, UI, WD, Sandbox, node, url
@@ -200,6 +200,40 @@ console.log(JSON.stringify({none: none === null, left: left / p.count, x: [box.m
         self.assertEqual(out['metal'], [True, False, False])
         for f in out['tiles']:
             self.assertTrue((UI / 'cloth' / f'{f}.webp').is_file(), f)
+
+
+class Muscles(unittest.TestCase):
+    def test_the_shoulder_goes_down_with_the_arm(self):
+        with Sandbox() as d:
+            out = node('''
+const THREE = await import('three'), Mu = await import(%s);
+// a trunk with a left arm held out to the side; where each bone is, and what it hangs on
+const at = {SKEL_Spine5: [0, 0.3, 0], SKEL_Neck0: [0, 0.5, 0], SKEL_L_Clavicle: [0.03, 0.4, 0], BM_L_Clavicle: [0.03, 0.4, 0], SKEL_L_UpperArm: [0.16, 0.38, 0], RB_L_Shoulder01: [0.16, 0.38, 0], RB_L_Shoulder02: [0.25, 0.38, 0], BM_L_DeltoidMid: [0.12, 0.43, 0], BM_L_Armpit: [0.16, 0.31, 0]};
+const up = {SKEL_Neck0: 'SKEL_Spine5', SKEL_L_Clavicle: 'SKEL_Spine5', BM_L_Clavicle: 'SKEL_L_Clavicle', SKEL_L_UpperArm: 'SKEL_L_Clavicle', RB_L_Shoulder01: 'SKEL_L_UpperArm', RB_L_Shoulder02: 'SKEL_L_UpperArm', BM_L_DeltoidMid: 'BM_L_Clavicle', BM_L_Armpit: 'BM_L_Clavicle'};
+const root = new THREE.Group(), bones = new Map(), own = new Map(); root.position.set(1, 2, 3); root.rotation.y = 0.8;
+for (const n of Object.keys(at)) { const b = new THREE.Bone(), p = new THREE.Vector3(...at[n]); b.name = n; if (up[n]) p.sub(new THREE.Vector3(...at[up[n]])); b.position.copy(p); own.set(n, p); (bones.get(up[n]) || root).add(b); bones.set(n, b); }
+const set = st => { for (const [n, b] of bones) { const x = st.bones[n]; b.quaternion.fromArray(x?.r || [0, 0, 0, 1]); b.position.copy(own.get(n)); if (x?.t) b.position.add(new THREE.Vector3(...x.t)); } root.updateMatrixWorld(true); };
+const inv = () => root.matrixWorld.clone().invert(), place = (n, p = [0, 0, 0]) => new THREE.Vector3(...p).applyMatrix4(bones.get(n).matrixWorld).applyMatrix4(inv());
+set({bones: {}}); const rest = new Map([...bones].map(([n, b]) => [n, inv().multiply(b.matrixWorld)]));
+const same = Mu.muscled(THREE, {root, bones}, rest, {bones: {}}), still = Object.values(same.bones).every(x => Math.abs(x.r[3]) > 0.9999999 && (!x.t || Math.hypot(...x.t) < 1e-9));
+// the arm let down by 60 degrees, and twisted by 30 round its own length
+const down = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 3).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 6));
+const st = {feet: 'kept', bones: {SKEL_L_UpperArm: {r: down.toArray()}}}; set(st);
+const off = () => { const p = place('BM_L_DeltoidMid'), q = place('RB_L_Shoulder02'), tip = place('BM_L_DeltoidMid', [0.13, -0.05, 0]); return tip.sub(p).angleTo(q.sub(p)) * 180 / Math.PI; };
+const was = off(), out = Mu.muscled(THREE, {root, bones}, rest, st); set(out);
+const twist = n => { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(inv().multiply(bones.get(n).matrixWorld))); q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 3)); return 2 * Math.atan2(q.x, q.w) * 180 / Math.PI; };
+const pit = place('BM_L_Armpit'), joint = place('SKEL_L_UpperArm');
+console.log(JSON.stringify({still, was, now: off(), share: Mu.PULL[0][3], arm: twist('SKEL_L_UpperArm'), top: twist('RB_L_Shoulder01'), next: twist('RB_L_Shoulder02'), kept: out.feet, same: out.bones.SKEL_L_UpperArm === st.bones.SKEL_L_UpperArm,
+  pit: [pit.x - joint.x, pit.distanceTo(joint)], old: Object.keys(st.bones).length}));''' % url('viewer-muscle.js'), d)
+        self.assertTrue(out['still'], 'arms held out as in the files: nothing turns')
+        self.assertGreater(out['was'], 15)
+        self.assertAlmostEqual(out['now'], out['was'] * (1 - out['share']), delta=0.5, msg='the muscle follows the place it ends on, by its share')
+        self.assertAlmostEqual(out['arm'], 30, delta=0.1)
+        self.assertAlmostEqual(out['top'], 0, delta=0.1, msg='the arm does not twist at the shoulder')
+        self.assertAlmostEqual(out['next'], 10, delta=0.5, msg='but along its length')
+        self.assertLess(out['pit'][0], -0.02, 'the fold under the arm goes in with it')
+        self.assertAlmostEqual(out['pit'][1], 0.07, delta=1e-4, msg='round the joint')
+        self.assertEqual([out['kept'], out['same'], out['old']], ['kept', True, 1], 'the pose given is left as it was')
 
 
 class Files(unittest.TestCase):

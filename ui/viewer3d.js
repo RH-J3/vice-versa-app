@@ -704,6 +704,7 @@ export class Viewer {
       }
       const y = st[b.name];
       if (y && Array.isArray(y.r) && y.r.length === 4) b.quaternion.multiply(q.fromArray(y.r).normalize());
+      if (y && Array.isArray(y.t) && y.t.length === 3) b.position.add(new THREE.Vector3().fromArray(y.t));
     }
   }
   async setSlot(slot, src, {tint = null, layer = '', hides = [], defer = false, ...opts} = {}) {

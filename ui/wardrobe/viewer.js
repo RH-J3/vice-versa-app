@@ -117,12 +117,12 @@ export function create(ctx = {}) {
   async function parts() {
     if (M) return M;
     const v = q();
-    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
+    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br, Mu] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
       import(`./viewer-look.js${v}`), import(`./viewer-camera.js${v}`), import(`./viewer-stances.js${v}`), import(`./viewer-still.js${v}`),
       import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`), import(`./viewer-tattoo.js${v}`),
-      import(`./viewer-live.js${v}`), import(`./viewer-lamps.js${v}`), import(`./viewer-film.js${v}`), import(`./viewer-cloth.js${v}`), import(`./viewer-coat.js${v}`), import(`./viewer-fit.js${v}`), import(`./viewer-brow.js${v}`)]);         // EXTRAS (viewer-live.js)
+      import(`./viewer-live.js${v}`), import(`./viewer-lamps.js${v}`), import(`./viewer-film.js${v}`), import(`./viewer-cloth.js${v}`), import(`./viewer-coat.js${v}`), import(`./viewer-fit.js${v}`), import(`./viewer-brow.js${v}`), import(`./viewer-muscle.js${v}`)]);         // EXTRAS (viewer-live.js)
     const THREE = await import('three');
-    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br};
+    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br, Mu};
     return M;
   }
   const chars = () => host.models3d?.()?.manifest || null;
@@ -1657,7 +1657,7 @@ export function create(ctx = {}) {
       const H = M.St.HEELS || {};
       v.setHeel?.(key !== 'heels' ? 0 : feet.some(g => g === 'high' || (H.high || []).includes(g)) ? HEEL.high : HEEL.mid);
       v.setStance(key ? M.St.STANCES[who][key] : null, false);
-      if (key) v.setStance(faced(M.St.STANCES[who][key]), false);
+      if (key) { v.setStance(faced(M.St.STANCES[who][key]), false); v.setStance(M.Mu.muscled(THREE, v.base, stance.rel, v.base.stance), false); }
       standOnFloor();
       r.updateMatrixWorld(true);
       stance.follow = bind ? head.matrixWorld.clone().multiply(bind.invert()) : new THREE.Matrix4();
