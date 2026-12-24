@@ -132,24 +132,26 @@ class Room:
         O.object.select_all(action='DESELECT')
         for o in obs: o.select_set(True)
         s.VL.objects.active = obs[0]
-    def load(s, i, keep=None):
+    def load(s, i, keep=None, only=None):                    # only: one piece of a file that holds several, stood on its own middle
         c = s.__dict__.setdefault('cache', {})
-        if (i, keep) in c: return c[(i, keep)]
+        if (i, keep, only) in c: return c[(i, keep, only)]
         old = set(D.objects); O.import_scene.gltf(filepath=f'{s.A}/{i}/{i}.gltf'); s.VL.update()
-        new = [o for o in D.objects if o not in old]; ms = [o for o in new if o.type == 'MESH']
-        for o in ms: w = o.matrix_world.copy(); o.parent = None; o.matrix_world = w
+        new = [o for o in D.objects if o not in old]; ms = [o for o in new if o.type == 'MESH' and (not only or only in o.name)]
+        for o in ms: w = o.matrix_world.copy(); o.animation_data_clear(); o.parent = None; o.matrix_world = w
         for o in new:
             if o not in ms: D.objects.remove(o)
         s.sel(ms)
         if len(ms) > 1: O.object.join()
         o = s.VL.objects.active; O.object.transform_apply(location=True, rotation=True, scale=True)
+        if only:
+            q = np.array([v.co for v in o.data.vertices]); lo, hi = q.min(0), q.max(0); o.data.transform(Matrix.Translation((-(lo[0]+hi[0])/2, -(lo[1]+hi[1])/2, -lo[2])))
         t = sum(len(p.vertices)-2 for p in o.data.polygons)
         if keep and t > keep: m = o.modifiers.new('d', 'DECIMATE'); m.ratio = keep/t; O.object.modifier_apply(modifier='d')
         if o.data.uv_layers: o.data.uv_layers[0].name = 'UVMap'
-        c[(i, keep)] = o; o.hide_render = True; o.hide_viewport = False; s.sc.collection.objects.unlink(o); return o
-    def prop(s, i, x, y, z, rotY=0, scale=1, keep=None, rotX=0, rotZ=0, tint=None, px=1.0):
+        c[(i, keep, only)] = o; o.hide_render = True; o.hide_viewport = False; s.sc.collection.objects.unlink(o); return o
+    def prop(s, i, x, y, z, rotY=0, scale=1, keep=None, rotX=0, rotZ=0, tint=None, px=1.0, only=None):
         keep = keep or 4000; keep = int(keep*.6) if keep > 2000 else keep
-        src = s.load(i, keep); o = src.copy(); o.data = src.data.copy(); o.hide_render = False; s.sc.collection.objects.link(o)
+        src = s.load(i, keep, only); o = src.copy(); o.data = src.data.copy(); o.hide_render = False; s.sc.collection.objects.link(o)
         R = Matrix.Rotation(math.radians(rotY), 4, 'Z') @ Matrix.Rotation(math.radians(-rotZ), 4, 'Y') @ Matrix.Rotation(math.radians(rotX), 4, 'X')
         o.matrix_world = Matrix.Translation(P(x, y, z)) @ R @ Matrix.Scale(scale, 4)
         if tint:
