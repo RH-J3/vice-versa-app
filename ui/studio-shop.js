@@ -9,6 +9,8 @@ import {texture, uv, uniform, attribute, vec2, vec3, float, positionWorld, norma
 export const ROOM = {min: [-6.2, 0, -6.5], max: [6.2, 4.3, 6]};          // the walls, for the camera and the mirror image in the paint
 export const DOOR = {z: [-0.75, 3.45], top: 2.5, out: 2.6};                  // the open roller door in the wall to the right: from, to, how high, how far out one can step
 const HERE = 'workshop/', CAR = [0.99, 2.35], SHADE = [4, 5];             // the car the shade was made with (half its size); how far its picture reaches
+// the lamps that light the car, for Photo mode: place, turn (degrees), size, colour, strength
+const LAMPS = [[-1.75, 3.3, 0.3, 0, 90, 0.22, 4.9, '#e4edff', 26], [1.75, 3.3, 0.3, 0, 90, 0.22, 4.9, '#e4edff', 26], [-5.45, 1.45, 3.9, 128, 0, 0.22, 1.55, '#f3f7ff', 42], [5, 1.45, -5.45, -40, 0, 0.22, 1.55, '#f3f7ff', 42]];
 let files = null;
 async function unzip(url) {
   const r = await fetch(url);
@@ -86,6 +88,54 @@ export function buildShop([buf, floorT, shellT, propsT, shadeT], {foot, shaded, 
   shop.floor.renderOrder = 20;
   // what the paint sees while the room's picture is taken for it: the lamps at their full strength, no mirror, no car
   shop.paint = on => { shop.lamps.value = on ? 1 : 0; shop.floor.material = on ? shop.dull : shop.shiny; };
+  // PHOTO MODE follows real rays and knows plain materials only: the same pictures, given to it as light that the surfaces
+  // send out, a glossy floor with this car's shade drawn in, and the lamps as lamps
+  const srgb = v => v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
+  const drawn = (t, size, over) => {
+    const c = document.createElement('canvas'), k = Math.min(1, size / t.image.width); c.width = t.image.width * k; c.height = t.image.height * k;
+    const x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(t.image, 0, 0, c.width, c.height);
+    const im = x.getImageData(0, 0, c.width, c.height), a = im.data, L = Uint8ClampedArray.from({length: 256}, (_, i) => srgb((i / 255) ** 3) * 255);
+    for (let i = 0; i < a.length; i += 4) { a[i] = L[a[i]]; a[i + 1] = L[a[i + 1]]; a[i + 2] = L[a[i + 2]]; }
+    x.putImageData(im, 0, 0); over?.(x, c);
+    const q = new THREE.CanvasTexture(c); q.flipY = false; q.colorSpace = THREE.SRGBColorSpace; return q;
+  };
+  const lit = (map, roughness) => new THREE.MeshStandardMaterial({color: 0x000000, roughness, metalness: 0, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: P.scale * shop.bright.value});
+  const shadeOn = (x, c) => {                                   // the floor's picture lies with z down, flipped
+    const s = document.createElement('canvas'); s.width = shadeT.image.width; s.height = shadeT.image.height;
+    const y = s.getContext('2d', {willReadFrequently: true}); y.drawImage(shadeT.image, 0, 0);
+    const im = y.getImageData(0, 0, s.width, s.height), a = im.data;
+    for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = Math.min(1, a[i] / 255 * 1.1) ** (1 / 2.2) * 255;
+    y.putImageData(im, 0, 0);
+    const hx = F.half.value.x + SHADE[0] - CAR[0], hz = F.half.value.y + SHADE[1] - CAR[1], u = v => (v - x0) / w * c.width, q = v => (1 - (v - z0) / d) * c.height;
+    x.globalCompositeOperation = 'multiply'; x.drawImage(s, u(-hx), q(hz), u(hx) - u(-hx), q(-hz) - q(hz));
+  };
+  shop.trace = on => {
+    const real = shop.real ||= {walls: shop.walls.material, things: shop.things.material, floor: shop.shiny};
+    if (on) {
+      shop.plain ||= {walls: lit(drawn(shellT, 2048), 1), things: lit(drawn(propsT, 2048), 1), lights: glow()};
+      shop.plain.floor?.emissiveMap.dispose(); shop.plain.floor = lit(drawn(floorT, 2048, shaded() ? shadeOn : null), 0.09);
+      if (!shop.plain.lights.parent) G.add(shop.plain.lights);
+    }
+    if (shop.plain) shop.plain.lights.visible = on;
+    shop.lights.visible = !on;
+    for (const k of ['walls', 'things', 'floor']) shop[k].material = on ? shop.plain[k] : real[k];
+  };
+  // the lamps' glass, one mesh per colour
+  function glow() {
+    const g = new THREE.Group(), pos = P.lamps.attributes.position, col = P.lamps.attributes.color, ix = P.lamps.index.array, sets = new Map();
+    for (let i = 0; i < ix.length; i += 3) { const v = ix[i], k = [col.getX(v), col.getY(v), col.getZ(v)].map(n => n.toFixed(2)).join(); (sets.get(k) || sets.set(k, []).get(k)).push(ix[i], ix[i + 1], ix[i + 2]); }
+    for (const [k, list] of sets) {
+      const [r, gr, b] = k.split(',').map(Number), m = Math.max(r, gr, b), q = new THREE.BufferGeometry(), at = new Float32Array(list.length * 3);
+      list.forEach((v, i) => { at[i * 3] = pos.getX(v); at[i * 3 + 1] = pos.getY(v); at[i * 3 + 2] = pos.getZ(v); });
+      q.setAttribute('position', new THREE.BufferAttribute(at, 3)); q.computeVertexNormals();
+      g.add(new THREE.Mesh(q, new THREE.MeshStandardMaterial({color: 0x000000, side: THREE.DoubleSide, emissive: new THREE.Color(r / m, gr / m, b / m), emissiveIntensity: Math.min(m * 0.11, 3)})));
+    }
+    return g;
+  }
+  shop.lampList = () => LAMPS.map(([x, y, z, ry, rx, lw, lh, c, L]) => {
+    const l = new THREE.RectAreaLight(c, L * shop.bright.value, lw, lh);      // it shines along its own -z
+    l.position.set(x, y, z); l.rotation.set(rx ? -Math.PI / 2 : 0, rx ? 0 : (ry + 180) * Math.PI / 180, 0); l.visibleToCameraRays = false; return l;
+  });
   shop.shiny = shop.floor.material; shop.dull = new THREE.MeshBasicNodeMaterial({fog: false}); shop.dull.colorNode = base;
   return shop;
 }

@@ -1269,7 +1269,7 @@ async function setPlace(place) {
   keepShaders();             // this place's shaders are kept before the next is made
   // A running path tracer captures geometry at setup. Return to the live
   // view when entering or leaving this room so the old walls cannot persist.
-  if (S.photo && place !== S.place && ((place === 'emerald' || S.place === 'emerald') || place === 'cove' || S.place === 'cove')) {
+  if (S.photo && place !== S.place && ['emerald', 'cove', 'workshop'].some(x => x === place || x === S.place)) {
     await photoOff();
     $('sn-photo-note').textContent = 'Scene changed. Start Photo again for this room.';
   }
@@ -1301,7 +1301,7 @@ async function setPlace(place) {
   if (stage.emerald) stage.emerald.visible = place === 'emerald';
   areaPool(place);
   stage.floor.visible = place === 'studio' || place === 'neon' || place === 'emerald';
-  stage.catcher.visible = place === 'sunset' || place === 'workshop';
+  catcherOn();
   stage.catcher.material.opacity = place === 'workshop' ? 0.42 : 0.55;
   if (stage.sky) { scene.remove(stage.sky); stage.sky.geometry.dispose(); stage.sky = null; }
   noFog();
@@ -1378,6 +1378,9 @@ async function setPlace(place) {
 // small picture gave soft blobs where a real car shows the sharp shape of every lamp. The picture is as large as the
 // level allows (quick: while the sweep light moves it is taken small and often, and once more at full size after)
 const envRTs = {};
+// the plain floor that only takes a shadow: under the real sky, and in the workshop for a person on show alone (its floor
+// carries the car's shade itself)
+function catcherOn() { stage.catcher.visible = S.place === 'sunset' || (S.place === 'workshop' && S.show === 'person'); }
 function lightMap(quick) {
   mark('lightMap' + (quick ? ' quick' : ''));
   const P = PLACES[S.place], size = quick ? 256 : LEVELS[S.level].envSize;
@@ -1387,7 +1390,8 @@ function lightMap(quick) {
   const bayMaterial = stage.bayDeck?.material;
   if (stage.bayDeck) stage.bayDeck.material = stage.bayMatte;
   const blob = stage.blob.visible;
-  subjects.visible = false; beamsOn(false); stage.blob.visible = false;
+  const caught = stage.catcher.visible;
+  subjects.visible = false; beamsOn(false); stage.blob.visible = false; if (S.place === 'workshop') stage.catcher.visible = false;
   stage.floor.material = stage.plain; if (stage.gFloor) stage.gFloor.material = BAKE.live ? stage.gPlain : stage.plain;
   scene.fog = null;
   // the room's own soft light while its picture is taken: the studio photo's, dimmed (the lamps do the rest)
@@ -1397,7 +1401,7 @@ function lightMap(quick) {
     stage.roomEnv.sync();
     if (S.place === 'cove') for (const card of stage.coveCards) card.visible = true;
     if (S.place === 'emerald') for (const card of stage.emeraldCards) card.visible = true;
-    if (S.place === 'workshop') { stage.shop.paint(true); stage.catcher.visible = false; }
+    if (S.place === 'workshop') stage.shop.paint(true);
     envRT = envRTs[size] = pmrem.fromScene(scene, 0.012, 0.1, 400, {size, position: V3(0, 0.9, 0), renderTarget: envRTs[size]});
     S.envFull = quick ? performance.now() + 350 : 0;
     scene.environment = envRT.texture;
@@ -1409,7 +1413,7 @@ function lightMap(quick) {
   } catch (e) { console.error('Vice Studio light map', e); }
   if (stage.coveCards) for (const card of stage.coveCards) card.visible = false;
   if (stage.emeraldCards) for (const card of stage.emeraldCards) card.visible = false;
-  if (S.place === 'workshop') { stage.shop.paint(false); stage.catcher.visible = true; }
+  if (S.place === 'workshop') { stage.shop.paint(false); stage.catcher.visible = caught; }
   scene.background = bg; scene.backgroundIntensity = bi; scene.fog = fog;
   if (stage.bayDeck) stage.bayDeck.material = bayMaterial;
   stage.floor.material = fm; if (stage.gFloor) stage.gFloor.material = gm;
@@ -3079,7 +3083,7 @@ function setShow(show, fly = true) {
   place();
   dress();
   S.show = show; lampGlass();
-  stage.blob.visible = !!S.car && show !== 'person';
+  stage.blob.visible = !!S.car && show !== 'person'; catcherOn();
   if (S.car) {
     const z = S.car.size, w = S.car.wheels, F = stage.foot;
     stage.blob.scale.set(z.x + 2, z.z + 2, 1);
@@ -3626,6 +3630,11 @@ function photoRig(on) {
     for (const light of stage.photoRig.children) light.dispose();
     stage.photoRig = null;
   }
+  if (S.place === 'workshop') {
+    stage.shop.trace(on);
+    if (on) { stage.photoRig = new THREE.Group(); stage.photoRig.add(...stage.shop.lampList()); scene.add(stage.photoRig); }
+    return;
+  }
   const cards = S.place === 'cove' ? stage.coveCards : S.place === 'emerald' ? stage.emeraldCards : null;
   if (!cards) return;
   stage.blob.visible = !on && !!S.car && S.show !== 'person';
@@ -3657,11 +3666,12 @@ function photoPrep(on) {
     noFog();
     if (P.garage) { const t = hdr[P.garage === 'night' ? 'studio' : 'sunset']; scene.background = t || scene.background; scene.backgroundIntensity = P.garage === 'night' ? 0.02 : 1; }
     scene.environment = hdr[P.hdr || (P.garage === 'night' ? 'studio' : 'sunset')] || scene.environment;
-    scene.environmentIntensity = P.garage === 'night' ? 0.1 : P.amb ?? 1;
+    scene.environmentIntensity = P.garage === 'night' ? 0.1 : P.own ? 0 : P.amb ?? 1;
+    if (P.own) scene.environment = hdr.studio || null;             // a closed room lights itself
   } else {
     scene.backgroundIntensity = 1;
     if (P.garage) scene.background = new THREE.Color(0x000000);
-    else if (S.place === 'cove') noFog();
+    else if (S.place === 'cove' || P.own) noFog();
     else if (S.place !== 'sunset') fogOf(P.bg);
   }
 }
