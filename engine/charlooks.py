@@ -551,6 +551,12 @@ def AH():
     return charlookshash
 
 
+def LM():
+    """lookmend (Extras: a face the game took out of a save, a person it has nothing to draw with), the same way."""
+    import lookmend
+    return lookmend
+
+
 # The look the game gives each character, for 'own' (no copy kept): the role kits of the base look 3db5f65a that 21 of
 # the 27 game-written saves of research_scratch/player-model/saves.txt hold (Lucia: the same 17 face and 4 body kits in
 # all 21; Jason: the same 17 face and 2 body kits, hairstyle cce8414e and five colour kits in 21). Lucia's hairstyle in
@@ -711,7 +717,24 @@ GROUP.update({'bodydecal': 'body', 'skinset': 'body'})
 # 'shape' puts them in the body group so a body apply replaces the record's copy with the look's once, with no
 # duplicate on a reapply (reskin). Vicki's own shape control 4f23a9d1 is already 'shape' (a bodysliders layer kit).
 VICKI_BODY_ROLES = {'dd500b66': 'shape', '1da907af': 'shape'}
-ROLES = {**{k: r for r, ks in NPC.ROLES.items() for k in ks.split()}, **C.ROLES, **SAVE_ROLES, **VICKI_BODY_ROLES}
+
+
+class _Roles(dict):
+    """{kit: role} of every look's pieces. Asked about one piece it also says what lookkits.py knows of someone no look here
+    holds, so a person pasted in or put on with another tool is written and taken off like anyone on the list. Going
+    through it gives the looks' own pieces only."""
+
+    def __missing__(self, kit):
+        r = LK.role(kit)
+        if r is None:
+            raise KeyError(kit)
+        return r
+
+    def get(self, kit, default=None):
+        return dict.get(self, kit) or LK.role(kit) or default
+
+
+ROLES = _Roles({**{k: r for r, ks in NPC.ROLES.items() for k in ks.split()}, **C.ROLES, **SAVE_ROLES, **VICKI_BODY_ROLES})
 # 1.58.0 (playaswrite): every look is written the way the working saves hold one (see "EVERY LOOK THE WORKING SAVES'
 # WAY" above): the drawn pieces of the other character, in this order, also go into the outfit the character wears,
 # each with the render-cache entry built from the game's data for it (charlookscache.py, tools/gen_charlookscache.py).
@@ -973,6 +996,10 @@ ALL_CACHE = {**GEN_CACHE, **SAVE_CACHE, **COMMUNITY_CACHE, **CW_CACHE}   # a wor
 # Custom hash checker/version/where reads (charlookshash.py) and the Custom hash write (custom_extras, scoped per write
 # like a community look's look['cache']) ever use it. ALL_CACHE's bytes win where a kit is in both.
 CUSTOM_CACHE = {**{k: v.encode() for k, v in CCX.entries().items()}, **ALL_CACHE}
+# Extras: the entries of the people no look here holds (lookkits.py) count as a look's too. Without them such a person was
+# written to the look records only: the game had nothing to draw the face from and took it out at its next save.
+# They are look pieces alone, no clothes and nothing of the player's own, so no other write changes.
+ALL_CACHE = {**{k: CUSTOM_CACHE[k] for k in LK.kits() if k in CUSTOM_CACHE}, **ALL_CACHE}
 
 
 def _unpack(s):
@@ -1471,7 +1498,7 @@ def look_group(who, kit, preset):
 
 
 def is_head(who, kit):
-    return (C.OWN[who].get(kit) or ROLES.get(kit) or LK.role(kit)) in HEAD_ROLES      # (LK: people no look here holds)
+    return (C.OWN[who].get(kit) or ROLES.get(kit)) in HEAD_ROLES
 
 
 def unlisted(who, recs):
@@ -1749,8 +1776,13 @@ def _text(kits):
 
 
 def _choice(who, c):
-    if not isinstance(c, dict) or set(c) - {'preset', 'parts', 'restore', 'shape', 'size', 'ownSkin', 'omitMandyDecals', 'addPieces', 'redraw', 'custom', 'hashes', 'resetShape'} or ('preset' in c and 'restore' in c):
+    if not isinstance(c, dict) or set(c) - {'preset', 'parts', 'restore', 'shape', 'size', 'ownSkin', 'omitMandyDecals', 'addPieces', 'redraw', 'custom', 'hashes', 'resetShape', 'repair'} or ('preset' in c and 'restore' in c):
         raise fl.FeatureError('bad_request', who)
+    if 'repair' in c:                              # Extras (lookmend.py): alone, or with body sliders
+        if c['repair'] not in LM().REPAIRS or set(c) - {'repair', 'shape'}:
+            raise fl.FeatureError('bad_request', who)
+        return ('preset', (LM().look(who, c['repair']), list(GROUPS)), None, None,
+                _sliders(who, c['shape']) if 'shape' in c else None)
     if 'resetShape' in c:                          # BODY SLIDERS reset (resetsliders-164): take every slider kit out, alone
         if c['resetShape'] is not True or set(c) - {'resetShape'}:
             raise fl.FeatureError('bad_request', who)
@@ -2513,7 +2545,7 @@ def worn_for(who, kits, choice):
         if WORN in arg:
             return list(arg[WORN])
         drop = choice[6] if len(choice) > 6 else ()      # 1.62.0 (anyhash-162): the custom hashes written
-        return [(k, s) for k, s in kits if k not in WORN_KITS and k not in drop]
+        return [(k, s) for k, s in kits if k not in WORN_KITS and not LK.role(k) and k not in drop]
     if kind == 'custom':                               # 1.62.0 (anyhash-162)
         return AH().worn(who, kits, arg, choice[5])
     p, parts = arg
@@ -2536,10 +2568,10 @@ def worn_for(who, kits, choice):
         # another look's pieces of these groups come out (its drawn pieces, and what a look record held of it there);
         # this look's own pieces held that way stay where they are, its drawn pieces go to the end in the worn order
         ks = {k for k, _ in worn}
-        new = [(k, s) for k, s in kits if not ((k in WORN_KITS or (k in _PRESET_KITS and k not in C.OWN[who]))
-                                              and _PRESET_KITS.get(k) in groups and (k in ks or k not in mine))]
-        if _stranger(new):                          # someone no look here holds is drawn there: all of them goes
-            new = [(k, s) for k, s in new if k in mine or GROUP.get(LK.role(k)) not in groups]
+        # (and so do the pieces of someone no look here holds, lookkits.py)
+        new = [(k, s) for k, s in kits if not ((k in WORN_KITS or LK.role(k) or (k in _PRESET_KITS and k not in C.OWN[who]))
+                                              and (_PRESET_KITS.get(k) or GROUP.get(LK.role(k))) in groups
+                                              and (k in ks or k not in mine))]
         if 'face' in groups and p['id'] != 'own':   # the player's own facial hair goes with the face (GitHub #312)
             new = own_grooming_out(who, new, p)
         if takes_piercings(p, groups):              # 1.61.0 (GitHub #400): her shop face piercings go with the face
@@ -2631,6 +2663,12 @@ def extras(t, who, choice):
     kind, arg, _size = choice[:3]
     if kind in ('shape', 'reset'):                 # BODY SLIDERS alone / reset: the look records only (no drawn piece changes)
         return [], {}
+    if kind == 'preset' and arg[0].get('repair'):  # Extras (lookmend.py): the person on now, written whole; or a face put
+        if arg[0]['repair'] == 'drawing':          # back, which touches what is worn only when no record had one left
+            arg = (LM().person(t, who), arg[1])
+            choice = (kind, arg) + tuple(choice[2:])
+        elif records(t, who):
+            return [], {}
     st = worn_state(t, who)
     if kind == 'custom':                           # 1.62.0 (anyhash-162): custom hashes (charlookshash.py)
         return custom_extras(t, who, choice, st)
@@ -2861,6 +2899,12 @@ def plan(t, who, choice):
     """[(slot, (start, end), old kits, new kits)] of the records that change."""
     kind, arg, _size = choice[:3]
     recs = records(t, who)
+    # Extras (lookmend.py): a record of theirs that lost its face is whole again before a look with a face goes into it
+    # (not after body sliders, a reset or a custom hash alone, which need a face to be there)
+    mending = arg[0].get('repair') if kind == 'preset' else None
+    lost = []
+    if kind == 'restore' or kind == 'preset' and 'face' in arg[1]:
+        lost = LM().bare(t, who, kind == 'restore' or not recs and bool(mending or arg[0].get('kept')))
     if kind == 'reset':                            # BODY SLIDERS reset (resetsliders-164): every slider kit out of every record
         out = []
         for slot, span, kits in recs:
@@ -2871,7 +2915,7 @@ def plan(t, who, choice):
                 out.append((slot, span, kits, new))
         return out
     if kind == 'restore':
-        by = {s: (span, kits) for s, span, kits in recs}
+        by = {s: (span, kits) for s, span, kits in recs + lost}
         out = []
         for slot, back in arg.items():
             if slot == WORN and slot not in by:
@@ -2905,7 +2949,7 @@ def plan(t, who, choice):
         return recipe_plan(t, who, arg[0], pick)
     if kind == 'preset' and arg[0].get('rawworn'):  # 1.65.0 (forcelooks-165): no head kit of its own; the worn record
         return []                                   # and render cache carry it (extras), the look records are left as is
-    if not recs:
+    if not recs and not lost:
         raise fl.FeatureError('no_look')
     if kind == 'custom':                           # 1.62.0 (anyhash-162): custom hashes (charlookshash.py)
         out = []
@@ -2923,10 +2967,16 @@ def plan(t, who, choice):
         parts = [g for g in parts if g in GROUPS]
     out = []
     by = (preset.get('bySlot') or {}) if kind == 'preset' else {}
-    for slot, span, was in recs:
+    holds = next((k for s, _, k in recs if s == BASE_LOOK), recs[0][2] if recs else None)      # Extras: whose look a
+    for slot, span, was in recs + lost:                                                         # record that lost it gets
         if was is None:
             raise fl.FeatureError('looks_layout', '%08x' % slot)
-        kits = was
+        kits = LM().mend(who, was, holds) if any(slot == s for s, _, _ in lost) else was
+        if mending:                                # Extras: the repair alone, no other look goes over it
+            new = body_shape(who, kits, pick)
+            if new != was:
+                out.append((slot, span, was, new))
+            continue
         if kind == 'preset' and 'body' in parts and _stranger(kits):     # the tattoos of someone no look here holds go
             kits = [(k, st) for k, st in kits if not LK.mark(k)]         # with the rest of them (lookkits.py)
         if kind == 'preset' and preset.get('kept'):    # PUT IT BACK ANYWAY: the copy's groups of this record, or its base
@@ -3081,9 +3131,11 @@ def read(b, lazy=False):
     community save's look (COMMUNITY, 1.59.1; absent otherwise), 'lookNote': how the look's tattoos come (LOOK_NOTES,
     1.61.0; absent otherwise), 'aka': another name the search finds it by (LOOK_NOTES; absent otherwise)}]}, 'characters': {who:
     {'problem', 'detail', 'records': [slot], 'now': preset id | 'own' | 'mixed' | 'unlisted' (someone no look here holds,
-    lookkits.py) | None, 'own': {slot: [[kit, state]]}
+    lookkits.py) | 'stripped' (the game took the face out: lookmend.py) | None, 'own': {slot: [[kit, state]]}
     (the records as they are, when 'own': the copy the page keeps for a restore), 'lookTattoos': [kit] (look_tattoos),
-    'lookPiercings': how many piercing kits lookrepair.take_piercings would take out (1.62.0; absent for none)}}}
+    'lookPiercings': how many piercing kits lookrepair.take_piercings would take out (1.62.0; absent for none),
+    'mend': what lookmend.py can put right ('face' | 'part': a record that lost it | 'drawing'; absent for nothing),
+    'lost': the records without a face}}}
     A generated look ('gen') is shorter (_short()). lazy (GET /api/items): the generated looks are left out and 'more':
     {who: how many} says to ask generated() for them (they are the same for every save)."""
     out = {'presets': {w: [] for w in WHO}, 'characters': {}, 'sliders': SLIDERS}
@@ -3124,9 +3176,20 @@ def read(b, lazy=False):
             odd = next(('%08x' % s for s, _, k in recs if k is None), None)
             if odd:
                 c['problem'], c['detail'] = 'looks_layout', odd
-            elif not recs:
-                c['problem'] = 'no_look'
+            elif not recs:                         # Extras (lookmend.py): the game took the face out and left the rest
+                lost = LM().bare(t, who)
+                if lost:
+                    c['now'], c['lost'], c['mend'] = 'stripped', ['%08x' % s for s, _, _ in lost], 'face'
+                    c['shape'], c['lookTattoos'] = shape_now(who, lost), look_tattoos(who, lost)
+                    c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in lost for k, _ in kits)
+                else:
+                    c['problem'] = 'no_look'
+                    if LM().bare(t, who, True):    # a new save, or nothing of the look is left: the page says both
+                        c['mend'] = 'face'
             else:
+                lost = LM().bare(t, who)
+                if lost:                           # one record lost its face and another still has it
+                    c['lost'] = ['%08x' % s for s, _, _ in lost]
                 c['shape'] = shape_now(who, recs)
                 # resetsliders-164: any body-slider control kit present (the opt kits shape_now names and the body-shape
                 # kits a slider layer holds that the sliders don't offer), so the page can offer Reset to default
@@ -3137,13 +3200,17 @@ def read(b, lazy=False):
                                                                for _, _, kits in recs for k, _ in kits) else 'mixed')
                 if c['now'] not in (None, 'own'):
                     c['cacheMissing'] = cache_missing(t, who)
+                    if LM().undrawn(t, who):       # Extras: nothing in the save to draw them with
+                        c['mend'] = 'drawing'
+                if lost and 'mend' not in c:
+                    c['mend'] = 'part'
                 if c['now'] == 'own':
                     c['own'] = {'records': {'%08x' % s: [list(x) for x in kits] for s, _, kits in recs}, 'size': len(b)}
                     st = worn_state(t, who)                  # the worn record and the outfit pointers (CW looks change them)
                     # (1.59.0: a look's brows can be one of the barber's beards, a2793f3a among them; the player's own
                     # facial hair there is his, not a look's)
-                    if st['kits'] and st['kits'][1] is not None and not any(k in WORN_KITS and not grooming(who, k)
-                                                                            for k, _ in st['kits'][1]):
+                    if st['kits'] and st['kits'][1] is not None and not any(
+                            (k in WORN_KITS or LK.role(k)) and not grooming(who, k) for k, _ in st['kits'][1]):
                         c['own']['records']['%08x' % WORN] = [list(x) for x in st['kits'][1]]
                     if len(st['ptr']) == 2:
                         c['own']['worn'] = {'active': st['ptr'][K_ACTIVE][1], 'last': st['ptr'][K_LAST][1]}
@@ -3229,6 +3296,19 @@ def apply(b, choice):
         b1, log1 = apply(b, first) if any(w in first for w in WHO) else (b, [])
         b2, log2 = apply(b1, second)
         return b2, log1 + log2
+    # Extras (lookmend.py): 'repair' with a look: the face the game took out goes back first, then the look goes over it
+    if any(isinstance(choice.get(w), dict) and {'repair', 'preset'} <= set(choice[w]) for w in WHO):
+        first, second = {'experimental': True}, dict(choice)
+        for w in WHO:
+            if isinstance(choice.get(w), dict) and {'repair', 'preset'} <= set(choice[w]):
+                if choice[w]['repair'] != 'face':
+                    raise fl.FeatureError('bad_request', w)
+                first[w] = {'repair': 'face'}
+                second[w] = {k: v for k, v in choice[w].items() if k != 'repair'}
+        b1, log1 = apply(b, first)
+        b2, log2 = apply(b1, second)
+        said = {x['character'] for x in log2}
+        return b2, [x for x in log1 if x['character'] not in said] + log2
     s = fl.Save(b)
     try:
         t = s.text(LOOKS)
@@ -3351,6 +3431,8 @@ def apply(b, choice):
             label, what = 'Own look put back (%s)' % P.NAME[who], 'restore'
         elif kind == 'custom':                         # 1.62.0 (anyhash-162)
             label, what = 'Custom hash (%s)' % P.NAME[who], 'custom'
+        elif kind == 'preset' and arg[0].get('repair'):    # Extras (lookmend.py)
+            label, what = {'face': 'Face put back (%s)', 'drawing': 'Drawing data added (%s)'}[arg[0]['repair']] % P.NAME[who], 'repair'
         elif anyway:                                   # 1.61.0 (lookback): PUT IT BACK ANYWAY
             label, what = 'Own look put back anyway (%s)' % P.NAME[who], 'restore'
         elif kind == 'shape':
@@ -3368,6 +3450,8 @@ def apply(b, choice):
                     'players': bool(kind == 'preset' and player_confirmed(arg[0])), 'experimental': True})
         if anyway:
             log[-1]['anyway'] = True
+        if what == 'repair':                           # Extras (lookmend.py)
+            log[-1].update(repair=arg[0]['repair'], parts=[], confirmed=False, tested=False, players=False)
         if kind == 'reset':                            # BODY SLIDERS reset (resetsliders-164): a slider change, marked a reset
             log[-1]['reset'] = True
         if kind == 'custom':                           # 1.62.0 (anyhash-162): each hash, its name, and its drawing data

@@ -89,7 +89,8 @@ class Read(unittest.TestCase):
                 self.assertEqual((c['problem'], c['now'], c['own']), (None, 'unlisted', None))       # never kept as the own look
                 self.assertTrue(c['records'])
                 self.assertEqual(c['lookTattoos'], [MARK])
-                self.assertEqual(L.read(stranger(b, who, face=False))['characters'][who]['problem'], 'no_look')
+                c = L.read(stranger(b, who, face=False))['characters'][who]
+                self.assertEqual((c['problem'], c['now'], c['mend'], c['own']), (None, 'stripped', 'face', None))   # lookmend.py
 
 
 class Write(unittest.TestCase):
@@ -116,7 +117,7 @@ class Page(unittest.TestCase):
     def test_says_so(self):
         app = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
         self.assertEqual(app.count("unlisted: '"), 2)                                                # CL_NOW, both of them
-        self.assertIn('${clUnlisted(cw || c, who)}${back}', app)                                      # NPC swap: over the ways back
+        self.assertIn('${clUnlisted(cw || c, who)}${clMend(', app)                                    # NPC swap: over the ways back
 
 
 if __name__ == '__main__':

@@ -1371,6 +1371,12 @@ _ROLE = {}
 _MARK = set()
 
 
+def kits():
+    """Every piece with a role, the way role() knows them."""
+    role('')
+    return _ROLE
+
+
 def role(kit):
     """What a piece of someone else's look is ('head', 'hair', 'hands' ...: charlooks.ROLES' own words), or None."""
     if not _ROLE:

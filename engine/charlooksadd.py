@@ -32,9 +32,10 @@ HOW IT IS CLASSIFIED (use OUR trusted role data, never the dump's own labels)
     hands/feet/build/shape/tattoo/skinset                          -> body
     a piece of clothing (piece)                                    -> outfit: COUNTED but NOT written (a look's clothes
                                                                       are a confirmed working save's part only)
-  A skin overlay or make-up decal (role 'overlay'/'decal') is COUNTED but NOT written and reported ('skin'): the look
-  records keep it beside the player's own, so the preset write path would append it (and a reapply would append it
-  again, breaking a byte-exact round-trip); the player keeps their own make-up, and it is left for Custom hash.
+  A skin overlay or make-up decal (role 'overlay'/'decal') that is the player's OWN, or that no look's data knows
+  (charlooks.group_of), is COUNTED but NOT written and reported ('skin'): the look records keep it whatever look is on, so
+  each write would append it again. Extras: every other one is the character's own make-up, marks or tattoos and is
+  written, as it is for the same character picked from the list (tests/test_extras_unlisted.py: the same file).
   A kit whose group OUR data cannot determine is DROPPED and reported ('unknown'): a role is never guessed and a hash
   is never fabricated. It would be written without the game's drawing data, so it is left for Custom hash if wanted.
   The clothing a dump carries is never applied: only the face, hair and body are written (clothes are a confirmed
@@ -78,11 +79,9 @@ ROLE_GROUP = {'head': 'face', 'eyes': 'face', 'eyecaps': 'face', 'teeth': 'face'
               'hair': 'hair', 'haircolour': 'hair',
               'hands': 'body', 'feet': 'body', 'build': 'body', 'shape': 'body', 'tattoo': 'body', 'skinset': 'body',
               'piece': 'outfit'}
-# A skin overlay or make-up decal (role 'overlay'/'decal') is a kit the look records "keep beside" the player's own,
-# not one written in place of a kit: the normal preset write path appends it and a reapply would append it again, so it
-# is NOT written here (it would also not round-trip byte for byte). It is counted and reported ('skin'), left for
-# Custom hash if wanted; the player keeps their own make-up. Every other face kit (head, eyes, brows, lashes, the skin
-# tone / complexion) and every body kit (including tattoos) is written as usual.
+# A skin overlay or make-up decal (role 'overlay'/'decal') of the player's own, or one charlooks.group_of doesn't know,
+# stays in the look records whatever look is on, so it is not written again: counted and reported ('skin'). Extras: the
+# character's own is part of the face and written like the head, the eyes, the skin tone and every body kit.
 SKIN_NOT_WRITTEN = frozenset({'overlay', 'decal'})
 
 
@@ -237,14 +236,14 @@ def group_of(who, kit):
 
 def classify(who, items):
     """({group: [[kit, state]]} for face/hair/body, unknown kits, outfit (clothing) kits, skin kits) for a list of
-    [[kit, state]]. Clothing (outfit) and skin overlay/decal kits are counted but never written; unknown-group kits are
-    dropped and reported."""
+    [[kit, state]]. Clothing (outfit) and the player's own skin overlay/decal kits are counted but never written;
+    unknown-group kits are dropped and reported."""
     if who not in L.WHO:
         raise fl.FeatureError('bad_request')
     groups = {g: [] for g in L.GROUPS}
     unknown, outfit, skin = [], [], []
     for kit, state in items:
-        if _role(who, kit) in SKIN_NOT_WRITTEN:
+        if _role(who, kit) in SKIN_NOT_WRITTEN and (kit in L.C.OWN[who] or not L.group_of(who, kit)):
             skin.append([kit, state])
             continue
         g = group_of(who, kit)
