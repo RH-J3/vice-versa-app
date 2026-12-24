@@ -22,13 +22,14 @@
   }
   const nameOf = (rows, letter) => rows.find(r => r[0] === letter)?.[1] || '';
   // what is known of someone's hair, or null. A code: '-' for no picture, then the letters of the colour, the kind of
-  // haircut and the cut, 'b' for a beard, 1, 2 or 3 where the picture has a haircut, a beard or both like theirs, and 'x'
-  // where the 3D view can't show them
+  // haircut and the cut, 'b' for a beard, 1 to 7 where something in the picture is only like theirs (1 the haircut, 2 the
+  // beard, 4 the face, added up), 'o' where the look has no face of its own, 'x' where the 3D view can't show them, and 's'
+  // where a picture would give away some of the story
   function tags(id) {
     const c = data && Object.hasOwn(data.people, id) ? String(data.people[id]) : '';
     if (!c) return null;
     const pic = c[0] !== '-', s = pic ? c : c.slice(1);
-    return {pic, tone: s[0] || '', group: s[1] || '', cut: nameOf(data.styles, s[2]), beard: s[3] === 'b', like: +(/[123]/.exec(s.slice(3))?.[0] || 0), view: pic && !s.endsWith('x')};
+    return {pic, tone: s[0] || '', group: s[1] || '', cut: nameOf(data.styles, s[2]), beard: s[3] === 'b', like: +(/[1-7]/.exec(s.slice(3))?.[0] || 0), view: pic && !s.endsWith('x'), how: /[os]/.exec(s.slice(3))?.[0] || ''};
   }
   const url = id => (ID.test(String(id)) && !failed.has(id) && tags(id)?.pic ? `${DIR}${id}.webp` : '');
   const shows = id => !!url(id) && tags(id).view;             // whether "See in 3D" has them
@@ -36,16 +37,23 @@
   // the picture a tile is
   function pic(p) {
     const u = url(p.id);
-    return `<span class="ns-pic${u ? '' : ' is-none'}">${u ? `<img src="${esc(u)}" alt="" width="320" height="400" loading="lazy" decoding="async" data-ns-pic="${esc(p.id)}">` : NOBODY}</span>`;
+    return `<span class="ns-pic${u ? '' : ' is-none'}">${u ? `<img src="${esc(u)}" alt="" width="320" height="400" loading="lazy" decoding="async" data-ns-pic="${esc(p.id)}">` : NOBODY}${!u && tags(p.id)?.how === 's' ? '<span class="ns-hid">Story spoiler</span>' : ''}</span>`;
   }
   // the name on a tile: everybody in a list is a woman, or everybody a man, so "(F, young)" says "(young)" there
   const short = p => String(p.name || '').replace(/ \([FM]\)/, '').replace(/ \([FM], /, ' (');
   // everybody there is a picture of first, in the order they came
   const order = list => (data ? [...list.filter(p => url(p.id)), ...list.filter(p => !url(p.id))] : list);
   // what the picture can't show, in a sentence ('' for nothing)
-  const LIKE = ['', 'The picture shows a haircut like theirs. In the game they have their own.', 'The picture shows a beard like theirs. In the game they have their own.',
-    'The picture shows a haircut and a beard like theirs. In the game they have their own.'];
-  const note = p => (url(p.id) ? LIKE[tags(p.id).like] : p.custom ? '' : 'There is no 3D model of this person, so there is no picture.');
+  const LIKE = ['',
+    'The picture shows a haircut like theirs. In the game they have their own.',
+    'The picture shows a beard like theirs. In the game they have their own.',
+    'The picture shows a haircut and a beard like theirs. In the game they have their own.',
+    'The picture shows a face like theirs. In the game they have their own.',
+    'The picture shows a face and a haircut like theirs. In the game they have their own.',
+    'The picture shows a face and a beard like theirs. In the game they have their own.',
+    'The picture shows a face, a haircut and a beard like theirs. In the game they have their own.'];
+  const WHY = {o: 'This look has no face of its own, so the face in the picture stays. It changes the body.', s: 'There is no picture here, because it would give away some of the story.'};
+  const note = p => (url(p.id) ? WHY[tags(p.id).how] || LIKE[tags(p.id).like] : p.custom ? '' : WHY[tags(p.id)?.how] || 'There is no 3D model of this person, so there is no picture.');
   // someone on the wall: a tile that is one button, or, picked, everything app.js has to say about them
   function card(p, {st, picked, now, from, tag, notes, cov, act}) {
     const head = `<li class="ns-card is-${st}${picked ? ' is-picked' : ''}" data-nsid="${esc(p.id)}" data-key="ns-${esc(p.id)}">${pic(p)}`, mark = now ? '<span class="ns-card-now">Look now</span>' : '';

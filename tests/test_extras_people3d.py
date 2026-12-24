@@ -52,11 +52,13 @@ class View(unittest.TestCase):
                 self.assertEqual(len(rows['mean']), places * 3)
                 self.assertTrue(all(len(base64.b64decode(x)) == places * 3 for i, x in rows.items() if i != 'mean'), (name, who))
 
-    def test_who_has_no_picture(self):
-        """Nobody the 3D view can't put together is on the wall with a face, or said to be there in 3D."""
+    def test_who_has_a_picture_and_no_3d(self):
+        """Nobody the 3D view can't put together is said to be there in 3D. 200 of them have a picture all the same."""
         wall = json.loads((UI / 'art' / 'people' / 'people.json').read_text(encoding='utf-8'))['people']
-        self.assertFalse([i for r in self.doc['people'].values() for i, x in r.items() if x == 0 and wall[i][0] != '-'])
-        self.assertFalse([i for i, c in wall.items() if c.endswith('x')])
+        self.assertEqual(len([c for c in wall.values() if c.endswith('x')]), 200)
+        rows = [(i, x, wall[i]) for r in self.doc['people'].values() for i, x in r.items()]
+        self.assertFalse([i for i, x, c in rows if not x and c[0] != '-' and not c.endswith('x')])
+        self.assertFalse([i for i, x, c in rows if x and (c[0] == '-' or c.endswith('x'))])
 
 
 if __name__ == '__main__':

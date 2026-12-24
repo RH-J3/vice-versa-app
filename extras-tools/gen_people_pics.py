@@ -2,19 +2,24 @@
 # Extras layer of this unofficial version (not in official Save Garage). GNU GPL v3, as the rest of Save Garage.
 """The wall of faces of Play as (ui/extras-people.js): its pictures, and what hair everybody has.
 
-    python3 extras-tools/gen_people_pics.py --cuts cutnames.txt [--masters DIR] [--shown npc-more.json] [--view index.json]
-        [--out ui/art/people]
+    python3 extras-tools/gen_people_pics.py --cuts cutnames.txt [--masters DIR] [--shown npc-more.json] [--view index.json ...]
+        [--faces people_faces.json] [--out ui/art/people]
 
 --cuts      the game's names of the haircuts, one a line (as gen_morepeople.py)
 --masters   everybody as the app's own 3D view draws them, 512 x 512 with nothing behind them: <who>_<id>.webp. Without it the
             list is made for the pictures that are there.
 --shown     gen_morepeople.py's other list: whose picture has a haircut or a beard like theirs (ui/wardrobe/npc-more.json)
---view      the 3D files' own list of people (savegarage.dev/assets3d/npc/index.json), for a 3D view that has nobody else
+--view      the list or lists of people the 3D view can show: that of the 3D files (savegarage.dev/assets3d/npc/index.json), and
+            npc-more.json where the 3D view uses it (0 there: it can't show them after all)
+--faces     who else has a picture (extras-tools/people_faces.json): 198 people the 3D files don't have, put together for the
+            picture from the game's own head shapes, eyes and skins, as LeonidaPedia lists them. {like: {id: what is only like
+            theirs, as below}, own: [looks without a face], story: [whose picture would give away some of the story]}
 
 people.json {format, tones: [[letter, name]], groups: [[letter, name]], styles: [[letter, name]], people: {id: code}}
             code: '-' when there is no picture; then the hair's colour, the kind of haircut and the cut ('.' for one nobody
-            has a name for); 'b' with a beard; 1 when the picture has a haircut like theirs and not their own, 2 a beard, 3 both;
-            'x' when the 3D view can't show them (--view)
+            has a name for); 'b' with a beard; 1 to 7 when something in the picture is like theirs and not their own (1 the
+            haircut, 2 the beard, 4 the face, added up); 'o' when the look has no face of its own; 'x' when the 3D view can't
+            show them (--view); 's' instead of a picture that gives away some of the story
 <id>.webp   320 x 400, against the same dark wall with a pink light on it from the left and a blue one from the right
 """
 import argparse
@@ -148,7 +153,8 @@ def main():
     a.add_argument('--cuts', type=Path, required=True)
     a.add_argument('--masters', type=Path)
     a.add_argument('--shown', type=Path, default=ROOT / 'ui' / 'wardrobe' / 'npc-more.json')
-    a.add_argument('--view', type=Path)
+    a.add_argument('--view', type=Path, nargs='+', required=True)
+    a.add_argument('--faces', type=Path, default=Path(__file__).with_name('people_faces.json'))
     a.add_argument('--out', type=Path, default=ROOT / 'ui' / 'art' / 'people')
     a = a.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -156,12 +162,19 @@ def main():
         print(pictures(a.masters, a.out), 'pictures')
     all_, odd = codes(a.cuts.read_text(encoding='utf-8').split())
     shown = json.loads(a.shown.read_text(encoding='utf-8'))['people']
-    view = {i for who in json.loads(a.view.read_text(encoding='utf-8'))['looks'].values() for i in who} if a.view else None
-    like = {i: x[3] & 3 for who in shown.values() for i, x in who.items() if x and len(x) > 3 and x[3] & 3}
+    view = set()
+    for f in a.view:
+        rows = json.loads(f.read_text(encoding='utf-8'))
+        rows = {i: x for who in (rows.get('looks') or rows['people']).values() for i, x in who.items()}
+        view = (view | set(rows)) - {i for i, x in rows.items() if not x}
+    faces = json.loads(a.faces.read_text(encoding='utf-8'))
+    like = {**{i: x[3] & 3 for who in shown.values() for i, x in who.items() if x and len(x) > 3 and x[3] & 3}, **faces['like']}
     people, n = {}, collections.Counter()
     for i, (t, k, s, b) in sorted(all_.items()):
         pic = (a.out / (i + '.webp')).is_file()
-        people[i] = ('' if pic else '-') + t + k + s + b + (str(like[i]) if pic and i in like else '') + ('x' if pic and view is not None and i not in view else '')
+        assert not (pic and i in faces['story']), i
+        end = (str(like.get(i, '')) + 'o' * (i in faces['own']) + 'x' * (i not in view)) if pic else 's' * (i in faces['story'])
+        people[i] = ('' if pic else '-') + t + k + s + b + end
         n['pictures'] += pic
         n[t] += 1
         n[k] += 1
