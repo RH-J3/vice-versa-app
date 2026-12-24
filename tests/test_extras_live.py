@@ -532,6 +532,15 @@ class ThisApp(unittest.TestCase):
         if hasattr(sys, 'stdlib_module_names'):
             self.assertEqual((livestart.FRAME, used - own - set(sys.stdlib_module_names)), (1, {'cryptography', 'psutil', 'webview'}))
 
+    def test_a_mac_with_apples_chip_is_asked_for_by_what_it_starts_with(self):
+        # GitHub is often short of them: the release's first job asks for one only when one of these files has changed
+        yml = (ROOT / '.github' / 'workflows' / 'extras-release.yml').read_text('utf-8')
+        listed = yml[yml.index('git diff --quiet'):yml.index('then echo "macs=')].split(' -- ')[1]
+        names = re.findall(r'[\w./-]+', listed.replace('\\\n', ' '))
+        self.assertIn('engine/main.py', names)
+        for name in names:
+            self.assertTrue((ROOT / name).exists(), name)
+
     def test_the_stamp_never_gets_committed(self):
         self.assertIn('engine/live-build.json', (ROOT / '.gitignore').read_text('utf-8').splitlines())
 
