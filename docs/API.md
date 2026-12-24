@@ -707,6 +707,14 @@ A name with no garments that is the game's "Outfit" (`cbe62f7c`) is a naked outf
 character's look records hold now; since 1.58.0 its `more` (`{lucia: n, jason: n}`) says how many generated looks of
 the game's other people there are, which come from the request below.
 
+A character whose face the game took out of the save has `mend` (engine/lookmend.py; not in official Save Garage):
+`face`, `part` (one record of the look still has it) or `drawing` (the save has nothing to draw the person with). With
+`face`, `was` says whose it was where that can be told (engine/lookwas.py): `{id, name, sure: true}`, both empty for
+somebody no list has, or `{maybe: [{id, name}, ...]}`, at most six, when a few people fit. The edit is `"charLooks":
+{"experimental": true, "lucia": {"repair": "face"}}`: that person's face where `was` is sure, else the character's own.
+`"own"` is always the character's own, and `"drawing"` adds the drawing data. `repair` goes with `preset` and `parts`
+(that look over the mended one) and with `shape`. Hair, tattoos, eyes and clothes worn now bring the face back by themselves.
+
 ## GET /api/charlooks/presets
 
 No save needed, nothing written; the same for every save (1.58.0). The generated Character looks

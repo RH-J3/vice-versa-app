@@ -559,6 +559,12 @@ def LM():
     return lookmend
 
 
+def LW():
+    """lookwas (Extras: whose face it was that the game took out), the same way."""
+    import lookwas
+    return lookwas
+
+
 # The look the game gives each character, for 'own' (no copy kept): the role kits of the base look 3db5f65a that 21 of
 # the 27 game-written saves of research_scratch/player-model/saves.txt hold (Lucia: the same 17 face and 4 body kits in
 # all 21; Jason: the same 17 face and 2 body kits, hairstyle cce8414e and five colour kits in 21). Lucia's hairstyle in
@@ -2941,6 +2947,7 @@ def plan(t, who, choice, mine=None):
     lost = []
     if kind == 'restore' or kind == 'preset' and 'face' in arg[1]:
         lost = LM().bare(t, who, kind == 'restore' or not recs and bool(mending or arg[0].get('kept')))
+    gone = LW().theirs(t, who) if lost and not recs else ()
     if kind == 'reset':                            # BODY SLIDERS reset (resetsliders-164): every slider kit out of every record
         out = []
         for slot, span, kits in recs:
@@ -3007,7 +3014,7 @@ def plan(t, who, choice, mine=None):
     for slot, span, was in recs + lost:                                                         # record that lost it gets
         if was is None:
             raise fl.FeatureError('looks_layout', '%08x' % slot)
-        kits = LM().mend(who, was, holds, mine) if any(slot == s for s, _, _ in lost) else was
+        kits = LM().mend(who, was, holds, mine, gone) if any(slot == s for s, _, _ in lost) else was
         if mending:                                # Extras: the repair alone, no other look goes over it
             new = body_shape(who, kits, pick)
             if new != was:
@@ -3024,6 +3031,11 @@ def plan(t, who, choice, mine=None):
             new = hashes_out(who, new, preset, parts)
         if new != was:
             out.append((slot, span, was, new))
+    for slot, (span, was) in _slots(t, who).items() if gone else ():     # Extras: and what is left of the lost person in
+        if slot in LM().FACE_SLOTS and was and slot not in {s for s, _, _ in lost}:      # the record that needs no face
+            new = [x for x in was if x[0] not in gone]
+            if new != was:
+                out.append((slot, span, was, new))
     return out
 
 
@@ -3179,7 +3191,7 @@ def read(b, lazy=False):
     (the records as they are, when 'own': the copy the page keeps for a restore), 'lookTattoos': [kit] (look_tattoos),
     'lookPiercings': how many piercing kits lookrepair.take_piercings would take out (1.62.0; absent for none),
     'mend': what lookmend.py can put right ('face' | 'part': a record that lost it | 'drawing'; absent for nothing),
-    'lost': the records without a face, 'fresh': True when the save is from before the end of the prologue and has no
+    'was': whose face it was that is missing (lookwas.said), 'lost': the records without a face, 'fresh': True when the save is from before the end of the prologue and has no
     look yet (absent otherwise)}}}
     A generated look ('gen') is shorter (_short()). lazy (GET /api/items): the generated looks are left out and 'more':
     {who: how many} says to ask generated() for them (they are the same for every save)."""
@@ -3226,6 +3238,9 @@ def read(b, lazy=False):
                 lost = LM().bare(t, who) or (LM().bare(t, who, True) if past else [])
                 if lost:
                     c['now'], c['lost'], c['mend'] = 'stripped', ['%08x' % s for s, _, _ in lost], 'face'
+                    was = LW().said(t, who)
+                    if was:
+                        c['was'] = was
                     c['shape'], c['lookTattoos'] = shape_now(who, lost), look_tattoos(who, lost)
                     c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in lost for k, _ in kits)
                 else:
@@ -3234,6 +3249,9 @@ def read(b, lazy=False):
                         c['fresh'] = True
                     elif LM().bare(t, who, True):  # one or the other: the page says both
                         c['mend'] = 'face'
+                        was = LW().said(t, who)
+                        if was:
+                            c['was'] = was
             else:
                 lost = LM().bare(t, who)
                 if lost:                           # one record lost its face and another still has it
@@ -3349,9 +3367,9 @@ def apply(b, choice):
         first, second = {'experimental': True}, dict(choice)
         for w in WHO:
             if isinstance(choice.get(w), dict) and {'repair', 'preset'} <= set(choice[w]):
-                if choice[w]['repair'] != 'face':
+                if choice[w]['repair'] not in ('face', 'own'):
                     raise fl.FeatureError('bad_request', w)
-                first[w] = {'repair': 'face'}
+                first[w] = {'repair': 'own'}
                 second[w] = {k: v for k, v in choice[w].items() if k != 'repair'}
         b1, log1 = apply(b, first)
         b2, log2 = apply(b1, second)
@@ -3362,6 +3380,14 @@ def apply(b, choice):
         t = s.text(LOOKS)
     except Exception as e:
         raise fl.FeatureError('looks_layout', 'section') from e
+    # Extras (lookwas.py): the face goes back as the person the character was, where something tells who that is
+    was = {w: LW().put(b, t, w) for w in WHO if isinstance(choice.get(w), dict) and choice[w].get('repair') == 'face'}
+    was = {w: x for w, x in was.items() if x}
+    if was:
+        with session_scope({**_session(), **{(w, p['id']): p for w, (p, _) in was.items()}}):
+            b2, log = apply(b, {**choice, **{w: {**choice[w], 'repair': 'own', 'preset': p['id'], 'parts': parts}
+                                             for w, (p, parts) in was.items()}})
+        return b2, [{**x, 'repair': 'face'} if x['character'] in was and x['look'] == was[x['character']][0]['id'] else x for x in log]
     t2, log, size = t, [], None
     inv0 = inv2 = None                               # the inventory, when Jason's hairstyle row goes out or back (1.59.0)
     dir0 = dir2 = None                               # the director rows, when a recipe look goes in or back (1.60.0)
@@ -3482,6 +3508,8 @@ def apply(b, choice):
             label, what = 'Custom hash (%s)' % P.NAME[who], 'custom'
         elif kind == 'preset' and arg[0].get('repair'):    # Extras (lookmend.py)
             label, what = {'face': 'Face put back (%s)', 'drawing': 'Drawing data added (%s)'}[arg[0]['repair']] % P.NAME[who], 'repair'
+        elif kind == 'preset' and arg[0].get('like', arg) is None:      # Extras (lookwas.py): somebody no list has a name for
+            label, what = 'Face put back (%s)' % P.NAME[who], arg[0]['id']
         elif anyway:                                   # 1.61.0 (lookback): PUT IT BACK ANYWAY
             label, what = 'Own look put back anyway (%s)' % P.NAME[who], 'restore'
         elif kind == 'shape':

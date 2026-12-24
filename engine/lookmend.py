@@ -11,16 +11,19 @@ WHAT HAPPENS
   A person without drawing data in the save (the render cache, charlooks.py) is how it starts.
 
 {'repair': 'face'}
+  The face goes back as the person the character was, where lookwas.py can tell who that is: written like that look
+  picked from the list, over the mended records. Where it can't, and with {'repair': 'own'} always, it is the player's own.
   A record that lost its face gets a whole look again (mend). When another record still has the look, it is that one.
   Else it is the player's own: LOOK, one piece for each place the game's look record fills (head, eyes, every layer of
-  skin and make-up, hands, feet, hair), and a place the record still fills stays as it is, so the hair, the brows and the
-  make-up left there are kept. Hair or a beard that is gone comes back as the one in the inventory (bought), and only
-  without one there as the game's. With no face left anywhere the lost person's pieces leave the outfit worn and the render
-  cache too, as when the own look goes back. charlooks.plan() mends such a record the same way before any look with a face
+  skin and make-up, hands, feet, hair), and a place the record still fills stays as it is, so the hair and the brows from
+  the Barber and the body from the sliders are kept. What is left of the lost person goes, because their skin and body don't
+  belong under this face (lookwas.theirs). Hair or a beard that is gone comes back as the one in the inventory (bought), and
+  only without one there as the game's. With no face left anywhere the lost person's pieces leave the outfit worn and the
+  render cache too, as when the own look goes back. charlooks.plan() mends such a record the same way before any look with a face
   is written, so picking somebody works on these saves as well. With 'preset' beside it, the face goes back first and the
   look over it: also for a save that holds nothing of the old look, where a look alone is refused (no_look), because a new
-  save from before the end of the prologue holds none either. The barber, the tattoos and the eyes need no pick for it:
-  whole() is the save as those pages read it, first() puts the face back before they write.
+  save from before the end of the prologue holds none either. The barber, the tattoos, the eyes and the clothes worn now
+  need no pick for it: whole() is the save as those pages read it, first() puts the face back before they write.
 
 {'repair': 'drawing'}
   The person the look records hold now (person) is written into the outfit worn and the render cache, as a look picked
@@ -40,7 +43,7 @@ import lookkits as LK
 import money
 
 FACE_SLOTS = (0x3db5f65a, 0x2750d0b2, 0x13cbed55)          # the records the game keeps with the character's face
-REPAIRS = ('face', 'drawing')
+REPAIRS = ('face', 'own', 'drawing')
 
 # {place: the kit there} of the look the game gives each character, in the order of its look record:
 # charlooks.OWN_LOOK's, and the few pieces of the body every look record of a game-written save holds besides.
@@ -265,14 +268,16 @@ def bought(b, who):
     return out
 
 
-def mend(who, kits, holds=None, mine=None):
+def mend(who, kits, holds=None, mine=None, gone=()):
     """The kits of a record that lost its face, whole again (module docstring): with the look of the record that still has
     one (holds: its kits), else the player's own at every place nothing fills, the hair and beard in the inventory first
-    (mine: bought()). What the game left there stays, but not where the other record's look has something else."""
+    (mine: bought()). What the game left there stays, but not where the other record's look has something else, nor what is
+    left of the person whose face it was (gone: lookwas.theirs())."""
     if holds:
         look = [x for x in holds if L.group_of(who, x[0])]
         filled = {place(who, k) for k, _ in look} - {None}
         return look + [x for x in kits if x not in look and place(who, x[0]) not in filled]
+    kits = [x for x in kits if x[0] not in gone]
     filled = {place(who, k) for k, _ in kits}
     left = {L._bkind(who, k) for k, _ in kits}
     left |= {'beardColour'} if 'shade' in left else set()
@@ -281,15 +286,15 @@ def mend(who, kits, holds=None, mine=None):
     return [(k, L.BASE) for k in own + [k for ks in mine.values() for k in ks]] + list(kits)
 
 
-def back(b, who, draw=False):
+def back(b, who, draw=False, what='face'):
     """(b, log) with the character's face back where the game took it out: (b, []) when nothing is missing, when the save
     isn't surely past the prologue (begun), or when the looks can't be read. draw: and with what the game needs to draw
-    somebody else's face, where the save has none of it (undrawn)."""
+    somebody else's face, where the save has none of it (undrawn). what: 'face' or 'own' (module docstring)."""
     log = []
     try:
         t = fl.Save(b).text(L.LOOKS)
         if begun(b) and (bare(t, who) or not L.records(t, who) and bare(t, who, True)):
-            b, log = L.apply(b, {'experimental': True, who: {'repair': 'face'}})
+            b, log = L.apply(b, {'experimental': True, who: {'repair': what}})
             t = fl.Save(b).text(L.LOOKS)
         if draw and undrawn(t, who):
             b, more = L.apply(b, {'experimental': True, who: {'repair': 'drawing'}})
@@ -307,24 +312,30 @@ def whole(b):
     return b
 
 
+FIRST = ('storyHair', 'barber', 'tattoos', 'eyeColour', 'npcDress', 'npcWear', 'wearOutfit')      # the edits first() is for
+
+
 def first(b, edits):
-    """(b, log) with the face back for everyone the hair, tattoo and eye edits name, and what the game needs to draw it,
-    before those are written: they go into the look records."""
-    named = {who for k in ('storyHair', 'barber', 'eyeColour') if isinstance(edits.get(k), dict) for who in edits[k]}
+    """(b, log) with the face back for everyone the edits in FIRST name, and what the game needs to draw it, before those
+    are written: the hair, the tattoos and the eyes go into the look records, and clothes put on now go with a look. Someone
+    with a pick of their own look in the same edit gets that face."""
+    named = {who for k in FIRST if k != 'tattoos' and isinstance(edits.get(k), dict) for who in edits[k]}
     tats = edits.get('tattoos')
     named |= {x.get('owner') for v in (tats.values() if isinstance(tats, dict) else ()) if isinstance(v, list)
               for x in v if isinstance(x, dict)}
-    log = []
+    picks, log = edits.get('charLooks'), []
     for who in L.WHO:
         if who in named:
-            b, more = back(b, who, True)
-            log += more
+            pick = picks.get(who) if isinstance(picks, dict) else None
+            pick = pick if isinstance(pick, dict) else {}
+            b, more = back(b, who, True, 'own' if pick.get('repair') == 'own' or pick.get('preset') == 'own' or 'restore' in pick else 'face')
+            log += [] if 'restore' in pick or pick.get('preset') not in (None, 'own') else more      # (that look goes over it)
     return b, log
 
 
 def look(who, what):
     """The pick {'repair': what}, as charlooks.plan() and extras() take a look: the player's own, marked."""
-    return {**L.PRESETS[(who, 'own')], 'repair': what}
+    return {**L.PRESETS[(who, 'own')], 'repair': 'face' if what == 'own' else what}
 
 
 def person(t, who):

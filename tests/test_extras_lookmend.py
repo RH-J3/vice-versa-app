@@ -1,7 +1,8 @@
 # Extras layer of this unofficial version (not in official Save Garage). GNU GPL v3, as the rest of Save Garage.
 """A face the game took out of a save, and a person it has nothing to draw with (engine/lookmend.py): someone pasted who
-isn't on the list goes in with their drawing data; the lost face goes back into every kind of save the game leaves behind;
-any look goes over such a save, and the own look kept from before goes back byte for byte."""
+isn't on the list goes in with their drawing data; the lost face goes back into every kind of save the game leaves behind,
+as the player's own or as the person it was (whose it was: test_extras_lookwas.py); any look goes over such a save, and the
+own look kept from before goes back byte for byte."""
 import functools
 import json
 import subprocess
@@ -141,9 +142,9 @@ class FaceBack(unittest.TestCase):
                     self.assertEqual((c['problem'], c['mend']), ('no_look' if left.startswith('no') else None, 'part' if part else 'face'))
                     self.assertEqual(c['now'] == 'stripped', left in ('both', 'worn kept'))
                     self.assertIsNone(c['own'])                                # never kept as the own look
-                    out, log = go(bad, who, repair='face')
+                    out, log = go(bad, who, repair='own')
                     self.assertEqual([(x['look'], x['repair'], x['experimental']) for x in log], [('repair', 'face', True)])
-                    self.assertEqual(go(out, who, repair='face'), (out, []))
+                    self.assertEqual(go(out, who, repair='own'), (out, []))
                     after = read(out, who)
                     self.assertNotIn('mend', after)
                     self.assertEqual(after['now'] in ('own', None), not part)
@@ -159,6 +160,35 @@ class FaceBack(unittest.TestCase):
                         theirs = {k for g in L.GROUPS for k, _ in person[g]} - set(C.OWN[who]) - set(M.LOOK[who].values())
                         self.assertFalse(theirs & set(look(out, who, L.WORN)) if left != 'nothing left' else ())
                         self.assertFalse(theirs & cached(out, who))
+
+    def test_as_the_person_it_was(self):
+        """What the character wears and is drawn with still has the person: they go back whole, whether a look here has them
+        or not, and not the player's own face."""
+        for n, (who, person) in enumerate(PEOPLE):
+            pid = '' if person.get('imported') else person['id']
+            fresh, _ = go(save(), who, person if person.get('imported') else None, preset=person['id'], parts=ALL)
+            for left, bad in lost(who, n).items():
+                with self.subTest(who=who, person=person['id'], left=left):
+                    if left in ('one', 'the other'):                           # a record still has the face: it is that one
+                        self.assertNotIn('was', read(bad, who))
+                        self.assertEqual(go(bad, who, repair='face')[0], go(bad, who, repair='own')[0])
+                        continue
+                    self.assertEqual(read(bad, who)['was'], {'id': pid, 'name': person['name'] if pid else '', 'sure': True})
+                    out, log = go(bad, who, repair='face')
+                    self.assertEqual([x['repair'] for x in log], ['face'])
+                    self.assertEqual(log[0]['label'].startswith('Face put back ('), not pid)
+                    self.assertEqual(go(out, who, repair='face'), (out, []))
+                    after = read(out, who)
+                    self.assertEqual((after['now'], after['cacheMissing'], 'mend' in after), (pid or 'unlisted', False, False))
+                    self.assertEqual(cached(out, who), cached(fresh, who))
+                    for slot in (*BOTH, L.WORN):                               # as somebody picked on a whole save
+                        got, want = ({k for k in look(x, who, slot) if L.group_of(who, k)} for x in (out, fresh))
+                        if pid or slot == L.WORN:
+                            self.assertEqual(got, want, '%08x' % slot)
+                            continue                                           # of someone no look has, what is drawn is known
+                        self.assertLessEqual(want - got, {k for g in L.GROUPS for k, _ in person[g]} - {k for k, _ in person['worn']})
+                        self.assertLessEqual(got - want, set(M.LOOK[who].values()))
+                        self.assertFalse({p for p, k in M.LOOK[who].items() if L.group_of(who, k)} - {M.place(who, k) for k in got})
 
     def test_any_look_goes_over_it(self):
         b = save()
@@ -209,12 +239,13 @@ class FaceBack(unittest.TestCase):
     def test_a_whole_save_is_left_alone(self):
         b = save()
         for who in L.WHO:
-            self.assertNotIn('mend', read(b, who))
-            self.assertEqual(go(b, who, repair='face'), (b, []))
+            self.assertFalse({'mend', 'was'} & set(read(b, who)))
+            for what in ('face', 'own'):
+                self.assertEqual(go(b, who, repair=what), (b, []))
 
     def test_refused(self):
         b = save()
-        for bad in ({'repair': 'both'}, {'repair': 'face', 'parts': ALL}, {'repair': 'drawing', 'preset': 'mandy', 'parts': ALL},
+        for bad in ({'repair': 'both'}, {'repair': 'face', 'parts': ALL}, {'repair': 'own', 'parts': ALL}, {'repair': 'drawing', 'preset': 'mandy', 'parts': ALL},
                     {'repair': 'face', 'restore': {'records': {}}}, {'repair': 'face', 'resetShape': True}):
             with self.subTest(bad), self.assertRaisesRegex(fl.FeatureError, 'bad_request'):
                 go(b, 'lucia', **bad)
@@ -295,16 +326,22 @@ const card = () => (c.problem ? A.clProblemCard('lucia', c, s, ctx.ON, 'cl') : A
   ctx.D = {}; slide(); out.sliderAlone = pick();
   ctx.D = {}; await act('cl-use', {id: 'mandy'}); out.look = pick(); out.lookCard = A.clMend(s, 'lucia', c, pick(), true, 'cl');
   ctx.D = {}; await act('cl-sl-reset'); out.reset = pick();
+  ctx.D = {}; await act('cl-repair', {what: 'own'}); out.own = pick(); out.ownPicked = A.clMend(s, 'lucia', c, pick(), true, 'cl');
+  await act('cl-sl-reset'); out.ownReset = pick(); ctx.D = {}; await act('cl-was', {id: 'mandy'}); out.asked = pick();
   console.log(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
 
 class Page(unittest.TestCase):
-    def page(self, b):
+    def page(self, b, was=None):
+        """What the page shows of a save and sends from it. was: in place of what the engine says of whose face it was."""
+        got = L.read(b)
+        if was is not None:
+            got['characters']['lucia']['was'] = was
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / 'page.js').write_text(PAGE_JS, encoding='utf-8')
-            (Path(d) / 'read.json').write_text(json.dumps(L.read(b)), encoding='utf-8')
+            (Path(d) / 'read.json').write_text(json.dumps(got), encoding='utf-8')
             r = subprocess.run(['node', str(Path(d) / 'page.js'), str(ROOT / 'ui' / 'app.js'), str(Path(d) / 'read.json')], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
         return json.loads(r.stdout)
@@ -357,7 +394,7 @@ class Page(unittest.TestCase):
                 bad = lost('lucia', 0)[left]
                 o, c = self.page(bad), read(bad, 'lucia')
                 self.assertEqual((c['problem'], c['now'], c['mend'], 'fresh' in c), (None, 'stripped', 'face', False))
-                self.assertRegex(o['card'], r'^<div class="cl-mend"><p>[^<]+</p><button [^>]*data-act="cl-repair"')
+                self.assertRegex(o['card'], r'^<div class="cl-mend"><div class="cl-mend-t"><p>[^<]+</p></div><div class="cl-mend-go"><button [^>]*data-act="cl-repair"')
                 self.assertEqual(o['pickedWithSlider'], '')                    # it goes with the slider, not by itself
                 self.assertIn('cl-unpick', o['picked'])
                 for k in ('sliderAlone', 'look', 'reset'):
@@ -373,6 +410,27 @@ class Page(unittest.TestCase):
         page = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
         page = page[page.index('function panelBodySliders('):page.index('function bsOpen(')]
         self.assertIn('clSliders(s, who, R, c, pick, on || !!pick, true)', page)     # the sliders move at once
+
+    def test_whose_face_it_was(self):
+        """The card names the person whose face the game took out, with a button for that face and one for the player's own.
+        Someone no list knows has no name; where a few people fit it is the player's own, and the page shows them to pick."""
+        with mock.patch.object(missions, '_records', return_value={M.PROLOGUE[0]: 3}):
+            bad = lost('lucia', 1)['both']
+            o = self.page(bad)
+        self.assertIn('<b data-no-i18n>Vicki</b>', o['card'])
+        self.assertRegex(o['card'], r'data-act="cl-repair" data-what="face".*data-act="cl-repair" data-what="own"')
+        self.assertIn('<b data-no-i18n>Vicki</b>', o['picked'])
+        self.assertEqual((o['repair'], o['own'], o['ownReset']['repair']), ({'repair': 'face'}, {'repair': 'own'}, 'own'))
+        self.assertNotIn('Vicki', o['ownPicked'])
+        self.assertIsNone(o['asked'])                                          # nobody was asked here
+        o = self.page(bad, {'id': '', 'name': '', 'sure': True})
+        self.assertNotIn('<b ', o['card'])
+        self.assertIn('data-what="own"', o['card'])
+        self.assertIn('when you save', o['picked'])
+        o = self.page(bad, {'maybe': [{'id': 'mandy', 'name': 'Mandy'}, {'id': 'vicki', 'name': 'Vicki'}]})
+        self.assertEqual(o['card'].count('data-act="cl-was"'), 2)
+        self.assertNotIn('data-what="own"', o['card'])                         # the one button is the own face
+        self.assertEqual((o['repair'], o['asked']), ({'repair': 'face'}, {'preset': 'mandy', 'parts': ALL, 'repair': 'face'}))
 
 
 if __name__ == '__main__':

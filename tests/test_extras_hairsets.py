@@ -203,10 +203,7 @@ class NoFace(unittest.TestCase):
                 seen = M.whole(bad)
                 self.assertNotEqual(seen, bad)
                 self.assertEqual((person(seen)['problem'], T.read(seen, 'lucia').get('mend')), (None, None))
-                edits = [{'barber': {'lucia': {'style': BUN}}}]
-                if left not in ('one', 'the other'):                           # (the other record still holds somebody else's hair)
-                    edits.append({'storyHair': {'lucia': {'style': 'a187dec1', 'colour': 'keep'}}})
-                for edit in edits:
+                for edit in ({'barber': {'lucia': {'style': BUN}}},):
                     out, log = savedit.apply(bad, edit)
                     self.assertEqual([x.get('repair') for x in log if x['what'] == 'charlooks'], ['face'])
                     self.assertEqual(T.read(out, 'lucia').get('mend'), None)
