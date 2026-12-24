@@ -15,6 +15,8 @@
 // Backdrops: Plain and Gradient are drawn by CSS behind the transparent canvas (sharp at any size, free to draw) and
 // painted again under the photo; Walk-in wardrobe is the viewer's own game room (ui/viewer3d.js backdrops, our
 // export); Transparent shows a checkerboard and gives the photo an alpha channel.
+// EXTRAS (Vice Versa only): Dressing room, the default, is our own room (den.js), drawn behind the character; its lamps
+// light and shade whoever stands in it, and turn with the view.
 //
 // Photo mode (ui/wardrobe/photo.js, loaded the first time it is needed): a panel in the overlay region, a framing
 // guide over the stage (aspect presets, rule-of-thirds grid), and a supersampled PNG rendered off-screen in tiles with
@@ -23,17 +25,17 @@
 export const NAME = 'lighting';
 export const LANE = 'B';
 // [key, English label]: the names are ours (CONTRACT.md, clean room), the default first
-export const MOODS = Object.freeze([['neutral', 'Neutral'], ['daylight', 'Daylight'], ['sunset', 'Sunset'], ['neon', 'Neon night'],
+export const MOODS = Object.freeze([['den', 'Dressing room'], ['neutral', 'Neutral'], ['daylight', 'Daylight'], ['sunset', 'Sunset'], ['neon', 'Neon night'],
   ['spotlight', 'Spotlight'], ['mono', 'Monochrome'], ['overcast', 'Overcast'], ['pastel', 'Pastel morning'], ['storm', 'Storm light'],
   ['poolside', 'Poolside']]);
-export const BACKDROPS = Object.freeze([['plain', 'Plain'], ['gradient', 'Gradient'], ['room', 'Walk-in wardrobe'], ['transparent', 'Transparent']]);
+export const BACKDROPS = Object.freeze([['den', 'Dressing room'], ['plain', 'Plain'], ['gradient', 'Gradient'], ['room', 'Walk-in wardrobe'], ['transparent', 'Transparent']]);
 export const MAX_LIGHTS = 3;
 // photo aspect presets: [key, width, height, English name]
 export const ASPECTS = Object.freeze([['1:1', 1, 1, 'Square'], ['4:5', 4, 5, 'Portrait'], ['9:16', 9, 16, 'Story'], ['16:9', 16, 9, 'Wide']]);
 export const PHOTO_MAX = 4096;                          // the longest side of a photo, in pixels
 // the photo sizes offered (the longest side) and their English names
 export const PHOTO_SIZES = Object.freeze([[1080, 'Small'], [2048, 'Large'], [4096, 'Huge']]);
-export const DEFAULTS = Object.freeze({mood: 'neutral', backdrop: 'gradient', colour: '#1b222b', lights: []});
+export const DEFAULTS = Object.freeze({mood: 'den', backdrop: 'den', colour: '#1b222b', lights: []});
 
 // One mood: lights [{c: colour, i: intensity, az: degrees around the character (0 = the camera's side, 90 = to its
 // right as seen from the camera), el: degrees above the floor, spot?: {angle, penumbra}}] (the first is the key and
@@ -41,6 +43,11 @@ export const DEFAULTS = Object.freeze({mood: 'neutral', backdrop: 'gradient', co
 // shadow's darkness, tint: the backdrop colour it suggests, mono: grey picture, studio: the viewer's studio environment
 // (Viewer.studioEnv) instead of its room's, tone: 'neutral' for Neutral tone mapping (else the view's ACES).
 export const RIGS = Object.freeze({
+  // the dressing room (EXTRAS): the lamp over the mirror at the front left, the closet's warm strips behind on both sides,
+  // the street's neon from the window, the corner lamp opposite
+  den: {lights: [{c: '#ffe6cd', i: 3.1, az: -34, el: 36, spot: {angle: 0.34, penumbra: 1}}, {c: '#ffc48a', i: 0.55, az: 62, el: 8}, {c: '#ffb878', i: 2.3, az: 158, el: 38},
+    {c: '#ffb878', i: 1.5, az: -160, el: 42}, {c: '#ff3f98', i: 1.5, az: -104, el: 12}],
+    hemi: null, env: 0.85, exposure: 1, ground: 0.6, tint: '#2b1d1a', studio: true},
   // the studio (1.57 studio pass): a large key (a touch warm) at the front left, a soft fill at the right, a cool and a warm rim
   // behind, a little top light; the viewer's studio environment (the same lamps as reflections) and Neutral tone mapping
   // (1.58: white balanced on the front and exposed so a front-lit fabric shows its own colour: a light gray T-shirt of
@@ -110,6 +117,7 @@ export function backdropPaint(state = {}) {
   const s = cleanState(state), mono = !!RIGS[s.mood].mono, c = mono ? grey(s.colour) : s.colour;
   if (s.backdrop === 'transparent') return {kind: 'checker', colour: c};
   if (s.backdrop === 'room') return {kind: 'room', colour: '#0c0806'};
+  if (s.backdrop === 'den') return {kind: 'room', colour: '#0b0807'};
   if (s.backdrop === 'gradient') return {kind: 'radial', colour: c, inner: mix(c, '#ffffff', 0.2), outer: mix(c, '#000000', 0.62)};
   return {kind: 'solid', colour: c};
 }
@@ -177,7 +185,7 @@ export function create(ctx = {}) {
     scene.add(rig.group);
     const before = rig.prev.before;
     scene.onBeforeRender = function (r, s, cam, rt) {
-      enforce(r);
+      enforce(r, cam);
       if (before) try { before.call(this, r, s, cam, rt); } catch { /* theirs */ }
     };
     build();
@@ -185,6 +193,7 @@ export function create(ctx = {}) {
   function detach() {
     if (!rig) return;
     const {scene, renderer, prev} = rig, v = rig.viewer;
+    dropDen();
     clearLights();
     scene.remove(rig.group);
     if (prev.before) scene.onBeforeRender = prev.before; else delete scene.onBeforeRender;
@@ -241,11 +250,18 @@ export function create(ctx = {}) {
   }
   // put every light around the character and fit the key's shadow to it
   function fit() {
-    const {THREE} = rig, box = subjectBox(), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-    const ext = Math.max(size.x, size.y, size.z, 0.2) * 0.75;
+    const {THREE} = rig, box = subjectBox(), size = box.getSize(new THREE.Vector3());
+    rig.around = {c: box.getCenter(new THREE.Vector3()), ext: Math.max(size.x, size.y, size.z, 0.2) * 0.75};
+    place();
+  }
+  // turn: how far the dressing room has turned with the view, its lamps with it (0 for every other backdrop)
+  function place(turn = rig.turn || 0) {
+    if (!rig.around) return;
+    const {c, ext} = rig.around, cs = Math.cos(turn), sn = Math.sin(turn);
+    rig.turn = turn;
     for (const L of rig.lights) {
       const [x, y, z] = L.userData.wdx.dir;
-      L.position.set(c.x + x * ext * 4, c.y + y * ext * 4, c.z + z * ext * 4);
+      L.position.set(c.x + (x * cs + z * sn) * ext * 4, c.y + y * ext * 4, c.z + (z * cs - x * sn) * ext * 4);
       L.target.position.copy(c);
       if (L.castShadow && !L.userData.wdx.spot) {
         const sc = L.shadow.camera;
@@ -257,15 +273,46 @@ export function create(ctx = {}) {
     rig.fitAt = {c: c.toArray(), ext};
   }
   const roomOn = v => !!(v?.bd?.on && v.bd.root);
+  // ---- the dressing room (EXTRAS, den.js): fetched when it is first wanted, one for each view
+  let den = null;                                        // {renderer, state: 'loading'|'on'|'failed', room, t0}
+  const lite = () => { const v = rig?.viewer; return ctx.layout?.() === 'phone' || v?.quality === 'simple' || !!v?.software; };
+  function wantDen() {
+    if (!rig?.renderer || den?.renderer === rig.renderer) return;
+    dropDen();
+    const mine = den = {renderer: rig.renderer, state: 'loading', room: null, t0: 0}, THREE = rig.THREE;
+    (async () => {
+      const m = await import(`./den.js${query()}`), small = lite(), files = await m.load(THREE, small);
+      if (den !== mine || disposed) return;
+      mine.room = m.make(THREE, mine.renderer, files);
+      mine.room.small(small);
+      mine.state = 'on'; mine.t0 = ctx.rush?.() ? -1e4 : performance.now();
+      if (rig) { rig.scene.add(mine.room.back); rig.dirty = true; }
+    })().catch(e => { mine.state = 'failed'; emit('error', {module: NAME, code: 'room', detail: String(e?.message || e)}); }).finally(() => { if (den === mine && !disposed) { syncUi(); note(); redraw(); } });
+  }
+  function dropDen() { const d = den; den = null; if (rig?.scene.environmentRotation) rig.scene.environmentRotation.y = 0; try { d?.room?.dispose(); } catch { /* the view is gone */ } }
+  // before a frame: the room for this camera, its lamps turned with it. Answers whether it is behind the character
+  function inDen(s, cam) {
+    const R = den?.room, scene = rig.scene, on = !!(R && cam && s.backdrop === 'den');
+    if (R) R.back.visible = on && !override.noRoom && !scene.overrideMaterial;      // (a photo without the room keeps its light)
+    if (!on || scene.overrideMaterial) return on;
+    const root = rig.viewer?.base?.root?.position, k = clamp((performance.now() - den.t0) / 500, 0, 1);
+    const turn = R.update(cam, new rig.THREE.Vector3(root?.x || 0, rig.viewer?.ground?.position.y ?? 0, root?.z || 0));
+    if (Math.abs(turn - (rig.turn || 0)) > 1e-5) place(turn);
+    if (scene.environmentRotation) scene.environmentRotation.y = turn;
+    R.dim.value = k * k * (3 - 2 * k);
+    if (k < 1) requestAnimationFrame(redraw);
+    return true;
+  }
   // run before every frame the scene draws (ours and the viewer's): the mood stays in force
-  function enforce(renderer) {
+  function enforce(renderer, cam) {
     if (!rig) return;
     const s = cur(), R = rigOf(s), v = rig.viewer, scene = rig.scene;
     if (rig.dirty) { rig.dirty = false; try { fit(); } catch { /* an odd scene: lights keep their places */ } }
     if (v?.lights && v.lights !== rig.group) v.lights.visible = false;
-    const room = s.backdrop === 'room' && !override.noRoom && roomOn(v);
+    const room = s.backdrop === 'room' && !override.noRoom && roomOn(v), night = inDen(s, cam);
+    if (!night && rig.turn) { place(0); if (scene.environmentRotation) scene.environmentRotation.y = 0; }
     scene.environmentIntensity = R.env * (room ? 0.75 : 1);
-    const env = R.studio && !room && typeof v?.studioEnv === 'function' ? v.studioEnv() : rig.prev.envMap;
+    const env = night ? den.room.light() : R.studio && !room && typeof v?.studioEnv === 'function' ? v.studioEnv() : rig.prev.envMap;
     if (env !== undefined && scene.environment !== env) scene.environment = env;
     if (renderer) {
       renderer.toneMappingExposure = R.exposure;
@@ -304,6 +351,7 @@ export function create(ctx = {}) {
       }
       if (rig.renderer?.domElement?.style) rig.renderer.domElement.style.filter = R.mono ? 'grayscale(1) contrast(1.08)' : rig.prev.filter;
       if (s.backdrop === 'room') wantRoom();
+      if (s.backdrop === 'den') wantDen(); else if (den) dropDen();
     }
     if (bd) {
       const p = backdropPaint(s);
@@ -335,8 +383,8 @@ export function create(ctx = {}) {
   function note() {
     const p = ui?.querySelector('[data-wdx-lt-note]');
     if (!p) return;
-    const st = cur().backdrop === 'room' ? roomState() : '';
-    const text = st === 'loading' ? 'Loading the walk-in wardrobe…' : st === 'failed' ? 'The walk-in wardrobe couldn’t load. The plain backdrop is shown instead.'
+    const st = cur().backdrop === 'room' ? roomState() : '', own = cur().backdrop === 'den' ? den?.state : '';
+    const text = own === 'loading' ? 'Loading the dressing room…' : own === 'failed' ? 'The dressing room couldn’t load. The character stands in its light without it.' : st === 'loading' ? 'Loading the walk-in wardrobe…' : st === 'failed' ? 'The walk-in wardrobe couldn’t load. The plain backdrop is shown instead.'
       : st === 'simple' ? 'The walk-in wardrobe needs Normal or High 3D quality.' : st === 'none' ? 'The walk-in wardrobe isn’t available here yet.' : '';
     p.textContent = text;
     p.hidden = !text;
@@ -347,7 +395,8 @@ export function create(ctx = {}) {
   const icon = n => `<svg class="icon" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   // a mood's little preview: its key and rim colours over its backdrop tint
   const moodDot = k => { const R = RIGS[k], a = R.lights[0].c, b = R.lights[2]?.c || a; return `background: radial-gradient(circle at 30% 28%, ${a} 0 22%, transparent 62%), radial-gradient(circle at 78% 72%, ${b} 0 16%, transparent 58%), ${R.mono ? grey(R.tint) : R.tint}`; };
-  const bdDot = (k, s) => cssBackground(backdropPaint({...s, backdrop: k})).replace(/ 0 0 \/ 20px 20px$/, ' 0 0 / 10px 10px');
+  const bdDot = (k, s) => (k === 'den' ? 'radial-gradient(circle at 20% 35%, #ff3f98 0 16%, transparent 58%), radial-gradient(circle at 78% 60%, #ffb066 0 20%, transparent 62%), #14211d'
+    : cssBackground(backdropPaint({...s, backdrop: k})).replace(/ 0 0 \/ 20px 20px$/, ' 0 0 / 10px 10px'));
   const PANELS = {mood: 'Lighting mood', backdrop: 'Backdrop', lights: 'Extra lights'};
   function barHtml() {
     return `<div class="wdx-lt-bar" role="toolbar" aria-label="Lighting and backdrop" data-wdx-rove="light">
@@ -485,7 +534,7 @@ export function create(ctx = {}) {
     const t = three();
     if (t?.scene) attach(t);
   }
-  function apply(mood) { if (isMood(mood)) put({mood, colour: RIGS[mood].tint}); }
+  function apply(mood) { if (isMood(mood)) put({mood, colour: RIGS[mood].tint, ...(mood === 'den' ? {backdrop: 'den'} : {})}); }
   // kind: a BACKDROPS key; colour: '#rrggbb' for plain and gradient
   function backdrop(kind, {colour} = {}) {
     if (!isBackdrop(kind)) return;
@@ -681,5 +730,7 @@ export function create(ctx = {}) {
     offs.push(bus.on('quality:change', () => { if (rig) { rig.built = ''; sync(); } }));   // the shadow's size follows quality
     offs.push(bus.on('host:update', () => syncUi()));
   }
-  return {mount, apply, backdrop, addLight, updateLight, removeLight, openPhoto, closePhoto, capture, dispose, stage, state: cur};
+  return {mount, apply, backdrop, addLight, updateLight, removeLight, openPhoto, closePhoto, capture, dispose, stage, state: cur,
+    // the dressing room: '' (not wanted), 'loading', 'on' (and fully faded in) or 'failed'
+    den: () => (cur().backdrop !== 'den' ? '' : !den ? 'loading' : den.state === 'on' && performance.now() - den.t0 < 520 ? 'loading' : den.state)};
 }

@@ -1,0 +1,137 @@
+/* EXTRAS (Vice Versa only): the character editor laid over the room. Lucia or Jason stands in the dressing room, which
+   fills the window; the clothes are a list on a dark edge at the side, what is worn a row of tiles at the foot, as in the
+   game's own shops. Nothing is boxed: the room shows between the parts. ui/wardrobe/index.js sets .vv-room while it is so.
+   Colours are fixed here (the room is a night picture in every theme). */
+.vv-room { --room: 12 9 14; overflow: hidden; }
+.vv-room .wdx, .wdx-shell[data-wdx-full="true"] {
+  --sg-text-1: #fff; --sg-text-2: #dcd8e2; --sg-text-3: #b3aebd; --sg-line-1: rgb(255 255 255 / .12); --sg-line-2: rgb(255 255 255 / .2); --sg-line-control: rgb(255 255 255 / .34);
+  --sg-surface-1: #17131c; --sg-surface-2: rgb(255 255 255 / .08); --sg-surface-3: rgb(255 255 255 / .16); --sg-surface-sunken: rgb(8 6 10 / .5); --sg-input-bg: rgb(8 6 10 / .55);
+}
+.vv-room :is(.vm-stage, .vm-hero, .nw3-switch), .vv-room #panel .wd-exp-top { display: none !important; }
+.vv-room::before { background: linear-gradient(rgb(8 6 10 / .78), rgb(8 6 10 / .5) 55%, transparent) !important; -webkit-mask-image: none !important; mask-image: none !important; }
+.vv-room .vm-bar { background: linear-gradient(transparent, rgb(8 6 10 / .82) 70%); }
+.vv-room :is(.vm-top, .vm-tabs, .vm-bar) { --sg-text-1: #fff; --sg-text-2: #dcd8e2; --sg-text-3: #cfcad6; --vv-on-bg: #fff; --vv-on-fg: #242230; }
+.vv-room .vm-tabs button:not([aria-current]) { background: rgb(20 16 25 / .62); }
+.vv-room .vm-cash { color: #fff; text-shadow: 0 0 1px #000, 0 2px 0 rgb(0 0 0 / .45); }
+
+/* ---- the parts over the picture */
+.vv-room .wdx { container-type: normal; }
+.vv-room .wdx .wdx-shell.wdx-shell {
+  --wdx-browse-w: clamp(22rem, 33vw, 35rem) !important; --room-shift: calc(var(--wdx-browse-w) + var(--wdx-gap)); --wdx-gap: 1.25rem;
+  position: fixed; inset: 0; z-index: 1; box-sizing: border-box; margin: 0; gap: 0 var(--wdx-gap);
+  padding: calc(var(--vm-top) - .5rem) var(--vm-x) calc(var(--vm-bar) + var(--bar-h, 0px) + .5rem);
+  grid-template: "side bar" auto "side ." minmax(0, 1fr) "side wear" auto / var(--wdx-browse-w) minmax(0, 1fr);
+}
+.vv-room .wdx-shell > * { min-inline-size: 0; }
+.vv-room .wdx-shell .wdx-split { display: none; }
+/* the picture is the window; the view is as much wider as the list is, so whoever stands in it is in the middle of what
+   the list leaves free */
+.vv-room .wdx .wdx-stage.wdx-stage { position: absolute; inset: 0; z-index: 0; grid-area: auto; border-radius: 0; background: #0b0807; box-shadow: none; }
+.vv-room .wdx .wdx-stage.wdx-stage::after { content: none; }
+.vv-room .wdx .wdx-stage .wdx-view { inset-inline: 0 calc(-1 * var(--room-shift)); }
+.vv-room .wdx-canvas::after {
+  content: ""; position: absolute; inset-block: 0; inset-inline: 0 var(--room-shift); pointer-events: none;
+  background: linear-gradient(90deg, rgb(var(--room) / .95), rgb(var(--room) / .9) calc(var(--vm-x) + var(--wdx-browse-w) * .72), rgb(var(--room) / .55) calc(var(--vm-x) + var(--wdx-browse-w)), transparent calc(var(--vm-x) + var(--wdx-browse-w) + 7rem)),
+    linear-gradient(0deg, rgb(var(--room) / .82), transparent 15rem);
+}
+[dir="rtl"] .vv-room .wdx-canvas::after, [dir="rtl"].vv-room .wdx-canvas::after { transform: scaleX(-1); }
+.vv-room .wdx-canvas:focus-visible { box-shadow: none; }
+
+/* who is dressed, and the few buttons of the bar */
+.vv-room .wdx-bar { z-index: 6; align-self: start; padding-block-start: .15rem; pointer-events: none; }
+.vv-room .wdx-bar > * { pointer-events: auto; }
+.vv-room .wdx-who, .vv-room .wdx .wdx-lt-bar, .vv-room .wdx-cams-tools { padding: 0; gap: 3px; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.vv-room :is(.wdx-who-b, .wdx-chars-b, .wdx-bar .wdx-sb, .wdx .wdx-lt-btn, .wdx .wdx-cam-i.btn, .wdx .wdx-cam-m.btn) { border-radius: 0; background: rgb(20 16 25 / .62); color: #fff; transform: skewX(-8deg); }
+.vv-room :is(.wdx-who-b, .wdx-chars-b, .wdx-bar .wdx-sb, .wdx .wdx-lt-btn, .wdx .wdx-cam-i.btn, .wdx .wdx-cam-m.btn) > * { transform: skewX(8deg); }
+.vv-room :is(.wdx-who-b, .wdx-chars-b, .wdx-bar .wdx-sb, .wdx .wdx-lt-btn, .wdx .wdx-cam-i.btn, .wdx .wdx-cam-m.btn):hover:not(:disabled) { background: rgb(74 66 86 / .8); }
+.vv-room .wdx-who-b { padding-inline: 4px 1.1rem; text-transform: uppercase; }
+.vv-room .wdx-who-b[aria-pressed="true"], .vv-room .wdx-who-b[aria-pressed="true"]:hover { background: #fff; color: #242230; box-shadow: none; }
+.vv-room .wdx .wdx-lt-btn:is([aria-expanded="true"], [aria-pressed="true"]), .vv-room .wdx .wdx-cam-i.btn[aria-pressed="true"], .vv-room .wdx .wdx-cam-m.btn[aria-expanded="true"], .vv-room .wdx-bar .wdx-sb[aria-expanded="true"] { background: #fff; color: #242230; box-shadow: none; }
+.vv-room .wdx .wdx-cam-m.btn[aria-expanded="true"] .icon { color: inherit; }
+.vv-room .wdx-cams-sep { display: none; }
+.vv-room .wdx-chars-b .wdx-exp-tag { display: none; }
+
+/* light and photo, the camera, and what the 3D view has to say */
+.vv-room .wdx .wdx-lt { inset-block: calc(var(--vm-top) + 3rem) calc(var(--vm-bar) + 7rem); inset-inline: auto var(--vm-x); justify-items: end; }
+.vv-room .wdx .wdx-lt-pop { border-radius: 0; background: rgb(var(--room) / .93); }
+.vv-room .wdx-cams { inset-block-end: calc(var(--vm-bar) + var(--bar-h, 0px) + 6.1rem); padding: 0; }
+.vv-room .wdx-hd, .vv-room .wdx-busy { inset-block-start: calc(var(--vm-top) + 3.2rem); inset-inline-end: calc(50% - 2rem); border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 3px #000; }
+.vv-room .wdx-hd.is-done { display: none; }
+.vv-room .wdx-view:has(> .wdx-busy:not([hidden])) > .wdx-hd { inset-inline-end: calc(50% + 1.2rem); }
+.vv-room .wdx-view > .wdx-pill { inset-block-start: calc(var(--vm-top) + 3.2rem); border-radius: 0; }
+
+/* the list at the side */
+.vv-room .wdx-side { z-index: 3; gap: .7rem; }
+.vv-room .wdx-side-tabs, .vv-room .wdx .wdx-br-src { padding: 0; gap: 3px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.vv-room .wdx-side-t, .vv-room .wdx .wdx-br-srcb { min-block-size: 2.35rem; border-radius: 0; background: rgb(255 255 255 / .1); color: #fff; transform: skewX(-8deg); font: 600 1.05rem/1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .04em; text-transform: uppercase; }
+.vv-room .wdx-side-t > *, .vv-room .wdx .wdx-br-srcb > * { transform: skewX(8deg); }
+.vv-room .wdx-side-t:hover, .vv-room .wdx .wdx-br-srcb:hover { background: rgb(255 255 255 / .2); }
+.vv-room .wdx-side-t[aria-selected="true"], .vv-room .wdx .wdx-br-srcb.wdx-is-on { background: #fff; color: #242230; box-shadow: none; }
+.vv-room .wdx-side-t[aria-selected="true"] .icon { color: inherit; }
+.vv-room .wdx-panel { border-radius: 0; }
+.vv-room .wdx .wdx-br, .vv-room .wdx .wdx-br-wd, .vv-room .wdx .wdx-br-head { gap: .7rem; }
+.vv-room .wdx .wdx-br-q { min-block-size: 2.6rem; border-radius: 0; border-color: transparent; border-block-end-color: rgb(255 255 255 / .4); box-shadow: none; }
+/* the kinds: rows, the one picked a white bar */
+.vv-room .wdx .wdx-br-cats { gap: 0 !important; border-inline-end: 0 !important; }
+.vv-room .wdx .wdx-br-cats .wdx-br-chip { min-block-size: 2.35rem !important; border-radius: 0; border: 0 !important; border-block-end: 1px solid rgb(255 255 255 / .13) !important; color: #fff; font-size: 1rem; }
+.vv-room .wdx .wdx-br-cats .wdx-br-chip .icon { display: none; }
+.vv-room .wdx .wdx-br-cats .wdx-br-chip:hover:not(:disabled) { background: linear-gradient(90deg, rgb(255 255 255 / .2), transparent); }
+.vv-room .wdx .wdx-br-cats .wdx-br-chip.wdx-is-on, .vv-room .wdx .wdx-br-cats .wdx-br-chip.wdx-is-on:hover:not(:disabled) { background: linear-gradient(90deg, #fff 70%, rgb(255 255 255 / .72)); color: #242230; font-weight: 600; box-shadow: none; }
+.vv-room .wdx .wdx-br-cats .wdx-br-chip.wdx-is-on .wdx-br-n { color: #4b4a57; }
+.vv-room .wdx :is(.wdx-br-tools, .wdx-br-subs) .wdx-br-chip, .vv-room .wdx .wdx-br-sort select, .vv-room .wdx .wdx-br-views { border-radius: 0; border-color: rgb(255 255 255 / .22); box-shadow: none; }
+.vv-room .wdx .wdx-br-view { border-radius: 0; }
+.vv-room .wdx .wdx-br-view[aria-pressed="true"] { background: #fff; color: #242230; box-shadow: none; }
+.vv-room .wdx .wdx-br-sort select option { background: #17131c; }
+.vv-room .wdx .wdx-br-filters, .vv-room .wdx-more-p { border-radius: 0; background: rgb(var(--room) / .97); }
+/* the clothes: square tiles, the one worn or pointed at in a white frame */
+.vv-room .wdx .wdx-br-row { gap: 8px; }
+.vv-room .wdx .wdx-tile-pic, .vv-room .wdx-chip-pic.wdx-chip-pic { border-radius: 0 !important; background-color: #37323f; background-image: linear-gradient(160deg, #635d6c, #37323f 62%, #2b2732); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }
+.vv-room .wdx .wdx-tile-pic::after { content: none; }
+.vv-room .wdx .wdx-tile-b:hover .wdx-tile-pic, .vv-room .wdx .wdx-tile-b:focus-visible .wdx-tile-pic { box-shadow: 0 0 0 3px #fff; translate: 0 0 !important; z-index: 1; }
+.vv-room .wdx .wdx-tile-b:focus-visible { outline: 0; }
+.vv-room .wdx .wdx-tile.wdx-is-worn .wdx-tile-pic { box-shadow: 0 0 0 3px var(--wdx-ring); }
+.vv-room .wdx .wdx-tile.wdx-is-worn .wdx-tile-b:hover .wdx-tile-pic { box-shadow: 0 0 0 3px #fff; }
+
+/* the foot: what is worn, as tiles; the outfit's state and the two things to do with it */
+.vv-room .wdx-wearbox { z-index: 4; align-self: end; position: relative; inset: auto; display: block; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; max-block-size: none; margin-inline-end: 21rem; }
+.vv-room .wdx .wdx-wear { gap: .25rem; }
+.vv-room .wdx .wdx-wear-head { min-block-size: 1.9rem; text-shadow: 0 1px 3px #000; }
+.vv-room .wdx .wdx-wear-h { font-size: 1.25rem; text-transform: uppercase; }
+.vv-room .wdx .wdx-chips { gap: 5px; padding: 3px; }
+.vv-room .wdx .wdx-chip { min-inline-size: 0; border-radius: 0; border: 0; background: rgb(20 16 25 / .62); box-shadow: none; }
+.vv-room .wdx .wdx-chip:hover { background: rgb(74 66 86 / .8); }
+.vv-room .wdx .wdx-chip-main { min-block-size: 0; padding: 0; gap: 0; border-radius: 0; }
+.vv-room .wdx .wdx-chip-pic { inline-size: 3.6rem; block-size: 3.6rem; }
+.vv-room .wdx .wdx-chip .wdx-chip-txt, .vv-room .wdx .wdx-chip .wdx-chip-x { display: none; }
+.vv-room .wdx .wdx-chip.wdx-is-sel { background: #fff; color: #242230; box-shadow: 0 0 0 3px #fff; }
+.vv-room .wdx .wdx-chip.wdx-is-sel .wdx-chip-txt { display: grid; padding-inline: .7rem .2rem; max-inline-size: 13rem; }
+.vv-room .wdx .wdx-chip.wdx-is-sel .wdx-chip-x { display: grid; }
+.vv-room .wdx .wdx-chip.wdx-is-sel :is(.wdx-chip-sub, .wdx-chip-x, .wdx-badge) { color: #4b4a57; }
+.vv-room .wdx .wdx-chip:is(.wdx-is-experimental, .wdx-is-refused)::after { content: ""; position: absolute; inset-block-start: .3rem; inset-inline-start: .3rem; inline-size: .55rem; block-size: .55rem; background: var(--sg-sign-yellow); transform: skewX(-9deg); }
+.vv-room .wdx .wdx-chip.wdx-is-refused::after { background: var(--sg-sign-red); }
+.vv-room .wdx .wdx-insp { border-radius: 0; border: 0; background: rgb(var(--room) / .9); }
+.vv-room .wdx-foot { grid-area: wear; justify-self: end; align-self: end; z-index: 5; position: relative; inset: auto; inline-size: 20.5rem; margin: 0; padding: 0 0 3px; border: 0; border-radius: 0; background: none; box-shadow: none; justify-content: end; }
+.vv-room .wdx-sum { justify-content: end; flex-basis: 100%; text-shadow: 0 1px 3px #000; }
+.vv-room .wdx-st { border: 0; padding: 0; }
+.vv-room .wdx-acts { gap: 3px; }
+.vv-room .wdx-acts .btn.btn { min-block-size: 3rem; border: 0; border-radius: 0; transform: skewX(-8deg); box-shadow: none; }
+.vv-room .wdx-acts .btn.btn > * { transform: skewX(8deg); }
+.vv-room .wdx-acts .btn.quiet { background: rgb(20 16 25 / .72); color: #fff; }
+.vv-room .wdx-acts .btn.quiet:hover { background: #fff; color: #242230; }
+
+/* Photo mode: the room and its frame alone */
+.vv-room .wdx .wdx-shell[data-wdx-photo="true"] { --room-shift: 0px; grid-template: "bar" auto "." minmax(0, 1fr) / minmax(0, 1fr); }
+.vv-room .wdx-shell[data-wdx-photo="true"] .wdx-canvas::after { content: none; }
+.vv-room .wdx .wdx-lt-photo { inset-block-end: calc(var(--vm-bar) + 1rem); border-radius: 0; background: rgb(var(--room) / .93); }
+
+/* a tablet held upright: the list slides in from its side over the room */
+.vv-room .wdx .wdx-shell[data-wdx-layout="tablet"] { --room-shift: 0px; grid-template: "bar" auto "." minmax(0, 1fr) "wear" auto / minmax(0, 1fr); }
+.vv-room .wdx .wdx-shell[data-wdx-layout="tablet"] .wdx-canvas::after { background: linear-gradient(0deg, rgb(var(--room) / .82), transparent 15rem); }
+.vv-room .wdx .wdx-shell[data-wdx-layout="tablet"] .wdx-side { position: absolute; grid-area: auto; inset-block: calc(var(--vm-top) + 3rem) calc(var(--vm-bar) + 7.5rem); inset-inline: auto 0; margin: 0; padding: .75rem; border: 0; border-radius: 0; background: rgb(var(--room) / .94); }
+.vv-room .wdx .wdx-shell[data-wdx-layout="tablet"] .wdx-foot { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .vv-room .wdx-side { animation: room-in .32s cubic-bezier(.22, 1, .36, 1) backwards; }
+  .vv-room .wdx-wearbox, .vv-room .wdx-foot, .vv-room .wdx-bar { animation: room-up .32s .06s cubic-bezier(.22, 1, .36, 1) backwards; }
+  @keyframes room-in { from { opacity: 0; transform: translateX(calc(var(--wdx-dir, 1) * -1.5rem)); } }
+  @keyframes room-up { from { opacity: 0; transform: translateY(1rem); } }
+}

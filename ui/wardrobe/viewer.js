@@ -1849,6 +1849,12 @@ export function create(ctx = {}) {
     const H = dom.canvas?.clientHeight || 0;
     if (!H) return {bottom: 0, top: 0};
     const bar = dom.view?.querySelector('.wdx-cams')?.offsetHeight || 0;
+    // EXTRAS (Vice Versa only): where the view is the whole window (ui/extras-wardrobe.css), the page's titles lie over its
+    // top and the outfit over its foot
+    if (typeof document !== 'undefined' && document.body?.classList.contains('vv-room')) {
+      const r = dom.canvas.getBoundingClientRect(), t = document.querySelector('.wdx-bar')?.getBoundingClientRect(), c = dom.view?.querySelector('.wdx-cams')?.getBoundingClientRect();
+      return {top: Math.min(0.3, Math.max(0, (t?.top || 0) - r.top) / H), bottom: Math.min(0.4, Math.max(0, r.bottom - (c?.top || r.bottom) + 6) / H)};
+    }
     return {bottom: Math.min(0.3, bar / H), top: Math.min(0.08, (H < 440 ? 24 : 40) / H)};
   }
   // a view of a host's own instead of the presets (stage.js): {on: 'body' | 'head', fit: metres shown between the parts of
@@ -2113,7 +2119,7 @@ export function create(ctx = {}) {
       cam0.aspect = a; cam0.updateProjectionMatrix();
       r.setPixelRatio(1); r.setSize(W, H, false);
       if (gl.drawingBufferWidth < W || gl.drawingBufferHeight < H) throw new Error('picture too large');
-      if (transparent) { v.scene.background = null; r.setClearAlpha(0); }
+      if (transparent) { v.scene.background = null; r.setClearAlpha(0); if (stage?.override) stage.override.noRoom = true; }
       hairShared.sgRes.value.set(W, H);
       r.render(v.scene, cam0);
       const out = document.createElement('canvas');
@@ -2133,7 +2139,7 @@ export function create(ctx = {}) {
       return null;
     } finally {
       cam0.fov = fov0; cam0.aspect = aspect0; cam0.updateProjectionMatrix();
-      v.scene.background = bg0; r.setClearAlpha(clear0);
+      v.scene.background = bg0; r.setClearAlpha(clear0); if (transparent && stage?.override) stage.override.noRoom = false;
       r.setPixelRatio(pr0); r.setSize(size0.x, size0.y, false);
       hairShared.sgRes.value.copy(res0);
       v.render?.();

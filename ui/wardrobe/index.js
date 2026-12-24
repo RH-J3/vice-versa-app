@@ -411,6 +411,8 @@ function applyUi(ctx) {
   const hide = L === 'phone' ? {looks: sh.dataset.wdxPanel !== 'looks', browse: sh.dataset.wdxPanel !== 'browse', wearing: me.ui.full && sh.dataset.wdxPanel !== 'wearing'}
     : {looks: side !== 'looks' || shut, browse: side !== 'browse' || shut, wearing: false};
   for (const [k, off] of Object.entries(hide)) { const p = q(ctx, `[data-wdx-panel-of="${k}"]`); if (p) p.inert = off || !!ui.photo; }
+  // EXTRAS (Vice Versa only): the room fills the window and the editor lies over it (ui/extras-wardrobe.css)
+  if (typeof document !== 'undefined') document.body?.classList.toggle('vv-room', document.body.classList.contains('vm-on') && L !== 'phone' && !quick);
 }
 
 function setLayout(ctx, width) {
@@ -1171,4 +1173,5 @@ export function unmount() {
   for (const n of [...MODULES].reverse()) { try { me.mods[n]?.dispose?.(); } catch (e) { try { console.error(`Wardrobe: ${n} did not close`, e); } catch { /* no console */ } } }
   me.root.innerHTML = '';
   me.root.classList.remove('wdx');
+  if (typeof document !== 'undefined') document.body?.classList.remove('vv-room');   // EXTRAS
 }

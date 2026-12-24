@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import {texture, uv, uniform, attribute, vec2, vec3, float, positionWorld, normalView, positionViewDirection, screenSize,
   abs, sign, max, min, pow, dot, mix, saturate, smoothstep, length, select, reflector} from 'three/tsl';
+import {unzip, picture, parts} from './room.js';
 
 export const ROOM = {min: [-6.2, 0, -6.5], max: [6.2, 4.3, 6]};          // the walls, for the camera and the mirror image in the paint
 export const DOOR = {z: [-0.75, 3.45], top: 2.5, out: 2.6};                  // the open roller door in the wall to the right: from, to, how high, how far out one can step
@@ -12,44 +13,16 @@ const HERE = 'workshop/', CAR = [0.99, 2.35], SHADE = [4, 5];             // the
 // the lamps that light the car, for Photo mode: place, turn (degrees), size, colour, strength
 const LAMPS = [[-1.75, 3.3, 0.3, 0, 90, 0.22, 4.9, '#e4edff', 26], [1.75, 3.3, 0.3, 0, 90, 0.22, 4.9, '#e4edff', 26], [-5.45, 1.45, 3.9, 128, 0, 0.22, 1.55, '#f3f7ff', 42], [5, 1.45, -5.45, -40, 0, 0.22, 1.55, '#f3f7ff', 42]];
 let files = null;
-async function unzip(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(url + ' ' + r.status);
-  return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
-// decoded off the page's own thread, so the view keeps moving while they come in
-async function picture(name, aniso = 8) {
-  const r = await fetch(HERE + name + '.webp');
-  if (!r.ok) throw new Error(name + ' ' + r.status);
-  const t = new THREE.Texture(await createImageBitmap(await r.blob(), {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none'}));
-  t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = aniso; t.needsUpdate = true;
-  return t;
-}
 export function loadShop(small) {
   const s = small ? '-s' : '';
-  files ||= Promise.all([unzip(HERE + 'room.gz'), picture('floor' + s, small ? 4 : 16), picture('shell' + s), picture('props' + s), picture('shade', 1)])
+  const pic = (n, aniso) => picture(THREE, HERE + n + '.webp', aniso);
+  files ||= Promise.all([unzip(HERE + 'room.gz'), pic('floor' + s, small ? 4 : 16), pic('shell' + s), pic('props' + s), pic('shade', 1)])
     .catch(e => { console.warn('Vice Studio: the workshop could not be loaded', e); files = null; return null; });
   return files;
 }
-// room.gz: a list of what is inside, then per part its corners (place and picture place in 16 bit) and its faces
-function parts(buf) {
-  const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = 4 + n, out = {scale: head.scale};
-  for (const [name, p] of Object.entries(head.parts)) {
-    const q = new Uint16Array(buf.slice(at + p.at, at + p.at + p.v * 10)), d = new Uint32Array(buf.slice(at + p.at + Math.ceil(p.v * 10 / 4) * 4, at + p.at + Math.ceil(p.v * 10 / 4) * 4 + p.i * 4));
-    const pos = new Float32Array(p.v * 3), st = new Float32Array(p.v * 2), idx = new Uint32Array(p.i);
-    for (let a = 0; a < 3; a++) for (let i = 0, o = a * p.v, k = (p.hi[a] - p.lo[a]) / 65535; i < p.v; i++) pos[i * 3 + a] = p.lo[a] + q[o + i] * k;
-    for (let a = 0; a < 2; a++) for (let i = 0, o = (3 + a) * p.v; i < p.v; i++) st[i * 2 + a] = q[o + i] / 65535;
-    for (let i = 0, v = 0; i < p.i; i++) { v += (d[i] >>> 1) ^ -(d[i] & 1); idx[i] = v; }
-    const g = out[name] = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(st, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
-  }
-  const l = head.lamps, f = new Float32Array(buf.slice(at + l.at, at + l.at + l.v * 24)), g = out.lamps = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(f.slice(0, l.v * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(f.slice(l.v * 3), 3));
-  g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf.slice(at + l.at + l.v * 24, at + l.at + l.v * 24 + l.i * 4)), 1)); g.computeVertexNormals();
-  return out;
-}
 export function buildShop([buf, floorT, shellT, propsT, shadeT], {foot, shaded, lightMirror, mirrorScale, grain}) {
-  const P = parts(buf), G = new THREE.Group();
+  const P = parts(THREE, buf), G = new THREE.Group();
+  for (const g of [P.shell, P.props, P.lamps]) g.computeVertexNormals();
   // bright: how bright the whole room is drawn. lamps: 0 as the eye sees them, 1 at their full strength as the paint does (see paint()).
   // car: 1 while a car stands on the floor
   const shop = {group: G, bright: uniform(1.7), lamps: uniform(0), shine: uniform(1), car: uniform(0).onFrameUpdate(() => shaded() ? 1 : 0)};
