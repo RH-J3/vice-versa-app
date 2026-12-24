@@ -1618,6 +1618,28 @@ export function create(ctx = {}) {
     const H = M.St.HEELS || {}, all = new Set(['mid', 'high', ...(H.mid || []), ...(H.high || [])]), mine = M.St.STANCES?.[who] || {};
     return feet.some(g => all.has(g)) && mine.heels ? 'heels' : mine.idle ? 'idle' : null;
   }
+  // EXTRAS: whoever stands there looks your way: the head of the game's own idle turned to where the editor looks from (the
+  // three-quarter view), the neck taking its share, and most of its lean to one side taken out. Radians
+  const FACE = Object.freeze({yaw: 0.36, pitch: -0.035, lean: 0.4, neck: 0.4});
+  function faced(st) {
+    const v = view, {THREE} = M, names = ['SKEL_Neck1', 'SKEL_Head'], [neck, head] = names.map(n => v.base.bones.get(n));
+    let own = null;
+    v.base.root.traverse(o => { if (!own && o.isSkinnedMesh && o.skeleton?.bones.some(b => b.name === 'SKEL_Head')) own = o.skeleton; });
+    if (!neck?.parent || !head?.parent || !own) return st;
+    const turnOf = m => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m)), at = o => { o.updateWorldMatrix(true, false); return turnOf(o.matrixWorld); };
+    const root = at(v.base.root), was = [neck, head].map(b => ({local: b.quaternion.clone(), world: at(b)}));
+    // how it is turned from the files' own pose, in which it looks straight ahead
+    const now = turnOf(new THREE.Matrix4().multiplyMatrices(head.matrixWorld, own.boneInverses[own.bones.findIndex(b => b.name === 'SKEL_Head')])).premultiply(root.clone().invert());
+    const e = new THREE.Euler().setFromQuaternion(now, 'YXZ');
+    e.set(-FACE.pitch, FACE.yaw, e.z * FACE.lean);
+    const turn = new THREE.Quaternion().setFromEuler(e).multiply(now.invert()).premultiply(root).multiply(root.clone().invert()), bones = {...st.bones};
+    [new THREE.Quaternion().slerp(turn, FACE.neck), turn].forEach((q, k) => {
+      const b = [neck, head][k], old = st.bones[names[k]] || {};
+      b.quaternion.copy(at(b.parent).invert().multiply(q).multiply(was[k].world)).normalize();
+      bones[names[k]] = {...old, r: new THREE.Quaternion(...(old.r || [0, 0, 0, 1])).multiply(was[k].local.invert()).multiply(b.quaternion).normalize().toArray()};
+    });
+    return {...st, bones};
+  }
   function pose(force = false) {
     const v = view;
     if (!v?.base || !M) return;
@@ -1635,6 +1657,7 @@ export function create(ctx = {}) {
       const H = M.St.HEELS || {};
       v.setHeel?.(key !== 'heels' ? 0 : feet.some(g => g === 'high' || (H.high || []).includes(g)) ? HEEL.high : HEEL.mid);
       v.setStance(key ? M.St.STANCES[who][key] : null, false);
+      if (key) v.setStance(faced(M.St.STANCES[who][key]), false);
       standOnFloor();
       r.updateMatrixWorld(true);
       stance.follow = bind ? head.matrixWorld.clone().multiply(bind.invert()) : new THREE.Matrix4();
