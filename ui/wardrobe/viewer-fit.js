@@ -1,0 +1,447 @@
+// Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+// EXTRAS (Vice Versa only): hair that lies on the head.
+//
+// The game moves long hair with physics: that is what keeps it off the skin and lets it fall. The files hold it as it was
+// before that. Some styles run in through the temple and out again at the jaw, and a few loose curls stand out in the air.
+// headShape() makes a grid of distances to the character's skin (negative inside it); settleHair() moves the points of a
+// style's strands with it: out of the skin, with what lay deeper still under what lay above, and down where a loose one floats.
+// They also hold it as it lay with the arms held out: drape() lets long hair fall over the body as it stands.
+export const FIT = Object.freeze({cell: 0.005, down: 0.44, pad: 0.035, reach: 3,      // the grid (metres; reach: cells a skin point tells about)
+  low: 0.0008, spread: 0.0018, top: 0.0045, root: 0.02,                               // how high hair lies, up to where it is moved, and how soon it leaves its root
+  long: 0.026, loose: 0.13, clear: 0.06, share: 0.2,                                  // the longest piece left whole; a floating strand: the length that hangs free, how far from the skin, and the share of a style that may
+  ears: Object.freeze({cell: 0.0015, wide: 56, rise: 0.0025, flat: 0.2, over: 0.7}),  // the ears: how fine they are looked at, where they begin, how much of them is left under hair, and from what share covered on
+  deep: 0.025,                                                                        // a strand that starts this far inside the head is a fault of the file (it would come out through the face)
+  falls: 0.12, ahead: 0.06, lean: 0.3});                                              // long hair: from what length on, how far ahead its way is looked at, and how far off straight down it may hang (radians)
+
+// the shape of the head, neck and shoulders of the character under root: {at(x, y, z), n} or null. at() answers the distance to
+// the skin there (metres, negative inside) and leaves the way out in n. In the files' own space, which hair and body share;
+// posed: as the character stands now, in the world. ears and flat: with these ears laid flat (findEars)
+export async function headShape(THREE, root, isSkin, {cell = FIT.cell, reach = FIT.reach, posed = false, ears = null, flat = null, yieldFn = async () => {}} = {}) {
+  const pts = [], p = new THREE.Vector3(), q = new THREE.Vector3(), r = new THREE.Vector3();
+  let top = -Infinity, high = -Infinity;
+  const parts = [];
+  root?.traverse(o => {
+    const m = [].concat(o.material)[0], a = posed ? o.geometry?.getAttribute?.('position') : whole(o.geometry), b = o.geometry?.getAttribute?.('normal');
+    if (!o.isSkinnedMesh || !a || !b || !isSkin(m)) return;
+    parts.push([o, a, b]);
+    if (posed) for (let i = 0; i < a.count; i += 7) high = Math.max(high, p.fromBufferAttribute(a, i).applyMatrix4(o.bindMatrix).y);
+  });
+  for (const [o, a, b] of parts) {
+    for (let i = 0; i < a.count; i++) {
+      p.fromBufferAttribute(a, i); q.fromBufferAttribute(b, i);
+      if (posed) {
+        if (q.dot(q) < 0.5 || r.copy(p).applyMatrix4(o.bindMatrix).y < high - FIT.down - 0.1) continue;      // (far below)
+        moved(o, i, p, q);
+      } else {
+        p.applyMatrix4(o.bindMatrix); q.transformDirection(o.bindMatrix);
+        if (flat && o === ears.mesh && ears.sides.some((e, k) => flat[k] && rise(e, p.x, p.y, p.z) > 0.0015)) continue;
+      }
+      pts.push(p.x, p.y, p.z, q.x, q.y, q.z);
+      if (p.y > top) top = p.y;
+    }
+    await yieldFn();
+  }
+  if (flat) ears.sides.forEach((e, k) => { if (flat[k]) laid(e, pts); });
+  const from = top - FIT.down, box = [Infinity, from, Infinity, -Infinity, top + FIT.pad, -Infinity], keep = [];
+  for (let i = 0; i < pts.length; i += 6) {
+    if (!(pts[i + 1] > from - cell * reach) || !(pts[i + 3] ** 2 + pts[i + 4] ** 2 + pts[i + 5] ** 2 > 0.5)) continue;
+    keep.push(i);
+    box[0] = Math.min(box[0], pts[i] - FIT.pad); box[2] = Math.min(box[2], pts[i + 2] - FIT.pad);
+    box[3] = Math.max(box[3], pts[i] + FIT.pad); box[5] = Math.max(box[5], pts[i + 2] + FIT.pad);
+  }
+  if (keep.length < 500) return null;
+  const nx = Math.ceil((box[3] - box[0]) / cell) + 1, ny = Math.ceil((box[4] - box[1]) / cell) + 1, nz = Math.ceil((box[5] - box[2]) / cell) + 1, row = nx, page = nx * ny, all = page * nz;
+  if (!(all > 0 && all < 4e6)) return null;
+  const D = new Float32Array(all).fill(NaN), B = new Float32Array(all).fill(Infinity), grid = {box, size: [nx, ny, nz], cell};
+  for (let c = 0; c < keep.length; c++) { near(D, B, grid, pts, keep[c], reach); if (c % 2000 === 1999) await yieldFn(); }
+  // further away: a step more than the neighbour nearest to the skin, on the same side of it
+  const step = (at, by) => { const a = D[by]; if (Number.isNaN(a)) return; const b = a < 0 ? a - cell : a + cell; if (Number.isNaN(D[at]) || (B[at] === Infinity && Math.abs(b) < Math.abs(D[at]))) D[at] = b; };
+  for (let turn = 0; turn < 2; turn++) {
+    for (let k = 0, at = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let h = 0; h < nx; h++, at++) { if (B[at] < Infinity) continue; if (h) step(at, at - 1); if (j) step(at, at - row); if (k) step(at, at - page); }
+    for (let k = nz - 1, at = all - 1; k >= 0; k--) for (let j = ny - 1; j >= 0; j--) for (let h = nx - 1; h >= 0; h--, at--) { if (B[at] < Infinity) continue; if (h < nx - 1) step(at, at + 1); if (j < ny - 1) step(at, at + row); if (k < nz - 1) step(at, at + page); }
+    await yieldFn();
+  }
+  await even(D, B, grid, yieldFn);
+  return shapeOf(D, grid);
+}
+
+// the same shape with clothes over it (meshes, on the same bones): hair lies on a strap, a collar and the back of a top too
+export async function dressed(THREE, shape, meshes, {reach = FIT.reach, yieldFn = async () => {}} = {}) {
+  const D = shape.D.slice(), B = new Float32Array(D.length).fill(Infinity), E = new Float32Array(D.length), {box} = shape, p = new THREE.Vector3(), q = new THREE.Vector3(), one = [0, 0, 0, 0, 0, 0];
+  for (const o of meshes) {
+    const a = o.geometry?.getAttribute?.('position'), b = o.geometry?.getAttribute?.('normal');
+    if (!o.isSkinnedMesh || !a || !b) continue;
+    for (let i = 0; i < a.count; i++) {
+      if (i % 3000 === 2999) await yieldFn();
+      moved(o, i, p.fromBufferAttribute(a, i), q.fromBufferAttribute(b, i));
+      if (!(p.y > box[1])) continue;
+      // (its outside only, and what lies on the body: not a lining, nor a bag on a strap)
+      const d = shape.at(p.x, p.y, p.z);
+      if (!(d > -0.015 && d < 0.08) || q.x * shape.n[0] + q.y * shape.n[1] + q.z * shape.n[2] < 0.2) continue;
+      p.toArray(one, 0); q.toArray(one, 3);
+      near(E, B, shape, one, 0, reach);
+    }
+  }
+  for (let i = 0; i < D.length; i++) if (B[i] < Infinity && E[i] < D[i]) D[i] = E[i];
+  await even(D, B, shape, yieldFn);
+  return shapeOf(D, shape);
+}
+
+// ---- the ears
+//
+// Long hair in the files hangs straight down through them: the game lays them flat under it. An ear is found on the mesh of
+// the head itself: from what stands out furthest at that side, as far as it rises from the skull, which goes on under it as
+// smooth as it is round it.
+const whole = g => g?.userData?.sgWas || g?.getAttribute?.('position');            // (as the file has it, also while an ear lies flat)
+
+// both ears of the character under root: {mesh, sides: [left, right]} or null. A side: pictures from there, wide dots each way,
+// of how far out the head is (H), how far out the skull is (B), which dots are the ear (seen), and the same with a soft rim (soft)
+export async function findEars(THREE, root, isSkin, {yieldFn = async () => {}} = {}) {
+  const {cell: C, wide: N, rise: least} = FIT.ears, p = new THREE.Vector3(), sides = [];
+  let mesh = null, top = -Infinity;
+  root?.traverse(o => {
+    if (!o.isSkinnedMesh || !o.geometry?.index || !isSkin([].concat(o.material)[0])) return;
+    const a = whole(o.geometry);
+    for (let i = 0; i < a.count; i += 3) { const y = p.fromBufferAttribute(a, i).applyMatrix4(o.bindMatrix).y; if (y > top) { top = y; mesh = o; } }
+  });
+  if (!mesh) return null;
+  const a = whole(mesh.geometry), I = mesh.geometry.index.array, P = new Float32Array(a.count * 3);
+  for (let i = 0; i < a.count; i++) p.fromBufferAttribute(a, i).applyMatrix4(mesh.bindMatrix).toArray(P, i * 3);
+  for (const side of [1, -1]) {
+    await yieldFn();
+    let k = 0;
+    for (let i = 0; i < P.length; i += 3) if (P[i] * side > P[k] * side) k = i;
+    const y0 = P[k + 1] - N * C / 2 - 0.011, z0 = P[k + 2] - N * C / 2 + 0.011, H = new Float32Array(N * N).fill(-1);
+    for (let t = 0; t + 2 < I.length; t += 3) {
+      const A = I[t] * 3, D = I[t + 1] * 3, E = I[t + 2] * 3;
+      if (P[A] * side < 0.03 || P[D] * side < 0.03 || P[E] * side < 0.03) continue;
+      const u0 = (P[A + 2] - z0) / C, v0 = (P[A + 1] - y0) / C, u1 = (P[D + 2] - z0) / C - u0, v1 = (P[D + 1] - y0) / C - v0, u2 = (P[E + 2] - z0) / C - u0, v2 = (P[E + 1] - y0) / C - v0, det = u1 * v2 - u2 * v1;
+      if (Math.abs(det) < 1e-9) continue;
+      const x0 = Math.max(0, Math.floor(u0 + Math.min(0, u1, u2))), x1 = Math.min(N - 1, Math.floor(u0 + Math.max(0, u1, u2))), t0 = Math.max(0, Math.floor(v0 + Math.min(0, v1, v2))), t1 = Math.min(N - 1, Math.floor(v0 + Math.max(0, v1, v2)));
+      for (let y = t0; y <= t1; y++) for (let x = x0; x <= x1; x++) {
+        const ex = x + 0.5 - u0, ey = y + 0.5 - v0, b = (ex * v2 - u2 * ey) / det, c = (u1 * ey - ex * v1) / det;
+        if (b < -0.01 || c < -0.01 || b + c > 1.01) continue;
+        const h = side * (P[A] + b * (P[D] - P[A]) + c * (P[E] - P[A])); if (h > H[y * N + x]) H[y * N + x] = h;
+      }
+    }
+    // (at first all of a round spot may be ear; then only what is, and a rim round it)
+    const from = Math.floor((P[k + 1] - y0) / C) * N + Math.floor((P[k + 2] - z0) / C);
+    let mask = new Uint8Array(N * N).map((_, i) => (Math.hypot(i % N - N / 2, Math.floor(i / N) - N / 2) < N / 2 - 2 ? 1 : 0)), B = under(H, mask, N), seen = null;
+    for (const by of [0.004, least]) {
+      const todo = [from]; seen = new Uint8Array(N * N); seen[from] = 1;
+      while (todo.length) { const i = todo.pop(); for (const j of [i - 1, i + 1, i - N, i + N]) if (j >= 0 && j < N * N && Math.abs(j % N - i % N) < 2 && !seen[j] && mask[j] && H[j] - B[j] > by) { seen[j] = 1; todo.push(j); } }
+      mask = grown(seen, N, 3); B = under(H, mask, N);
+    }
+    const soft = Float32Array.from(mask);
+    for (let turn = 0; turn < 3; turn++) for (const s of [1, N]) for (let i = N, was = soft.slice(); i < N * N - N; i++) soft[i] = (was[i - s] + 2 * was[i] + was[i + s]) / 4;
+    sides.push({side, y0, z0, C, N, H, B, seen, soft});
+  }
+  return {mesh, sides};
+}
+// the skull goes on where the mask is, as smooth as it is round it
+function under(H, mask, N) {
+  const B = H.slice(), at = [];
+  let sum = 0, n = 0;
+  for (let i = 0; i < B.length; i++) if (mask[i]) at.push(i); else if (B[i] > 0) { sum += B[i]; n++; }
+  for (const i of at) B[i] = sum / Math.max(1, n);
+  for (let turn = 0; turn < 240; turn++) for (const i of at) { const x = i % N; if (x && x < N - 1 && i >= N && i < N * N - N) B[i] += ((B[i - 1] + B[i + 1] + B[i - N] + B[i + N]) / 4 - B[i]) * 1.8; }
+  return B;
+}
+function grown(seen, N, r) {
+  const out = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) if (seen[i]) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const x = i % N + a, y = Math.floor(i / N) + b; if (a * a + b * b <= r * r + 1 && x >= 0 && y >= 0 && x < N && y < N) out[y * N + x] = 1; }
+  return out;
+}
+// one of a side's pictures, read between its dots
+function look({y0, z0, C, N}, A, y, z) {
+  const u = (z - z0) / C - 0.5, v = (y - y0) / C - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * N + i;
+  if (i < 0 || j < 0 || i > N - 2 || j > N - 2) return 0;
+  return (A[o] * (1 - a) + A[o + 1] * a) * (1 - b) + (A[o + N] * (1 - a) + A[o + N + 1] * a) * b;
+}
+// how far a point of the head rises from the skull there, where the ear is (metres)
+function rise(e, x, y, z) {
+  if (x * e.side < 0.03) return 0;
+  const w = look(e, e.soft, y, z);
+  return w > 0 ? Math.max(0, x * e.side - look(e, e.B, y, z)) * w : 0;
+}
+// the outside of an ear that lies flat, as points and the way they face
+function laid(e, pts) {
+  const {y0, z0, C, N, H, B, seen, side} = e, h = i => B[i] + Math.max(0, H[i] - B[i]) * FIT.ears.flat * e.soft[i];
+  for (let y = 2; y < N - 2; y += 2) for (let x = 2; x < N - 2; x += 2) {
+    const i = y * N + x;
+    if (!(e.soft[i] > 0)) continue;
+    const dz = (h(i + 2) - h(i - 2)) / (4 * C), dy = (h(i + 2 * N) - h(i - 2 * N)) / (4 * C), l = Math.hypot(1, dy, dz);
+    pts.push(h(i) * side, y0 + (y + 0.5) * C, z0 + (x + 0.5) * C, side / l, -dy / l, -dz / l);
+  }
+}
+// which ears a style hangs over: [left, right], 0 or 1. lines: its line objects of scalp hair, index(line) their segments
+export function overEars(THREE, lines, ears, index) {
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), count = ears.sides.map(e => new Uint8Array(e.N * e.N));
+  for (const o of lines) {
+    const pos = o.geometry?.getAttribute('position'), idx = pos && index(o);
+    for (let s = 0; idx && s + 1 < idx.length; s += 2) {
+      a.fromBufferAttribute(pos, idx[s]).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(pos, idx[s + 1]).applyMatrix4(o.matrixWorld);
+      ears.sides.forEach((e, k) => {
+        if ((a.x * e.side < 0.03 && b.x * e.side < 0.03) || Math.max(a.y, b.y) < e.y0 || Math.min(a.y, b.y) > e.y0 + e.N * e.C) return;
+        const n = Math.max(1, Math.ceil(a.distanceTo(b) / e.C));
+        for (let i = 0; i < n; i++) {
+          const t = i / n, x = Math.floor((a.z + (b.z - a.z) * t - e.z0) / e.C), y = Math.floor((a.y + (b.y - a.y) * t - e.y0) / e.C), at = y * e.N + x;
+          if (x >= 0 && y >= 0 && x < e.N && y < e.N && e.seen[at] && count[k][at] < 9 && (a.x + (b.x - a.x) * t) * e.side > e.B[at] - 0.004) count[k][at]++;
+        }
+      });
+    }
+  }
+  return ears.sides.map((e, k) => { let all = 0, over = 0; for (let i = 0; i < e.seen.length; i++) if (e.seen[i]) { all++; if (count[k][i] > 2) over++; } return over > all * FIT.ears.over ? 1 : 0; });
+}
+// the ears of the model itself: flat or as they are. Answers whether anything moved
+export function layEars(THREE, ears, flat) {
+  const o = ears.mesh, g = o.geometry, key = flat.join('');
+  if (ears.now === key) return false;
+  const was = g.userData.sgWas ||= g.getAttribute('position');
+  let next = was;
+  if (flat.some(Boolean)) {
+    next = (ears.made ||= {})[key];
+    if (!next) {
+      const P = new Float32Array(was.count * 3), p = new THREE.Vector3(), back = new THREE.Matrix4().copy(o.bindMatrix).invert();
+      for (let i = 0; i < was.count; i++) {
+        p.fromBufferAttribute(was, i).applyMatrix4(o.bindMatrix);
+        ears.sides.forEach((e, k) => { if (flat[k]) p.x -= e.side * rise(e, p.x, p.y, p.z) * (1 - FIT.ears.flat); });
+        p.applyMatrix4(back).toArray(P, i * 3);
+      }
+      next = ears.made[key] = new THREE.BufferAttribute(P, 3);
+    }
+  }
+  ears.now = key;
+  if (g.getAttribute('position') === next) return false;
+  g.setAttribute('position', next);
+  return true;
+}
+
+// a point of a model and the way it faces, moved by its bones into the world, as the card does it
+function moved(o, i, p, q) {
+  q.multiplyScalar(0.01).add(p);
+  o.applyBoneTransform(i, p); o.applyBoneTransform(i, q);
+  p.applyMatrix4(o.matrixWorld); q.applyMatrix4(o.matrixWorld).sub(p).normalize();
+}
+
+// near a surface: the distance to the plane of its nearest point. pts[i..]: the point and the way it faces; B: how near the nearest one was
+function near(D, B, {box, size: [nx, ny, nz], cell}, pts, i, reach) {
+  const x = (pts[i] - box[0]) / cell, y = (pts[i + 1] - box[1]) / cell, z = (pts[i + 2] - box[2]) / cell, u = pts[i + 3], v = pts[i + 4], w = pts[i + 5];
+  const x0 = Math.max(0, Math.ceil(x - reach)), x1 = Math.min(nx - 1, Math.floor(x + reach)), y0 = Math.max(0, Math.ceil(y - reach)), y1 = Math.min(ny - 1, Math.floor(y + reach)), z0 = Math.max(0, Math.ceil(z - reach)), z1 = Math.min(nz - 1, Math.floor(z + reach));
+  for (let k = z0; k <= z1; k++) for (let j = y0; j <= y1; j++) for (let h = x0, at = (k * ny + j) * nx + x0; h <= x1; h++, at++) {
+    const dx = h - x, dy = j - y, dz = k - z, e = dx * dx + dy * dy + dz * dz;
+    if (e < B[at]) { B[at] = e; D[at] = (dx * u + dy * v + dz * w) * cell; }
+  }
+}
+
+// evened out, so hair that lies on it lies smooth (B: room to work in)
+async function even(D, B, {size: [nx, ny, nz]}, yieldFn) {
+  const all = nx * ny * nz;
+  for (const s of [1, nx, nx * ny]) {
+    for (let at = s; at < all - s; at++) B[at] = (D[at - s] + 2 * D[at] + D[at + s]) / 4;
+    for (let at = s; at < all - s; at++) D[at] = B[at];
+    await yieldFn();
+  }
+}
+
+// the grid, read between its points
+function shapeOf(D, {box, size, cell}) {
+  const [nx, ny, nz] = size, row = nx, page = nx * ny, n = new Float32Array(3);
+  const at = (x, y, z) => {
+    const fx = (x - box[0]) / cell, fy = (y - box[1]) / cell, fz = (z - box[2]) / cell, i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz);
+    if (i < 0 || j < 0 || k < 0 || i >= nx - 1 || j >= ny - 1 || k >= nz - 1) { n[0] = n[1] = n[2] = 0; return Infinity; }
+    const a = fx - i, b = fy - j, c = fz - k, o = k * page + j * row + i;
+    const p000 = D[o], p100 = D[o + 1], p010 = D[o + row], p110 = D[o + row + 1], p001 = D[o + page], p101 = D[o + page + 1], p011 = D[o + page + row], p111 = D[o + page + row + 1];
+    const y00 = p000 + (p100 - p000) * a, y10 = p010 + (p110 - p010) * a, y01 = p001 + (p101 - p001) * a, y11 = p011 + (p111 - p011) * a, z0 = y00 + (y10 - y00) * b, z1 = y01 + (y11 - y01) * b;
+    const gx = ((p100 - p000) * (1 - b) + (p110 - p010) * b) * (1 - c) + ((p101 - p001) * (1 - b) + (p111 - p011) * b) * c, gy = (y10 - y00) * (1 - c) + (y11 - y01) * c, gz = z1 - z0, l = Math.hypot(gx, gy, gz) || 1;
+    n[0] = gx / l; n[1] = gy / l; n[2] = gz / l;
+    return z0 + (z1 - z0) * c;
+  };
+  return {at, n, D, box, size, cell};
+}
+
+const smooth = x => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+
+// strands: [{p: Float32Array of points (x, y, z from the root on), r: 0 to 1, its own height}] in the files' space, moved in place.
+// Answers {in: points that were in the skin, fell: strands that were let down}
+export function settleHair(strands, head, {fall = true} = {}) {
+  const fell = fall ? letDown(strands, head) : 0;
+  let inside = 0, U = new Float32Array(96);
+  for (const {p, r} of strands) {
+    const n = p.length / 3, low = FIT.low + FIT.spread * r;
+    if (U.length < p.length) U = new Float32Array(p.length * 2);
+    for (let turn = 0; turn < 3; turn++) {
+      let any = false, run = 0;
+      U.fill(0, 0, p.length);
+      for (let i = 1; i < n; i++) {
+        const q = i * 3;
+        run += Math.hypot(p[q] - p[q - 3], p[q + 1] - p[q - 2], p[q + 2] - p[q - 1]);
+        const d = head.at(p[q], p[q + 1], p[q + 2]);
+        if (!(d < FIT.top)) continue;
+        if (!turn && d < -0.0005 && run > FIT.root) inside++;
+        // at its root hair is under the skin; from there on what lies lowest lies at `low`, and the rest over it in the same order
+        const from = -0.001 + (low + 0.001) * smooth(run / FIT.root), room = FIT.top - from, by = (turn ? from : from + room * Math.exp((d - FIT.top) / room)) - d;
+        if (by < 1e-5) continue;
+        U[q] = head.n[0] * by; U[q + 1] = head.n[1] * by; U[q + 2] = head.n[2] * by;
+        any = true;
+      }
+      if (!any) break;
+      // the points beside a moved one go some of the way with it: no kink where a strand comes out
+      for (let i = n - 1; i > 0; i--) {
+        const q = i * 3, z = Math.min(n - 1, i + 1) * 3;
+        for (let a = 0; a < 3; a++) p[q + a] += turn < 2 ? U[q + a] * 0.6 + (U[q - 3 + a] + U[z + a]) * 0.2 : U[q + a];
+      }
+    }
+  }
+  return {in: inside, fell};
+}
+
+// the strands that float in the air are let down, unless they are the style itself (an afro). Answers how many were
+export function letDown(strands, head) {
+  const loose = [];
+  for (const s of strands) { const k = floats(s.p, head); if (k >= 0) loose.push([s, k]); }
+  if (!loose.length || loose.length > Math.max(12, strands.length * FIT.share)) return 0;
+  for (const [s, k] of loose) drop(s.p, k);
+  return loose.length;
+}
+
+// where a strand leaves the head for good, if what comes after hangs in the air: -1 when it doesn't
+function floats(p, head) {
+  const n = p.length / 3;
+  let k = 0, run = 0;
+  for (let i = 0; i < n; i++) { const d = head.at(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); if (d < 0.02) k = i; }
+  for (let i = k + 1; i < n; i++) run += Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2], p[i * 3 + 2] - p[i * 3 - 1]);
+  if (run < FIT.loose) return -1;
+  const e = (n - 1) * 3, dx = p[e] - p[k * 3], dy = p[e + 1] - p[k * 3 + 1], dz = p[e + 2] - p[k * 3 + 2], l = Math.hypot(dx, dy, dz) || 1;
+  if (dy / l < -0.72) return -1;                       // it hangs down as it is
+  return head.at(p[e], p[e + 1], p[e + 2]) > FIT.clear ? k : -1;
+}
+
+// a loose strand let down: turned at the place it leaves the head, more and more over its first third, until it hangs
+function drop(p, k) {
+  const n = p.length / 3, o = k * 3, e = (n - 1) * 3, ox = p[o], oy = p[o + 1], oz = p[o + 2];
+  const dx = p[e] - ox, dy = p[e + 1] - oy, dz = p[e + 2] - oz, flat = Math.hypot(dx, dz) || 1e-6, l = Math.hypot(flat, dy);
+  // the turn: about a level line across the way it points, from where it points to nearly straight down
+  const ax = dz / flat, az = -dx / flat, now = Math.acos(Math.max(-1, Math.min(1, -dy / l))), turn = Math.max(0, now - 0.16);
+  let run = 0, total = 0;
+  for (let i = k + 1; i < n; i++) total += Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2], p[i * 3 + 2] - p[i * 3 - 1]);
+  const src = p.slice(), way = [0, 0, 0];
+  for (let i = k + 1; i < n; i++) {
+    const q = i * 3;
+    way[0] = src[q] - src[q - 3]; way[1] = src[q + 1] - src[q - 2]; way[2] = src[q + 2] - src[q - 1];
+    run += Math.hypot(way[0], way[1], way[2]);
+    const a = turn * smooth(run / (total * 0.35)), c = Math.cos(a), s = Math.sin(a), dot = (ax * way[0] + az * way[2]) * (1 - c);
+    // (Rodrigues, about (ax, 0, az))
+    p[q] = p[q - 3] + way[0] * c - az * way[1] * s + ax * dot;
+    p[q + 1] = p[q - 2] + way[1] * c + (az * way[0] - ax * way[2]) * s;
+    p[q + 2] = p[q - 1] + way[2] * c + ax * way[1] * s + az * dot;
+  }
+}
+
+// a long strand as it falls: p, its points in the world from the root on, moved in place; body, the shape of the character as it
+// stands; from there on down (below, a height) what has nothing under it turns until it hangs, and what would go into the
+// body lies on it. Every piece turns with the stretch it is part of, so a curl stays a curl. r: 0 to 1, its own height
+let was = new Float32Array(192);
+export function drape(p, body, below, r = 0.5) {
+  const n = p.length / 3, low = 0.0015 + 0.006 * r;
+  let k = 1;
+  while (k < n && p[k * 3 + 1] > below) k++;
+  if (k > n - 2) return false;
+  if (was.length < p.length) was = new Float32Array(p.length * 2);
+  was.set(p);
+  const long = i => Math.hypot(was[i * 3] - was[i * 3 - 3], was[i * 3 + 1] - was[i * 3 - 2], was[i * 3 + 2] - was[i * 3 - 1]);
+  let turned = 0, run = 0;
+  for (let i = k; i < n; i++) {
+    const q = i * 3, l = long(i);
+    let x = was[q] - was[q - 3], y = was[q + 1] - was[q - 2], z = was[q + 2] - was[q - 1], j = i, far = l;
+    run += l;
+    while (j < n - 1 && far < FIT.ahead) far += long(++j);
+    // the way the next stretch of it goes: how far off straight down, and how curly it is
+    const cx = was[j * 3] - was[q - 3], cy = was[j * 3 + 1] - was[q - 2], cz = was[j * 3 + 2] - was[q - 1], c = Math.hypot(cx, cy, cz) || 1e-6, flat = Math.hypot(cx, cz);
+    const free = smooth((body.at(p[q - 3], p[q - 2], p[q - 1]) - 0.008) / 0.02), lean = Math.acos(Math.max(-1, Math.min(1, -cy / c)));
+    turned += (Math.max(0, lean - FIT.lean - 2.5 * (1 - c / Math.max(c, far))) * free * smooth(run / 0.05) - turned) * Math.min(1, l / 0.02);
+    if (turned > 0.002 && flat > 1e-6) {
+      // (Rodrigues, about the level line across its way)
+      const ax = cz / flat, az = -cx / flat, co = Math.cos(turned), si = Math.sin(turned), dot = (ax * x + az * z) * (1 - co), X = x, Y = y, Z = z;
+      x = X * co - az * Y * si + ax * dot; y = Y * co + (az * X - ax * Z) * si; z = Z * co + ax * Y * si + az * dot;
+    }
+    for (let turn = 0; turn < 2; turn++) {
+      const d = body.at(p[q - 3] + x, p[q - 2] + y, p[q - 1] + z);
+      if (!(d < low)) break;
+      const by = low - Math.max(d, -0.02);
+      x += body.n[0] * by; y += body.n[1] * by; z += body.n[2] * by;
+      const s = l / (Math.hypot(x, y, z) || 1);
+      x *= s; y *= s; z *= s;
+    }
+    p[q] = p[q - 3] + x; p[q + 1] = p[q - 2] + y; p[q + 2] = p[q - 1] + z;
+  }
+  return true;
+}
+
+// points between the points of a strand, along the smooth curve through them (as viewer-hair.js draws it): times as many pieces
+function finer(p, times) {
+  const n = p.length / 3, out = new Float32Array(((n - 1) * times + 1) * 3);
+  for (let i = 0, o = 0; i < n - 1; i++) for (let k = 0; k < times; k++) {
+    const t = k / times, tt = t * t, ttt = tt * t;
+    for (let a = 0; a < 3; a++) {
+      const b = p[i * 3 + a], c = p[i * 3 + 3 + a], l = i ? p[i * 3 - 3 + a] : 2 * b - c, r = i + 2 < n ? p[i * 3 + 6 + a] : 2 * c - b;
+      out[o++] = 0.5 * (2 * b + (c - l) * t + (2 * l - 5 * b + 4 * c - r) * tt + (3 * b - l - 3 * c + r) * ttt);
+    }
+  }
+  for (let a = 0; a < 3; a++) out[out.length - 3 + a] = p[(n - 1) * 3 + a];
+  return out;
+}
+
+// the same for a file's strands, before they are built (viewer-hair.js buildAll): lines, its line objects of scalp hair under
+// root; index(line) their segments. The points move in the space all files share, in slices. A strand with few points gets more
+// between them (FIT.long): five centimetres in one piece cut through the curve of a head
+export async function settleLines(THREE, root, lines, head, index, yieldFn = async () => {}) {
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), back = new THREE.Matrix4(), out = {in: 0, fell: 0, points: 0}, all = [], done = [];
+  for (const o of lines) {
+    const pos = o.geometry?.getAttribute('position'), idx = pos && index(o), segs = idx ? idx.length >> 1 : 0, mine = [];
+    if (!segs) continue;
+    let from = 0, long = 0;
+    for (let s = 1; s <= segs; s++) {
+      if (s < segs && idx[s * 2] === idx[s * 2 - 1]) continue;
+      const at = new Uint32Array(s - from + 1), p = new Float32Array((s - from + 1) * 3);
+      at[0] = idx[from * 2];
+      for (let k = from; k < s; k++) at[k - from + 1] = idx[k * 2 + 1];
+      for (let k = 0; k < at.length; k++) v.fromBufferAttribute(pos, at[k]).applyMatrix4(o.matrixWorld).toArray(p, k * 3);
+      for (let k = 3; k < p.length; k += 3) long += Math.hypot(p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]);
+      if (head.at(p[0], p[1], p[2]) > -FIT.deep) mine.push({at, p, r: ((Math.imul(from + 1, 2654435761) >>> 0) % 997) / 997});
+      from = s;
+    }
+    const times = Math.max(1, Math.min(3, Math.ceil(long / segs / FIT.long)));
+    if (times > 1) for (const s of mine) s.p = finer(s.p, times);
+    for (const s of mine) { all.push(s); out.points += s.p.length / 3; }
+    done.push([o, mine, times]);
+    await yieldFn();
+  }
+  // which strands float is a question for the whole style; the rest goes strand by strand
+  out.fell = letDown(all, head);
+  for (let i = 0; i < all.length; i += 1500) { out.in += settleHair(all.slice(i, i + 1500), head, {fall: false}).in; await yieldFn(); }
+  for (const [o, mine, times] of done) {
+    const g = o.geometry, col = g.getAttribute('color'), size = col?.itemSize || 0, n = mine.reduce((a, s) => a + s.p.length / 3, 0);
+    const a = new Float32Array(n * 3), c = size ? new Float32Array(n * size) : null, ix = new Uint32Array((n - mine.length) * 2);
+    back.copy(o.matrixWorld).invert();
+    let i = 0, q = 0;
+    for (const {at, p} of mine) for (let k = 0; k < p.length / 3; k++, i++) {
+      v.fromArray(p, k * 3).applyMatrix4(back).toArray(a, i * 3);
+      if (k) { ix[q++] = i - 1; ix[q++] = i; }
+      if (!c) continue;
+      const h = Math.floor(k / times), t = k / times - h, x = at[h], y = at[Math.min(at.length - 1, h + 1)];
+      for (let e = 0; e < size; e++) { const l = col.getComponent(x, e); c[i * size + e] = l + (col.getComponent(y, e) - l) * t; }
+    }
+    // (a geometry of its own: other lines of the file may share the old one)
+    const next = new THREE.BufferGeometry();
+    next.setAttribute('position', new THREE.BufferAttribute(a, 3));
+    if (c) next.setAttribute('color', new THREE.BufferAttribute(c, size));
+    next.setIndex(new THREE.BufferAttribute(ix, 1));
+    next.userData = {...g.userData};
+    o.geometry = next;
+    o.isLineSegments = true;
+    await yieldFn();
+  }
+  return out;
+}

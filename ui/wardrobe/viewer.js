@@ -117,12 +117,12 @@ export function create(ctx = {}) {
   async function parts() {
     if (M) return M;
     const v = q();
-    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
+    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
       import(`./viewer-look.js${v}`), import(`./viewer-camera.js${v}`), import(`./viewer-stances.js${v}`), import(`./viewer-still.js${v}`),
       import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`), import(`./viewer-tattoo.js${v}`),
-      import(`./viewer-live.js${v}`), import(`./viewer-lamps.js${v}`), import(`./viewer-film.js${v}`), import(`./viewer-cloth.js${v}`), import(`./viewer-coat.js${v}`)]);         // EXTRAS (viewer-live.js)
+      import(`./viewer-live.js${v}`), import(`./viewer-lamps.js${v}`), import(`./viewer-film.js${v}`), import(`./viewer-cloth.js${v}`), import(`./viewer-coat.js${v}`), import(`./viewer-fit.js${v}`), import(`./viewer-brow.js${v}`)]);         // EXTRAS (viewer-live.js)
     const THREE = await import('three');
-    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co};
+    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br};
     return M;
   }
   const chars = () => host.models3d?.()?.manifest || null;
@@ -144,7 +144,7 @@ export function create(ctx = {}) {
       layer: g.layer || '', hides: g.hides || [], hair: !!g.hair}, name: null} : null;
   }
   // EXTRAS: what a piece is made of is told by its name and its kind (viewer-cloth.js fabricOf)
-  const clothOf = it => { const x = it && ctx.data?.item?.(it.id, who), g = it && chars()?.items?.[who]?.[it.id]; return it ? {name: x?.name || it.name || g?.n || '', cat: x?.cat || '', sub: x?.sub || '', part: it.part || g?.slot || ''} : null; };
+  const clothOf = it => { const x = it && ctx.data?.item?.(it.id, who), g = it && chars()?.items?.[who]?.[it.id]; return it ? {name: x?.name || it.name || g?.n || '', cat: x?.cat || '', sub: x?.sub || '', part: it.part || g?.slot || '', colour: x?.colour?.name || ''} : null; };
   const srcOf = m3d => (m3d ? {web: m3d.web, hd: m3d.hd, hdp: m3d.hdp} : null);
   // 1.61.0 (wdx3d): the NPC a character is dressed as (host.npcLook, NPC swap's look picked or in the save) is drawn
   // with that look's own body, head and hair when the assets have it (viewer-npc.js, <assets>/npc/index.json, read
@@ -327,6 +327,7 @@ export function create(ctx = {}) {
     hairShared = H.sharedUniforms(THREE);
     try { if (P.Lv.canLive(v, pref)) live = P.Lv.createLive(THREE, v, P, {phone: phone(), shared: hairShared, stage: () => stage, redraw: () => view === v && v.render()}); }
     catch (e) { live = null; emit('error', {module: NAME, code: 'live', detail: String(e?.message || e)}); }
+    v.vvLive = live;
     // pictures made out of sight (ctx.rush, closet-stage.js) take their next slice at once instead of on the next frame
     const lane = new MessageChannel(), turns = [];
     lane.port1.onmessage = () => turns.shift()?.();
@@ -377,7 +378,7 @@ export function create(ctx = {}) {
   // EXTRAS (viewer-live.js): frames are added up until the picture is as good as it gets, then none are drawn. While the
   // character breathes the idle animation sets the pace
   function liveTick(now) {
-    if (!base || (idle.active && idle.amp > 0 && now - idle.quietAt >= M.I.IDLE.resumeMs) || !live.better()) return false;
+    if (!base || (idle.active && idle.amp > 0 && now - idle.quietAt >= M.I.IDLE.resumeMs) || !(view.dirty || live.better())) return false;
     view.dirty = true;
     return true;
   }
@@ -385,7 +386,7 @@ export function create(ctx = {}) {
   let contact = null;
   function makeContact() {
     const {THREE} = M;
-    if (typeof document === 'undefined' || !view?.ground) return;
+    if (typeof document === 'undefined' || !view?.ground || live) return;      // (the lamps' floor has its own: viewer-lamps.js)
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d'), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -574,6 +575,31 @@ export function create(ctx = {}) {
     }
   }
 
+  // EXTRAS: the shape of the character's own head, for the hair put on it to lie on, and its ears, which lie flat under hair
+  // that hangs over them (viewer-fit.js)
+  let skull = null;
+  function skullNow() {
+    const root = view?.base?.root;
+    if (!root || C?.npc) return null;
+    if (skull?.root !== root) skull = {root, shapes: {}, ears: M.Ft.findEars(M.THREE, root, M.L.isSkin, {yieldFn: () => slicer.yield()}).catch(() => null)};
+    return skull;
+  }
+  function headNow(flat = [0, 0]) {
+    const s = skullNow(), some = flat.some(Boolean);
+    if (!s) return null;
+    return s.shapes[flat.join('')] ||= s.ears.then(ears => M.Ft.headShape(M.THREE, s.root, M.L.isSkin, {...(ears && some ? {ears, flat} : {}), yieldFn: () => slicer.yield()})).catch(() => null);
+  }
+  async function fitHair(root, lines) {
+    if (!lines.length) return;
+    const ears = await skullNow()?.ears, flat = ears ? M.Ft.overEars(M.THREE, lines, ears, M.H.lineIndex) : [0, 0], head = await headNow(flat);
+    root.userData.sgEars = flat;
+    if (head) await M.Ft.settleLines(M.THREE, root, lines, head, M.H.lineIndex, () => slicer.yield());
+  }
+  function earsUnder() {
+    const v = view, flat = [0, 0];
+    for (const s of v.slots.values()) if (!s.hidden) s.root?.userData?.sgEars?.forEach((x, k) => { flat[k] = Math.max(flat[k], x); });
+    if (skull || flat.some(Boolean)) skullNow()?.ears.then(e => { if (e && v === view && v.base?.root === skull.root && M.Ft.layEars(M.THREE, e, flat)) v.render(); });
+  }
   // ---- reading models: fetch (queue), parse (sliced), strand hair, normals, seams, pictures, then kept (cache)
   const inflight = new Map();
   function template(src, tier, {signal, priority = 0, kind = 'garment', item = null} = {}) {
@@ -591,9 +617,12 @@ export function create(ctx = {}) {
         const v = view, obj = await v.parse(buf, {meshopt: !!src.meshopt});
         const {THREE, S, H, L, V} = M;
         L.fixNormals(obj, S.greenUp(src.url));
+        L.fixTangents(THREE, obj);
         const segs = H.countSegments(obj);
-        if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, phone: phone(), yieldFn: () => slicer.yield()});
-        if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); }
+        if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, phone: phone(), yieldFn: () => slicer.yield(),
+          fit: item && fitHair});
+        if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); if (live) await M.Co.markSeams(THREE, obj, L.isSkin, {yieldFn: () => slicer.yield()}); }
+        const brows = live && kind === 'base' && /characters\/lucia\/base/.test(src.url) ? await browsOf(obj).catch(() => null) : null;
         const tones = kind === 'base' ? tonesOf(obj) : null;
         // where this file's scalp hair starts, in the space every file shares (scalpShade below)
         const roots = [];
@@ -617,7 +646,7 @@ export function create(ctx = {}) {
         await L.uploadTextures(v.renderer, obj, slicer);
         try { if (v.renderer && v === view) await Promise.race([live ? live.ready(obj, v.camera, v.scene, {base: kind === 'base', item}) : v.renderer.compileAsync(obj, v.camera, v.scene), new Promise(r => setTimeout(r, live ? 4000 : 1500))]); } catch { /* compiled when drawn */ }
         const bytes = S.estimateBytes(obj);
-        const entry = {root: obj, bytes, tier, segs, roots, url: src.url, tones};
+        const entry = {root: obj, bytes, tier, segs, roots, url: src.url, tones, brows};
         if (v !== view) { freeTemplate(entry); throw abortErr(); }
         cache.set(key, entry, bytes);
         return entry;
@@ -680,7 +709,7 @@ export function create(ctx = {}) {
     }
   }
   function freeTemplate(e) {
-    e?.root?.traverse(o => {
+    for (const r of [e?.root, e?.brows]) r?.traverse(o => {
       if (o.geometry) { delete o.geometry.userData.sgCached; o.geometry.userData.sgLine?.dispose?.(); o.geometry.dispose(); }
       for (const m of [].concat(o.material || [])) { for (const x of Object.values(m || {})) if (x?.isTexture) { delete x.userData.sgCached; x.dispose(); } m?.dispose?.(); }
     });
@@ -789,6 +818,7 @@ export function create(ctx = {}) {
       const obj = instance(eb, U, {base: true});
       v.useBase(obj, {meshLayers: C.layers || {}});
       base = {key: eb.key, tier: 'web', uniforms: U, src: C.base};
+      putBrows(eb);
       if (eh) putBaseHair([{slot: 'base-hair', entry: eh, tier: 'web'}], {fade: false});
       if (sh) await applyShape(sh);
       stance.key = null; stance.feet = ''; stance.floor = v.ground ? v.ground.position.y : null; stance.y0 = v.base.root.position.y;
@@ -832,6 +862,19 @@ export function create(ctx = {}) {
     }
     view?.setPose(pose, false);
   }
+  // EXTRAS: Lucia's eyebrows, grown over the stubble her skin is painted with (viewer-brow.js); kept with her body's file
+  async function browsOf(root) {
+    const {THREE, H, V, L} = M, o = await M.Br.growBrows(THREE, root, L.isSkin, {yieldFn: () => slicer.yield()});
+    if (!o) return null;
+    await H.buildAll(THREE, o, {shared: hairShared, msaa: false, lamps: {U: live.lamps.U, PARS: M.La.PARS}, tier: 'hd', phone: phone()});
+    o.traverse(x => { if (x.geometry) x.geometry.userData.sgBrow = 2; });
+    V.shareTree(o);
+    return o;
+  }
+  function putBrows(e) {
+    if (view.slots.has('base-brow')) view.removeSlot('base-brow', false);
+    if (e.brows) view.putSlot('base-brow', instance({root: e.brows}, M.L.pieceUniforms(M.THREE)), {defer: true});
+  }
   // the default hair: one file (web, hd) or scalp and face files (HD+); nodes a worn hair piece covers stay hidden
   function putBaseHair(list, {fade = true} = {}) {
     const {THREE, L} = M, olds = baseHair, ins = [];
@@ -864,9 +907,10 @@ export function create(ctx = {}) {
     // sgHidden as well as visible: the layer culling sets every mesh's visible from sgHidden
     for (const h of baseHair) view.slots.get(h.slotKey)?.root.traverse(o => {
       if (!o.userData?.sgHair) return;
-      const show = !covered.has(o.userData.sgHair) && !(scalp && !h.scalp && o.userData.sgHair === 'hair');
+      const show = !covered.has(o.userData.sgHair) && !(scalp && !h.scalp && o.userData.sgHair === 'hair' && !o.userData.sgStray);
       o.visible = show; o.userData.sgHidden = !show;
     });
+    view.slots.get('base-brow')?.root.traverse(o => { if (o.userData?.sgHair) o.visible = !(o.userData.sgHidden = covered.has('brows')); });
     attachLoose();
     dyeNow();
     scalpSoon();
@@ -887,14 +931,21 @@ export function create(ctx = {}) {
   }
   function dyeNow() {
     if (!M || !view) return;
-    const rgb = {hair: tone(dyed.hair, DYE), beard: tone(dyed.beard, DYE)};
-    for (const [slot, s] of view.slots) s.root?.traverse(o => {
-      const u = o.material?.uniforms?.sgDye;
-      if (!u) return;
-      const c = rgb[hairKind(o, slot === 'base-hair')], m = o.geometry?.userData?.sgMean;
-      if (c && m) u.value.set(c.r, c.g, c.b, Math.max(1e-4, m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722));
-      else u.value.set(0, 0, 0, 0);
-    });
+    const rgb = {hair: tone(dyed.hair, DYE), beard: tone(dyed.beard, DYE)}, lum = m => m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722;
+    const brown = m => { const w = [m[0], m[1] * 0.8, m[2] * 0.66], k = 0.7 * lum(m) / Math.max(1e-6, lum(w)); return {r: w[0] * k, g: w[1] * k, b: w[2] * k}; };      // (as viewer-hair.js warms the rest)
+    // EXTRAS: a part of a style whose file leaves its colour out (all but black and without a hue: the game tints it)
+    // takes the rest's, or a brown head has a black ponytail. The character's own hair is up to three files, one style
+    const styles = new Map(), of = slot => (slot.startsWith('base-') ? 'base-' : slot);
+    for (const [slot, s] of view.slots) s.root?.traverse(o => { if (o.material?.uniforms?.sgDye) { const k = of(slot); if (!styles.has(k)) styles.set(k, []); styles.get(k).push([o, slot]); } });
+    for (const all of styles.values()) {
+      const main = all.map(([o]) => o).filter(o => o.userData?.sgHair === 'hair' && o.geometry?.userData?.sgMean).map(o => o.geometry.userData.sgMean).sort((a, b) => lum(b) - lum(a))[0];
+      for (const [o, slot] of all) {
+        const u = o.material.uniforms.sgDye, k = hairKind(o, slot === 'base-hair'), m = o.geometry?.userData?.sgMean;
+        const none = main && k === 'hair' && m && lum(m) < 0.008 && Math.max(...m) - Math.min(...m) < lum(m) * 0.2 && lum(main) > lum(m) * 3, c = rgb[k] || (none ? brown(main) : null);
+        if (c && m) u.value.set(c.r, c.g, c.b, Math.max(1e-4, lum(m)));
+        else u.value.set(0, 0, 0, 0);
+      }
+    }
   }
   // the skin under the hair shown, darkened towards the hair's colour where strands start (viewer-look.js scalpShade)
   let scalpKey = '', scalpTimer = 0;
@@ -993,7 +1044,7 @@ export function create(ctx = {}) {
       const off = new Set(stillGone(gone.map(([id]) => id), want));
       for (const [k, sl] of gone) { if (!off.has(k) || slots.get(k) !== sl) continue; v.removeSlot(k, false); slots.delete(k); unpin(sl.key); if (lit === sl.id) lit = null; }
       // what lay under a piece that is gone is bare again now, not when the next comparison is done (or it is a hole)
-      if (gone.length) v.base?.root.traverse(o => { if (o.userData.sgCover) o.userData.sgCover = null; });
+      if (gone.length) v.base?.root.traverse(o => { if (o.userData.sgCover) o.userData.sgCover = o.userData.sgShow = null; });
       gone.length = 0;
       handoffDone();
       afterChange();
@@ -1134,49 +1185,61 @@ export function create(ctx = {}) {
     walk(root);
     return out;
   }
-  // an outer mesh's vertices in model space, with their normals and whether they lie on an open edge, in cells
-  function shellOf(m, Rinv) {
-    const {THREE} = M, g = m.geometry, mm = new THREE.Matrix4().multiplyMatrices(Rinv, m.matrixWorld), key = mm.elements.map(x => x.toFixed(5)).join(',');
-    const pa = g.getAttribute('position');
-    if (!pa) throw abortErr();                       // let go while the pieces were being compared: the next round has it
-    if (pa.sgShell?.key === key) return pa.sgShell;
-    const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), n = pos.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
-    const p = new THREE.Vector3(), q = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(mm);
-    const weld = new Map(), id = new Int32Array(n);
-    for (let i = 0; i < n; i++) {
-      p.fromBufferAttribute(pos, i).applyMatrix4(mm); P.set([p.x, p.y, p.z], i * 3);
-      if (nor) { q.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); N.set([q.x, q.y, q.z], i * 3); }
-      const k = `${Math.round(p.x * 1e4)},${Math.round(p.y * 1e4)},${Math.round(p.z * 1e4)}`;
-      let w = weld.get(k); if (w == null) weld.set(k, w = weld.size); id[i] = w;
-    }
-    const all = g.userData.sgAll || g.index.array, edges = new Map();
-    for (let t = 0; t < all.length; t += 3) for (let e = 0; e < 3; e++) {
-      const a = id[all[t + e]], b = id[all[t + (e + 1) % 3]], k = a < b ? a * 4194304 + b : b * 4194304 + a;
-      edges.set(k, (edges.get(k) || 0) + 1);
+  // an outer piece in model space, all its meshes in one: the vertices with their normals, whether they lie on an open edge
+  // and which arm moves them (armSide), in cells, and the triangles in cells. Kept with its first mesh
+  async function shellOf(list, Rinv) {
+    const {THREE} = M, at = list.map(m => m.geometry.getAttribute('position')), mats = list.map(m => new THREE.Matrix4().multiplyMatrices(Rinv, m.matrixWorld));
+    if (at.some(a => !a)) throw abortErr();          // let go while the pieces were being compared: the next round has it
+    const key = at.map((a, k) => `${aid(a)}:${mats[k].elements.map(x => x.toFixed(5)).join(',')}`).join('|');
+    if (at[0].sgShell?.key === key) return at[0].sgShell;
+    const n = at.reduce((k, a) => k + a.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), id = new Int32Array(n), side = new Uint8Array(n), edge = new Uint8Array(n), ix = [];
+    const p = new THREE.Vector3(), q = new THREE.Vector3(), weld = new Map(), edges = new Map(), cells = new Map(), tris = new Map(), C = COVER.cell, D = SEEN.cell;
+    for (let k = 0, from = 0; k < list.length; from += at[k].count, k++) {
+      const g = list[k].geometry, nor = g.getAttribute('normal'), nm = new THREE.Matrix3().getNormalMatrix(mats[k]), arm = armSide(list[k]), all = g.userData.sgAll || g.index.array;
+      if (arm) side.set(arm, from);
+      for (let v = 0, i = from; v < at[k].count; v++, i++) {
+        p.fromBufferAttribute(at[k], v).applyMatrix4(mats[k]).toArray(P, i * 3);
+        if (nor) q.fromBufferAttribute(nor, v).applyMatrix3(nm).normalize().toArray(N, i * 3);
+        const s = `${Math.round(p.x * 1e4)},${Math.round(p.y * 1e4)},${Math.round(p.z * 1e4)}`;
+        let w = weld.get(s); if (w == null) weld.set(s, w = weld.size); id[i] = w;
+        const h = hk(Math.floor(p.x / C), Math.floor(p.y / C), Math.floor(p.z / C));
+        let l = cells.get(h); if (!l) cells.set(h, l = []); l.push(i);
+      }
+      await slicer.yield();
+      for (let t = 0; t < all.length; t += 3) {
+        const o = [from + all[t], from + all[t + 1], from + all[t + 2]], t3 = ix.length / 3, lo = [0, 0, 0], hi = [0, 0, 0];
+        for (let e = 0; e < 3; e++) {
+          const a = id[o[e]], b = id[o[(e + 1) % 3]], s = a < b ? a * 4194304 + b : b * 4194304 + a;
+          edges.set(s, (edges.get(s) || 0) + 1);
+          const x = P[o[0] * 3 + e], y = P[o[1] * 3 + e], z = P[o[2] * 3 + e];
+          lo[e] = Math.floor(Math.min(x, y, z) / D); hi[e] = Math.floor(Math.max(x, y, z) / D);
+        }
+        for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const h = hk(x, y, z); let l = tris.get(h); if (!l) tris.set(h, l = []); l.push(t3); }
+        ix.push(...o);
+      }
+      await slicer.yield();
     }
     const open = new Uint8Array(weld.size);
     for (const [k, c] of edges) if (c === 1) { open[Math.floor(k / 4194304)] = 1; open[k % 4194304] = 1; }
-    const cells = new Map(), C = COVER.cell;
-    for (let i = 0; i < n; i++) {
-      const h = hk(Math.floor(P[i * 3] / C), Math.floor(P[i * 3 + 1] / C), Math.floor(P[i * 3 + 2] / C));
-      let l = cells.get(h); if (!l) cells.set(h, l = []); l.push(i);
-    }
-    const edge = new Uint8Array(n);
     for (let i = 0; i < n; i++) edge[i] = open[id[i]];
-    return (pa.sgShell = {key, P, N, edge, cells, normals: !!nor});
+    return (at[0].sgShell = {key, P, N, side, edge, cells, tris, ix: Uint32Array.from(ix), mark: new Int32Array(ix.length / 3).fill(-1), ray: 0});
   }
+  let byEdge = false;                                // the point covered() looked at last has an outer piece's edge near it
   function covered(S, x, y, z, nx, ny, nz) {
-    const C = COVER.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
-    let best = -1, d2 = COVER.near * COVER.near;
+    const C = COVER.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C), far = COVER.near * COVER.near;
+    let best = -1, d2 = far;
+    byEdge = false;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
       const l = S.cells.get(hk(cx + i, cy + j, cz + k));
-      if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2) { d2 = e; best = v; } }
+      if (l) for (const v of l) {
+        const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2;
+        if (e < far && S.edge[v]) byEdge = true;
+        if (e < d2 && nx * S.N[v * 3] + ny * S.N[v * 3 + 1] + nz * S.N[v * 3 + 2] >= COVER.facing) { d2 = e; best = v; }
+      }
     }
-    if (best < 0 || !S.normals) return 0;
+    if (best < 0) return 0;
     if (S.edge[best]) return 2;
-    const dx = x - S.P[best * 3], dy = y - S.P[best * 3 + 1], dz = z - S.P[best * 3 + 2];
-    const d = dx * S.N[best * 3] + dy * S.N[best * 3 + 1] + dz * S.N[best * 3 + 2];
-    if (nx * S.N[best * 3] + ny * S.N[best * 3 + 1] + nz * S.N[best * 3 + 2] < COVER.facing) return 0;
+    const d = (x - S.P[best * 3]) * S.N[best * 3] + (y - S.P[best * 3 + 1]) * S.N[best * 3 + 1] + (z - S.P[best * 3 + 2]) * S.N[best * 3 + 2];
     return d > -COVER.under && d2 - d * d < COVER.side * COVER.side ? 1 : 0;
   }
   // whether an outer piece's surface (not its edge) lies in front of or behind this point, further off than covered() looks
@@ -1187,7 +1250,7 @@ export function create(ctx = {}) {
       const l = S.cells.get(hk(cx + i, cy + j, cz + k));
       if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2) { d2 = e; best = v; } }
     }
-    if (best < 0 || !S.normals || S.edge[best]) return false;
+    if (best < 0 || S.edge[best]) return false;
     const d = (x - S.P[best * 3]) * S.N[best * 3] + (y - S.P[best * 3 + 1]) * S.N[best * 3 + 1] + (z - S.P[best * 3 + 2]) * S.N[best * 3 + 2];
     return d2 - d * d < side * side;
   }
@@ -1216,6 +1279,161 @@ export function create(ctx = {}) {
     for (const [, , list] of all.values()) if (list) { const on = list.reduce((k, i) => k + (beside(i, list.length <= PATCH.small) ? 1 : 0), 0) >= list.length * PATCH.over; for (const i of list) cov[i] = on ? 3 : 0; }
     for (let i = 0; i < n; i++) if (cov[i] === 3) cov[i] = 1;
   }
+  // whether a point is seen past the outer pieces: rays straight out of the surface and slanted up to SEEN.wide off it, as
+  // far as SEEN.far. A point that stands out through an outer piece (a fold of a loose shirt under a slim jacket: its face
+  // lies behind the point, at most SEEN.out away) is not seen: that piece is meant to cover it
+  const SEEN = Object.freeze({cell: 0.02, far: 0.3, wide: 62, mid: 34, out: 0.07, points: 4});
+  const CONE = (() => {
+    const out = [[0, 0, 1]], ring = (deg, n, turn) => { const a = deg * Math.PI / 180; for (let i = 0; i < n; i++) { const b = (i + turn) / n * 2 * Math.PI; out.push([Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)]); } };
+    ring(SEEN.wide, 8, 0); ring(SEEN.mid, 6, 0.5);
+    return out;
+  })();
+  function hits(S, ox, oy, oz, dx, dy, dz, far = SEEN.far, front = false) {       // (front: only faces turned towards the start)
+    const C = SEEN.cell, P = S.P, ix = S.ix, ray = ++S.ray;
+    let x = Math.floor(ox / C), y = Math.floor(oy / C), z = Math.floor(oz / C);
+    const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+    const ax = dx ? Math.abs(C / dx) : Infinity, ay = dy ? Math.abs(C / dy) : Infinity, az = dz ? Math.abs(C / dz) : Infinity;
+    let tx = dx ? ((x + (sx > 0 ? 1 : 0)) * C - ox) / dx : Infinity, ty = dy ? ((y + (sy > 0 ? 1 : 0)) * C - oy) / dy : Infinity, tz = dz ? ((z + (sz > 0 ? 1 : 0)) * C - oz) / dz : Infinity;
+    for (let at = 0; at < far;) {
+      const l = S.tris.get(hk(x, y, z));
+      if (l) for (const t of l) {
+        if (S.mark[t] === ray) continue;
+        S.mark[t] = ray;
+        const a = ix[t * 3] * 3, b = ix[t * 3 + 1] * 3, c = ix[t * 3 + 2] * 3;
+        const ex = P[b] - P[a], ey = P[b + 1] - P[a + 1], ez = P[b + 2] - P[a + 2], fx = P[c] - P[a], fy = P[c + 1] - P[a + 1], fz = P[c + 2] - P[a + 2];
+        const px = dy * fz - dz * fy, py = dz * fx - dx * fz, pz = dx * fy - dy * fx, det = ex * px + ey * py + ez * pz;
+        if (front ? det < 1e-12 : Math.abs(det) < 1e-12) continue;
+        const qx = ox - P[a], qy = oy - P[a + 1], qz = oz - P[a + 2], u = (qx * px + qy * py + qz * pz) / det;
+        if (u < 0 || u > 1) continue;
+        const rx = qy * ez - qz * ey, ry = qz * ex - qx * ez, rz = qx * ey - qy * ex, w = (dx * rx + dy * ry + dz * rz) / det;
+        if (w < 0 || u + w > 1) continue;
+        const s = (fx * rx + fy * ry + fz * rz) / det;
+        if (s > 0 && s < far) return true;
+      }
+      if (tx <= ty && tx <= tz) { at = tx; tx += ax; x += sx; } else if (ty <= tz) { at = ty; ty += ay; y += sy; } else { at = tz; tz += az; z += sz; }
+    }
+    return false;
+  }
+  function seenPast(shells, x, y, z, nx, ny, nz) {
+    if (shells.some(S => hits(S, x, y, z, -nx, -ny, -nz, SEEN.out, true))) return false;
+    // a frame round the normal
+    const ax = Math.abs(nx) < 0.6 ? 1 : 0, ay = ax ? 0 : 1;
+    let ux = ny * 0 - nz * ay, uy = nz * ax - nx * 0, uz = nx * ay - ny * ax; const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+    const wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux;
+    for (const [a, b, c] of CONE) {
+      const dx = ux * a + wx * b + nx * c, dy = uy * a + wy * b + ny * c, dz = uz * a + wz * b + nz * c;
+      if (!shells.some(S => hits(S, x, y, z, dx, dy, dz))) return true;
+    }
+    return false;
+  }
+  // from the edge of what is hidden inwards, and near the outer pieces' own edges (near, per vertex): a triangle that can be
+  // seen past them (under a hem that stands off, through a gap or an open back, or where the game's masks hide more than
+  // the piece covers: hide, by region) is drawn after all, then the ones beside it are looked at. show: the vertices of
+  // what is drawn whatever the masks say. kept: the ones a sleeve hides for good
+  async function openSeen(g, cov, hide, show, near, at, shells, stop, kept = null) {
+    const ix = g.userData.sgAll || g.index.array, n = ix.length / 3 | 0, pos = g.getAttribute('position'), nt = pos.count, first = new Int32Array(nt + 1), weld = new Map(), id = new Int32Array(nt);
+    for (let i = 0; i < nt; i++) { const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`; let w = weld.get(k); if (w == null) weld.set(k, w = i); id[i] = w; }
+    for (let t = 0; t < n * 3; t++) first[id[ix[t]] + 1]++;
+    for (let i = 0; i < nt; i++) first[i + 1] += first[i];
+    const list = new Int32Array(n * 3), fill = first.slice();
+    for (let t = 0; t < n * 3; t++) list[fill[id[ix[t]]]++] = t / 3 | 0;
+    const twins = new Map();
+    for (let i = 0; i < nt; i++) if (id[i] !== i) { const l = twins.get(id[i]); if (l) l.push(i); else twins.set(id[i], [i]); }
+    const reg = hide && g.getAttribute('color_1'), off = reg ? i => hide[Math.round(reg.getX(i) * 255)] : () => 0;
+    const hid = t => { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2]; return !(show[a] && show[b] && show[c]) && ((cov[a] === 1 && cov[b] === 1 && cov[c] === 1) || !!(reg && off(a) && off(b) && off(c))); };
+    const done = new Uint8Array(n), queue = [], push = i => { for (let k = first[id[i]]; k < first[id[i] + 1]; k++) { const t = list[k]; if (!done[t] && hid(t)) { done[t] = 1; queue.push(t); } } };
+    for (let t = 0; t < n; t++) {
+      if (!hid(t)) { push(ix[t * 3]); push(ix[t * 3 + 1]); push(ix[t * 3 + 2]); }
+      else if (!done[t] && (near[ix[t * 3]] || near[ix[t * 3 + 1]] || near[ix[t * 3 + 2]])) { done[t] = 1; queue.push(t); }
+    }
+    const A = [], N = [];
+    let work = 0, open = 0;
+    while (queue.length) {
+      const t = queue.pop();
+      if (!hid(t) || (kept && kept[ix[t * 3]] && kept[ix[t * 3 + 1]] && kept[ix[t * 3 + 2]])) continue;
+      for (let e = 0; e < 3; e++) { const r = at(ix[t * 3 + e]); A[e] = r.slice(0, 3); N[e] = r.slice(3); }
+      let see = false;
+      for (let q = 0; q < SEEN.points && !see; q++) {
+        const w = q ? [0.15, 0.15, 0.15] : [1 / 3, 1 / 3, 1 / 3]; if (q) w[q - 1] = 0.7;
+        const p = [0, 1, 2].map(k => A[0][k] * w[0] + A[1][k] * w[1] + A[2][k] * w[2]), m = [0, 1, 2].map(k => N[0][k] * w[0] + N[1][k] * w[1] + N[2][k] * w[2]), l = Math.hypot(...m) || 1;
+        see = seenPast(shells, p[0], p[1], p[2], m[0] / l, m[1] / l, m[2] / l);
+      }
+      if (see) { open++; for (let e = 0; e < 3; e++) { const i = id[ix[t * 3 + e]]; if (kept?.[i]) continue; cov[i] = 0; show[i] = 1; for (const j of twins.get(i) || []) { cov[j] = 0; show[j] = 1; } } for (let e = 0; e < 3; e++) push(ix[t * 3 + e]); }
+      if ((++work & 63) === 0 && await stop()) return -1;
+    }
+    return open;
+  }
+  // SLEEVES. A loose sleeve under a slimmer one (a T-shirt's under a jacket's) hangs out through it. As far down the arm as
+  // an outer piece goes all the way round it (seen from its middle line, in steps, on ARM.full of ARM.sides sides), none of
+  // the sleeves under it is drawn, but for the last ARM.end, where a cuff looks out
+  const ARM = Object.freeze({step: 0.025, bins: 40, top: 0.15, sides: 8, full: 7, end: 0.03, bone: /_([LR])_(UpperArm|Forearm|Elbow|Bicep|Tricep|Wrist|Hand)/});
+  const armSides = new WeakMap();
+  // both arms at rest, shoulder, elbow and wrist, in the space the files share
+  function armsOf(base) {
+    if (base.sgArms) return base.sgArms;
+    const {THREE} = M, m4 = new THREE.Matrix4(), out = [];
+    let own = null;
+    base.root.traverse(o => { if (!own && o.isSkinnedMesh && o.skeleton.bones.some(b => b.name === 'SKEL_L_Hand')) own = o.skeleton; });
+    for (const s of own ? ['L', 'R'] : []) {
+      const at = ['UpperArm', 'Forearm', 'Hand'].map(n => own.bones.findIndex(b => b.name === `SKEL_${s}_${n}`));
+      if (at.every(i => i >= 0)) out.push(at.map(i => new THREE.Vector3().setFromMatrixPosition(m4.copy(own.boneInverses[i]).invert()).toArray()));
+    }
+    return (base.sgArms = out.length === 2 ? out : null);
+  }
+  // for each vertex which arm moves it: 1 the left, 2 the right, 0 neither
+  function armSide(m) {
+    const si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight');
+    if (!si || !sw || !m.skeleton) return null;
+    let out = armSides.get(si);
+    if (out) return out;
+    const side = m.skeleton.bones.map(b => ({L: 1, R: 2})[ARM.bone.exec(b.name)?.[1]] || 0);
+    out = new Uint8Array(si.count);
+    for (let i = 0; i < si.count; i++) {
+      const w = [0, 0, 0];
+      for (let k = 0; k < 4; k++) w[side[si.getComponent(i, k)] || 0] += sw.getComponent(i, k);
+      out[i] = w[1] > w[0] + w[2] ? 1 : w[2] > w[0] + w[1] ? 2 : 0;
+    }
+    armSides.set(si, out);
+    return out;
+  }
+  // how far down an arm a point lies, and on which side of its middle line
+  function downArm(arm, x, y, z) {
+    let near = Infinity, t = 0, side = 0, past = 0;
+    for (let k = 0; k < 2; k++) {
+      const [ax, ay, az] = arm[k], b = arm[k + 1], l = Math.hypot(b[0] - ax, b[1] - ay, b[2] - az), dx = (b[0] - ax) / l, dy = (b[1] - ay) / l, dz = (b[2] - az) / l;
+      const s = (x - ax) * dx + (y - ay) * dy + (z - az) * dz, c = k ? Math.max(s, 0) : Math.min(s, l), ox = x - ax - dx * c, oy = y - ay - dy * c, oz = z - az - dz * c, r = Math.hypot(ox, oy, oz);
+      if (r < near) {
+        // two directions across the arm: u level, w = d x u
+        const h = Math.hypot(dx, dy) || 1, ux = dy / h, uy = -dx / h, wx = -dz * uy, wy = dz * ux, wz = dx * uy - dy * ux;
+        near = r; t = past + c; side = Math.floor((Math.atan2(ox * wx + oy * wy + oz * wz, ox * ux + oy * uy) / (2 * Math.PI) + 1) * ARM.sides) % ARM.sides;
+      }
+      past += l;
+    }
+    return [t, side];
+  }
+  // from where to where along each arm the outer pieces go all the way round it: [[], [from, to], [from, to]]
+  function sleeves(shells, arms) {
+    const bins = [null, new Uint8Array(ARM.bins), new Uint8Array(ARM.bins)], N = 4;
+    for (const {ix, P, side: on} of shells) {
+      for (let t = 0; t < ix.length; t += 3) {
+        const s = on[ix[t]], a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+        if (!s || on[ix[t + 1]] !== s || on[ix[t + 2]] !== s) continue;
+        for (let u = 0; u <= N; u++) for (let v = 0; u + v <= N; v++) {
+          const p = u / N, q = v / N, r = 1 - p - q, [d, side] = downArm(arms[s - 1], P[a] * p + P[b] * q + P[c] * r, P[a + 1] * p + P[b + 1] * q + P[c + 1] * r, P[a + 2] * p + P[b + 2] * q + P[c + 2] * r);
+          if (d > 0) bins[s][Math.min(ARM.bins - 1, d / ARM.step | 0)] |= 1 << side;
+        }
+      }
+    }
+    const full = x => { let n = 0; for (; x; x &= x - 1) n++; return n >= ARM.full; };
+    return bins.map(b => {
+      if (!b) return [0, 0];
+      let i = 0;
+      while (i * ARM.step < ARM.top && !full(b[i])) i++;
+      const from = i * ARM.step;
+      while (i < ARM.bins && full(b[i])) i++;
+      return [from, i * ARM.step - ARM.end];
+    });
+  }
   async function coverAll() {
     const v = view, run = ++coverRun;
     if (!v?.base || !M) return;
@@ -1225,31 +1443,40 @@ export function create(ctx = {}) {
     const Rinv = v.base.root.matrixWorld.clone().invert();
     const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({slot: x, layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), meshes: meshesUnder(x.root, roots)}));
     const inner = [...pieces.flatMap(pc => pc.meshes.map(m => ({m, layer: pc.layer, self: pc}))), ...meshesUnder(v.base.root, roots).map(m => ({m, layer: m.userData.sgLayer, self: null, body: true}))];
-    const p = new THREE.Vector3(), mm = new THREE.Matrix4();
+    const p = new THREE.Vector3(), mm = new THREE.Matrix4(), arms = armsOf(v.base), rounds = new Map();
     let changed = false;
-    const put = (m, c) => { if (m.userData.sgCover !== c) { m.userData.sgCover = c; changed = true; } };
+    const put = (m, c, s = null) => { if (m.userData.sgCover !== c || (m.userData.sgShow || null) !== s) { m.userData.sgCover = c; m.userData.sgShow = s; changed = true; } };
     for (const it of inner) {
-      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer) && !(it.self && M.V.underLeg?.(pc.slot, it.self.slot, it.layer))).flatMap(pc => pc.meshes).filter(m => m.visible !== false && !seeThrough(m)) : [];
+      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer) && !(it.self && M.V.underLeg?.(pc.slot, it.self.slot, it.layer))).map(pc => pc.meshes.filter(m => m.visible !== false && !seeThrough(m))).filter(l => l.length) : [];
       if (!outers.length) { put(it.m, null); continue; }
-      const g = it.m.geometry, key = `${aid(g.getAttribute('position'))}|${it.body ? 'b' : ''}|${outers.map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}`;
-      let cov = coverCache.get(key);
+      const g = it.m.geometry, hide = it.m.userData.sgHide || null, key = `${aid(g.getAttribute('position'))}|${it.body ? 'b' : ''}|${outers.flat().map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}|${hide ? hide.join('') : ''}`;
+      let [cov, show] = coverCache.get(key) || [];
       if (!cov) {
         const shells = [];
-        for (const m of outers) { shells.push(shellOf(m, Rinv)); await slicer.yield(); if (run !== coverRun || v !== view) return; }
+        for (const l of outers) { shells.push(await shellOf(l, Rinv)); if (run !== coverRun || v !== view) return; }
         const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), ins = it.body ? g.getAttribute('sginset') : null;
         cov = new Uint8Array(pos.count);
+        show = new Uint8Array(pos.count);
+        const near = new Uint8Array(pos.count), kept = new Uint8Array(pos.count), mine = arms && !it.body && armSide(it.m), over = shells.map(S => S.key).join();
         if (!nor) { put(it.m, null); continue; }
+        if (mine && !rounds.has(over)) rounds.set(over, sleeves(shells, arms));
+        const on = mine && rounds.get(over);
         mm.multiplyMatrices(Rinv, it.m.matrixWorld);
         const nm = new THREE.Matrix3().getNormalMatrix(mm), nv = new THREE.Vector3();
         for (let i = 0; i < pos.count; i++) {
           if (ins && ins.getX(i) < 0.5) continue;
           p.fromBufferAttribute(pos, i).applyMatrix4(mm);
+          if (mine?.[i]) { const [d] = downArm(arms[mine[i] - 1], p.x, p.y, p.z), [from, to] = on[mine[i]]; if (d >= from && d < to) { cov[i] = kept[i] = 1; continue; } }
           nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-          for (const S of shells) { const c = covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z); if (c === 1) { cov[i] = 1; break; } if (c) cov[i] = c; }
+          for (const S of shells) { const c = covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z); if (byEdge) near[i] = 1; if (c === 1) { cov[i] = 1; break; } if (c) cov[i] = c; }
+          if (cov[i] !== 1) near[i] = 1;
           if ((i & 2047) === 2047) { await slicer.yield(); if (run !== coverRun || v !== view) return; }
         }
         if (ins) for (let i = 0; i < cov.length; i++) if (ins.getX(i) < 0.5) cov[i] = 2;     // hands and face stay
         closePatches(g, cov, (i, small) => { p.fromBufferAttribute(pos, i).applyMatrix4(mm); return shells.some(S => besideShell(S, p.x, p.y, p.z, it.body && !small ? PATCH.skin : PATCH.side)); });
+        // what shows past a hem that stands off, or under a patch closed too far, is drawn after all
+        const at = i => { p.fromBufferAttribute(pos, i).applyMatrix4(mm); nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); return [p.x, p.y, p.z, nv.x, nv.y, nv.z]; };
+        if (await openSeen(g, cov, hide, show, near, at, shells, async () => { await slicer.yield(); return run !== coverRun || v !== view; }, kept) < 0) return;
         // skin beside bare skin stays: a corset's rim is folded over, so the vertex under it looks covered from inside
         if (it.body) {
           const ix = g.userData.sgAll || g.index.array;
@@ -1260,9 +1487,9 @@ export function create(ctx = {}) {
           }
         }
         if (coverCache.size > 64) coverCache.delete(coverCache.keys().next().value);
-        coverCache.set(key, cov);
+        coverCache.set(key, [cov, show]);
       }
-      put(it.m, cov);
+      put(it.m, cov, show);
     }
     if (run !== coverRun || v !== view) return;
     coverBusy = false;
@@ -1288,6 +1515,7 @@ export function create(ctx = {}) {
   function layering() {
     const v = view;
     if (!v?.base) return;
+    if (live) earsUnder();
     const list = [], GEAR = 0.02;
     let gear = 0;
     for (const [id, s] of v.slots) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({plain: want.some(p => p.id === id && p.plain), thin: M.D.thin(pieceOf(id)), top: itemOf(id)?.part === 'top', gear: itemOf(id)?.part === 'accessory' && onTorso(s.root), on: M.D.thin(pieceOf(id)) ? [] : BODY_UNDER[itemOf(id)?.part] || [], cut: itemOf(id)?.part === 'bottom' || /[?&]src=lp&/.test(itemOf(id)?.m3d?.web || '') ? OTHER_CUT : 0, layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
@@ -1409,6 +1637,54 @@ export function create(ctx = {}) {
       r.updateMatrixWorld(true);
       if (strands) r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) { try { poseStrands(o); } catch (e) { emit('error', {module: NAME, code: 'hair-pose', detail: String(e?.message || e)}); } } });
     }
+    if (live) fall().catch(e => emit('error', {module: NAME, code: 'hair-fall', detail: String(e?.message || e)}));
+  }
+  // EXTRAS: long hair falls over the body as it stands and what it wears (viewer-fit.js drape), a slice at a time
+  let falling = 0, fallJob = 0, standing = null;
+  async function fall() {
+    const v = view, ver = stance.ver, {THREE, Ft} = M, todo = [], over = [], yieldFn = () => slicer.yield();
+    for (const [k, s] of v.slots) if (s.bound && !s.hidden && CLOTH.has((k === 'preview' ? itemOf(pv?.id) : slots.get(k.replace(/#hd$/, ''))?.item)?.part)) over.push([k, s]);
+    const key = `${ver}|${over.map(([k]) => k).sort().join()}|${over.some(([k]) => k === 'preview') ? pv?.id : ''}`;
+    for (const s of v.slots.values()) s.root?.traverse(o => {
+      const U = o.geometry?.userData, L = U?.sgLod;
+      if (o.userData?.sgHair === 'hair' && !o.userData.sgHidden && L && U.sgPosed === ver && U.sgFell !== key && L.seg * U.sgHairSegments / L.strands > Ft.FIT.falls) todo.push(o);
+    });
+    if (!todo.length) return;
+    const job = ++fallJob, gone = () => job !== fallJob || v !== view || !v.renderer || stance.ver !== ver;
+    falling = job;
+    try {
+      if (standing?.base !== v.base || standing.ver !== ver) standing = {base: v.base, ver, bare: Ft.headShape(THREE, v.base.root, M.L.isSkin, {posed: true, yieldFn}), key: '', shape: null};
+      const mine = standing, bare = await mine.bare, head = v.base.bones.get('SKEL_Head');
+      if (!bare || !head || gone()) return;
+      if (mine.key !== key) { mine.key = key; const meshes = []; for (const [, s] of over) s.root.traverse(o => { if (o.isSkinnedMesh && o.visible) meshes.push(o); }); mine.shape = meshes.length ? Ft.dressed(THREE, bare, meshes, {yieldFn}) : bare; }
+      const body = await mine.shape;
+      if (gone()) return;
+      const below = new THREE.Vector3().setFromMatrixPosition(head.matrixWorld).y - 0.02, back = new THREE.Matrix4();
+      let p = new Float32Array(0);
+      for (const o of todo) {
+        const U = o.geometry.userData, L = U.sgLod, ia = U.sgWhole.iA, P = ia.data.array, first = ia.offset || 0, e = o.matrixWorld.elements, b = back.copy(o.matrixWorld).invert().elements;
+        if (U.sgFell) { U.sgPosed = ''; poseStrands(o, true); }                          // (from the start again: other clothes)
+        U.sgFell = '-';
+        for (let n = 0; n < L.strands; n++) {
+          if (n % 1500 === 1499) { await slicer.yield(); if (gone()) return; }
+          const q0 = L.cum[n], m = L.cum[n + 1] - q0 + 1, end = first + (q0 + m - 2) * 6 + 3;
+          if (m < 3 || e[1] * P[end] + e[5] * P[end + 1] + e[9] * P[end + 2] + e[13] > below) continue;
+          if (p.length !== m * 3) p = new Float32Array(m * 3);
+          for (let i = 0; i < m; i++) {
+            const k = i ? first + (q0 + i - 1) * 6 + 3 : first + q0 * 6, x = P[k], y = P[k + 1], z = P[k + 2];
+            p[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; p[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; p[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+          }
+          if (!Ft.drape(p, body, below, (n * 0.61803398875) % 1)) continue;
+          for (let i = 0; i < m; i++) {
+            const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], X = b[0] * x + b[4] * y + b[8] * z + b[12], Y = b[1] * x + b[5] * y + b[9] * z + b[13], Z = b[2] * x + b[6] * y + b[10] * z + b[14];
+            if (i) { const k = first + (q0 + i - 1) * 6 + 3; P[k] = X; P[k + 1] = Y; P[k + 2] = Z; }
+            if (i < m - 1) { const k = first + (q0 + i) * 6; P[k] = X; P[k + 1] = Y; P[k + 2] = Z; }
+          }
+        }
+        ia.data.needsUpdate = true; U.sgFell = key;
+        v.render();
+      }
+    } finally { if (falling === job) falling = 0; }
   }
   // the body's vertices in the base's own space with their main bone, in 3 cm cells (made once per body)
   function bodyGrid() {
@@ -1454,12 +1730,12 @@ export function create(ctx = {}) {
     }
     return 'SKEL_Head';
   }
-  function poseStrands(o) {
+  function poseStrands(o, quiet = false) {
     const g = o.geometry, U = g.userData, {THREE} = M, v = view;
     if (U.sgPosed === stance.ver && U.sgPosedBase === v.base) return;
-    const ia = g.getAttribute('iA'), buf = ia.data, P = buf.array, W = g.getAttribute('iW')?.array;
+    const A = U.sgWhole || g.attributes, ia = A.iA, buf = ia.data, P = buf.array, W = A.iW?.array;
     if (!W) return;
-    const segs = Math.floor(P.length / 6);
+    const first = ia.offset || 0, segs = Math.min(W.length / 4, Math.floor((P.length - first) / 6));      // (the buffer holds one more at each end: viewer-hair.js)
     if (!U.sgBindP) U.sgBindP = P.slice();
     const B = U.sgBindP;
     // the mesh in its slot root's space (the slot root sits at the model's origin, as the files are made)
@@ -1473,7 +1749,7 @@ export function create(ctx = {}) {
       let cur = 0;
       for (let s = 0; s < segs; s++) {
         if (s === 0 || W[s * 4 + 2] === 0) {
-          q.set(B[s * 6], B[s * 6 + 1], B[s * 6 + 2]).applyMatrix4(rel);
+          q.set(B[first + s * 6], B[first + s * 6 + 1], B[first + s * 6 + 2]).applyMatrix4(rel);
           const n = nearestBone(G, q.x, q.y, q.z);
           let id = ix.get(n);
           if (id == null) { id = names.length; names.push(n); ix.set(n, id); }
@@ -1492,7 +1768,7 @@ export function create(ctx = {}) {
       return relInv.clone().multiply(Sinv).multiply(b.matrixWorld).multiply(b0.clone().invert()).multiply(rel);
     });
     for (let s = 0; s < segs; s++) {
-      const e = T[U.sgSegBone[s]].elements, k = s * 6;
+      const e = T[U.sgSegBone[s]].elements, k = first + s * 6;
       for (let h = 0; h < 6; h += 3) {
         const x = B[k + h], y = B[k + h + 1], z = B[k + h + 2];
         P[k + h] = e[0] * x + e[4] * y + e[8] * z + e[12];
@@ -1500,7 +1776,7 @@ export function create(ctx = {}) {
         P[k + h + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
       }
     }
-    buf.needsUpdate = true;
+    if (!quiet) { buf.needsUpdate = true; U.sgFell = ''; }
     o.frustumCulled = false;
     U.sgPosed = stance.ver; U.sgPosedBase = v.base;
   }
@@ -1645,6 +1921,7 @@ export function create(ctx = {}) {
       if (!r) { unpin(e.key); return; }
       const old = base;
       base = {key: e.key, tier: j.tier, uniforms: U, src: C.base};
+      putBrows(e);
       afterChange();
       await crossFade([U], [old.uniforms]);
       v.dropMeshes(r.old);
@@ -1860,16 +2137,18 @@ export function create(ctx = {}) {
     if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1.6, 1.75, 0.4));
     return box;
   }
-  // the share of the view the camera bar and the top marks cover
-  function insets() {
+  // the share of the view the camera bar and the top marks cover (name: the preset to be framed)
+  function insets(name) {
     const H = dom.canvas?.clientHeight || 0;
     if (!H) return {bottom: 0, top: 0};
     const bar = dom.view?.querySelector('.wdx-cams')?.offsetHeight || 0;
     // EXTRAS (Vice Versa only): where the view is the whole window (ui/extras-wardrobe.css), the page's titles lie over its
-    // top and the outfit over its foot
+    // top and the outfit over its foot. A portrait runs on past the foot of the window, as a picture of a person does
     if (typeof document !== 'undefined' && document.body?.classList.contains('vv-room')) {
-      const r = dom.canvas.getBoundingClientRect(), t = document.querySelector('.wdx-bar')?.getBoundingClientRect(), c = dom.view?.querySelector('.wdx-cams')?.getBoundingClientRect();
-      return {top: Math.min(0.3, Math.max(0, (t?.top || 0) - r.top) / H), bottom: Math.min(0.4, Math.max(0, r.bottom - (c?.top || r.bottom) + 6) / H)};
+      const r = dom.canvas.getBoundingClientRect(), at = q => document.querySelector(q)?.getBoundingClientRect(), bar = at('.wdx-bar'), who = at('.wdx-bar .wdx-chars-b') || at('.wdx-bar .wdx-who');
+      const portrait = ['three-quarter', 'upper'].includes(name), beside = who && who.right < r.left + r.width / 2 - H * (name === 'face' ? 0.24 : name === 'upper' ? 0.13 : 0.08);
+      const top = bar ? (beside ? bar.top - 8 : bar.bottom + 6) - r.top : 0, foot = portrait ? 0 : r.bottom - (at('.wdx-wearbox')?.top || r.bottom);
+      return {top: Math.min(0.3, Math.max(0, top) / H), bottom: Math.min(0.4, Math.max(0, foot) / H)};
     }
     return {bottom: Math.min(0.3, bar / H), top: Math.min(0.08, (H < 440 ? 24 : 40) / H)};
   }
@@ -1895,7 +2174,7 @@ export function create(ctx = {}) {
     const {THREE, C: Cm} = M;
     const at = n => { const b = view.base?.bones.get(n); return b ? b.getWorldPosition(new THREE.Vector3()) : null; };
     if (own) return ownView(at);
-    return Cm.presetView(THREE, name, {at, box: bodyBox(), fov: view.camera.fov, aspect: view.camera.aspect, side: cam.side, inset: insets()});
+    return Cm.presetView(THREE, name, {at, box: bodyBox(), fov: view.camera.fov, aspect: view.camera.aspect, side: cam.side, inset: insets(name)});
   }
   function camera(name, {instant = false} = {}) {
     if (name === 'reset') name = 'three-quarter';
@@ -2195,7 +2474,7 @@ export function create(ctx = {}) {
     const tiers = new Set([base?.tier, ...[...slots.values()].map(s => s.tier)].filter(Boolean));
     return {fps: perf.draws.filter(x => performance.now() - x < 1000).length, frameMs: f.ms || 0, drawCalls: f.calls || 0, triangles: f.triangles || 0,
       gpuBytes: view ? perf.bytes : 0, hd: {...hd}, tier: tiers.size > 1 ? 'mixed' : [...tiers][0] || 'web', quality, cache: cache ? {bytes: cache.bytes, entries: cache.size} : null,
-      covering: culling || coverBusy || !!coverTimer, queue: queue?.stats() || null, slicer: slicer?.stats() || null, hdJobs: [...hdJobs.values()].map(j => `${j.key}:${j.tier}:${j.state}`),
+      covering: culling || coverBusy || !!coverTimer || !!falling, queue: queue?.stats() || null, slicer: slicer?.stats() || null, hdJobs: [...hdJobs.values()].map(j => `${j.key}:${j.tier}:${j.state}`),
       still: live ? {passes: live.film.count, of: live.film.max, ms: Math.round(live.film.watch.ms * 10) / 10, size: live.film.size, lamps: live.lamps.lamps.length, waiting: live.lamps.waiting, cloth: live.tiles.waiting()} : still.obj ? {passes: still.obj.count, of: still.obj.max} : null, pose: armsOut ? 'bind' : stance.key || 'bind',
       // 1.62.0: the idle animation (on: the switch; active: moving now; fps: its frame rate; holds: photos and pictures)
       idle: {on: idle.on && !calm(), active: idle.active, amp: Math.round(idle.amp * 100) / 100, fps: idle.fps, gap: M ? Math.round(view ? idleGap() : 0) : 0, cost: Math.round(idle.cost * 10) / 10, holds: idle.holds,

@@ -55,7 +55,7 @@ console.log(JSON.stringify({far: H.lodShare(0.15), one: H.lodShare(H.LOD.px), ne
         with Sandbox() as d:
             out = node(GROOM % url('viewer-hair.js') + '''
 const m = await H.buildHair(THREE, groom(4000, 'hair_0', 'hair'), {shared, tier: 'hdp'});
-const g = m.geometry, L = g.userData.sgLod, W = g.getAttribute('iW').array, P = g.getAttribute('iA').data.array;
+const g = m.geometry, L = g.userData.sgLod, W = g.getAttribute('iW').array, P = g.getAttribute('iA').data.array.subarray(6);     // (one piece ahead of the first: the point before it)
 // every strand still whole: its segments together, root first (t = 0), each starting where the last one ended
 let whole = true, starts = 0;
 for (let n = 0; n < L.strands; n++) {

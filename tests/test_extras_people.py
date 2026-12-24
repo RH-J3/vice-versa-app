@@ -1,0 +1,202 @@
+# Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+"""Vice Versa's own parts of the 3D stage: one garment over another (viewer.js coverAll, viewer3d.js cull), the way the
+bumps of a cloth are lit (viewer-look.js fixTangents), hair that lies on the head and falls over the shoulders
+(viewer-fit.js), grown eyebrows (viewer-brow.js) and which fabric a piece is made of (viewer-cloth.js). Made-up shapes
+only, in Node with the page's own three.js; no page, no graphics card."""
+import unittest
+
+from test_wardrobe3d_viewer import NODE, OURS, UI, WD, Sandbox, node, url
+
+COVER = '''
+globalThis.window = globalThis; globalThis.location = {href: 'http://127.0.0.1/', origin: 'http://127.0.0.1'};
+const THREE = await import('three'), V = await import('./viewer3d.js'), fs = await import('node:fs');
+const src = fs.readFileSync(new URL(%s), 'utf8'), a0 = src.indexOf('  const COVER = Object.freeze'), a1 = src.indexOf('  async function coverAll()'), a2 = src.indexOf('\\n  }\\n', a1) + 5;
+const make = new Function('M', 'abortErr', 'slicer', 'emit', 'NAME', 'isAbort', `let view = null; ${src.slice(a0, a2)}; return {coverAll, set(v) { view = v; }};`);
+const bones = ['SKEL_Pelvis', 'SKEL_L_UpperArm', 'SKEL_L_Forearm', 'SKEL_L_Hand', 'SKEL_R_UpperArm', 'SKEL_R_Forearm', 'SKEL_R_Hand'];
+const at = [[0, 0, 0], [0.2, 0.5, 0], [0.5, 0.5, 0], [0.75, 0.5, 0], [-0.2, 0.5, 0], [-0.5, 0.5, 0], [-0.75, 0.5, 0]];
+const skeleton = {bones: bones.map(name => ({name})), boneInverses: at.map(p => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]))};
+// a tube of rings round a line: r wide, from s0 to s1 along it, open between the angles gap; reg(s, angle): its region
+function tube({r, s0, s1, axis = 'y', gap = null, reg = () => 0, bone = 0, n = 36, rows = 24, layer = '', off = [0, 0, 0]}) {
+  const P = [], N = [], R = [], I = [], S = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
+    const t = gap ? gap[1] + (gap[0] + 2 * Math.PI - gap[1]) * i / n : 2 * Math.PI * i / n, s = s0 + (s1 - s0) * j / rows, c = Math.cos(t), d = Math.sin(t), R0 = typeof r === 'function' ? r(s) : r;
+    P.push(...(axis === 'y' ? [R0 * d, s, R0 * c] : [s, R0 * d, R0 * c]).map((x, k) => x + off[k])); N.push(...(axis === 'y' ? [d, 0, c] : [0, d, c])); R.push(reg(s, t), 0, 0, 0); S.push(s);
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; I.push(...(axis === 'y' ? [a, b, c, b, d, c] : [a, c, b, b, c, d])); }
+  const g = new THREE.BufferGeometry(), v = P.length / 3;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color_1', new THREE.BufferAttribute(new Uint8Array(R), 4, true)); g.setIndex(I);
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({length: v}, () => [bone, 0, 0, 0]).flat(), 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({length: v}, () => [1, 0, 0, 0]).flat(), 4));
+  const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial()); o.isSkinnedMesh = true; o.skeleton = skeleton; o.userData.sgLayer = layer; o.userData.along = S; return o;
+}
+const group = (...l) => { const g = new THREE.Group(); g.add(...l); return g; };
+// what is still drawn of a mesh: the middle of each triangle
+const left = o => { const g = o.geometry, p = g.getAttribute('position'), k = o.visible ? g.userData.sgCount ?? g.index.count : 0, out = []; for (let t = 0; t < k; t += 3) out.push([0, 1, 2].map(c => (p.getComponent(g.index.array[t], c) + p.getComponent(g.index.array[t + 1], c) + p.getComponent(g.index.array[t + 2], c)) / 3)); return out; };
+async function wear(body, slots) {
+  const v = {base: {root: body}, slots: new Map(Object.entries(slots)), render() {}, cull(d) { V.Viewer.prototype.cull.call(v, d); }};
+  const C = make({THREE, V: {underLeg: () => false}}, () => new Error('abort'), {yield: async () => {}}, (...a) => { throw new Error(JSON.stringify(a)); }, 'viewer', () => false);
+  C.set(v); v.cull(false); await C.coverAll(); return v;
+}
+''' % url('viewer.js')
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
+class Layers(unittest.TestCase):
+    def test_a_hem_hides_what_lies_under_it_and_no_more(self):
+        with Sandbox() as d:
+            out = node(COVER + '''
+const skin = tube({r: 0.1, s0: 0, s1: 1, rows: 100, layer: 'b'}), top = tube({r: 0.112, s0: 0.5, s1: 1, rows: 50});
+// one that stands off at the hem, like a loose shirt's: more of the skin behind it can be seen from below
+const skin2 = tube({r: 0.1, s0: 0, s1: 1, rows: 100, layer: 'b'}), loose = tube({r: s => 0.112 + 0.05 * Math.max(0, 0.6 - s) / 0.1, s0: 0.5, s1: 1, rows: 50});
+await wear(group(skin), {top: {root: group(top), layer: 't', hides: [['b', '2']]}});
+await wear(group(skin2), {top: {root: group(loose), layer: 't', hides: [['b', '2']]}});
+const all = l => l.map(p => p[1]);
+console.log(JSON.stringify({under: all(left(skin)).filter(y => y > 0.56 && y < 0.9).length, bare: all(left(skin)).filter(y => y < 0.49).length, high: [left(skin), left(skin2)].map(l => Math.max(...all(l).filter(y => y < 0.75)))}));''', cwd=d)
+        self.assertEqual(out['under'], 0, 'skin well under the top is not drawn, so it cannot come through')
+        self.assertEqual(out['bare'], 49 * 36 * 2, 'all the skin below the hem is')
+        self.assertGreater(out['high'][1], out['high'][0] + 0.01, 'a hem that stands off shows more of what is behind it')
+
+    def test_what_an_open_jacket_shows_stays(self):
+        with Sandbox() as d:
+            out = node(COVER + '''
+// the game's mask takes the whole shirt away (region 1) under a jacket that is open in front (angle 0 is the front)
+const shirt = tube({r: 0.1, s0: 0, s1: 1, layer: 's', reg: () => 1}), jacket = tube({r: 0.115, s0: 0, s1: 1, gap: [-0.9, 0.9]});
+const mask = '1', v = await wear(group(tube({r: 0.05, s0: 0, s1: 1})), {shirt: {root: group(shirt), layer: 's', hides: []}, jacket: {root: group(jacket), layer: 'j', hides: [['s', mask]]}});
+const l = left(shirt), side = p => Math.abs(Math.atan2(p[0], p[2]));
+// the same without the look past the jacket's edges: nothing left
+shirt.userData.sgShow = shirt.userData.sgCover = null; v.cull(false);
+console.log(JSON.stringify({front: l.filter(p => side(p) < 0.75).length, back: l.filter(p => side(p) > 1.5 && p[1] > 0.1 && p[1] < 0.9).length, before: left(shirt).length}));''', cwd=d)
+        self.assertGreater(out['front'], 24 * 6 * 2, 'the shirt shows in the open front')
+        self.assertEqual(out['back'], 0, 'and not through the back')
+        self.assertEqual(out['before'], 0)
+
+    def test_a_wide_sleeve_stays_inside_a_slim_one(self):
+        with Sandbox() as d:
+            out = node(COVER + '''
+const sleeve = (r, s0, s1, bone, o = {}) => tube({r, s0, s1, axis: 'x', bone, off: [0, 0.5, 0], ...o});
+const tee = sleeve(0.09, 0.22, 0.42, 1, {layer: 's'}), long = sleeve(0.09, 0.22, 0.74, 1, {layer: 's'}), coat = sleeve(0.06, 0.2, 0.7, 1), vest = tube({r: 0.15, s0: 0, s1: 0.5});
+const body = () => group(tube({r: 0.05, s0: 0, s1: 1})), hides = [['s', '2']];
+await wear(body(), {tee: {root: group(tee), layer: 's', hides: []}, coat: {root: group(coat), layer: 'j', hides}});
+await wear(body(), {tee: {root: group(long), layer: 's', hides: []}, coat: {root: group(coat), layer: 'j', hides}});
+const cuff = left(long).map(p => p[0]);
+const free = sleeve(0.09, 0.22, 0.42, 1, {layer: 's'});
+await wear(body(), {tee: {root: group(free), layer: 's', hides: []}, vest: {root: group(vest), layer: 'j', hides}});
+console.log(JSON.stringify({tee: left(tee).length, cuff: [cuff.length, Math.min(...cuff)], free: left(free).length, all: free.geometry.index.count / 3}));''', cwd=d)
+        self.assertEqual(out['tee'], 0, 'a wide short sleeve does not hang out through the sleeve over it')
+        self.assertGreater(out['cuff'][0], 0, 'a longer one looks out at the end')
+        self.assertGreater(out['cuff'][1], 0.63)
+        self.assertEqual(out['free'], out['all'], 'under a vest it is all there')
+
+    def test_mostly_hidden_goes_whole_counted_over_all_its_meshes(self):
+        with Sandbox() as d:
+            out = node(COVER + '''
+const run = (rowsA, rowsB, show) => {
+  const a = tube({r: 0.1, s0: 0, s1: 1, rows: rowsA, layer: 's', reg: () => 1}), b = tube({r: 0.1, s0: 1, s1: 2, rows: rowsB, layer: 's', reg: () => 2});
+  if (show) for (const o of [a, b]) o.userData.sgShow = new Uint8Array(o.geometry.getAttribute('position').count).fill(show === 'some' ? 0 : 1);
+  V.Viewer.prototype.cull.call({base: {root: new THREE.Group()}, slots: new Map([['s', {root: group(a, b), hides: []}], ['j', {root: new THREE.Group(), hides: [['s', '1']]}]]), render() {}}, false);
+  return [left(a).length > 0, left(b).length > 0];
+};
+console.log(JSON.stringify([run(4, 10), run(10, 4), run(10, 4, 'some'), run(10, 4, 'all')]));''', cwd=d)
+        self.assertEqual(out[0], [False, True], 'a mesh of a piece that goes does not take the rest with it')
+        self.assertEqual(out[1], [False, False], 'a piece that is mostly gone goes whole')
+        self.assertEqual(out[2], [False, True], 'not once it was looked at: what is left can be seen')
+        self.assertEqual(out[3], [True, True])
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
+class Bumps(unittest.TestCase):
+    def test_tangents_follow_the_picture(self):
+        with Sandbox() as d:
+            out = node('''
+const THREE = await import('three');
+const L = await import(%s);
+// two squares facing the front; the picture's right is +x, its top is up (glTF: v runs down)
+const sheet = (t, repeat = [1, 1]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); if (t) g.setAttribute('tangent', new THREE.Float32BufferAttribute([t, t, t, t].flat(), 4));
+  const map = new THREE.Texture(); map.repeat.set(...repeat); return new THREE.Mesh(g, new THREE.MeshStandardMaterial({normalMap: map})); };
+const frame = o => { const a = o.geometry.getAttribute('tangent'); if (!a) return null; const t = [a.getX(0), a.getY(0), a.getZ(0)], w = a.getW(0); return [...t.map(x => Math.round(x)), ...new THREE.Vector3(0, 0, 1).cross(new THREE.Vector3(...t)).multiplyScalar(w).toArray().map(x => Math.round(x))]; };
+const run = o => { const g = new THREE.Group(); g.add(o); const n = L.fixTangents(THREE, g); return [n, L.fixTangents(THREE, g), frame(o)]; };
+console.log(JSON.stringify({right: run(sheet([1, 0, 0, 1])), down: run(sheet([1, 0, 0, -1])), back: run(sheet([-1, 0, 0, -1])), both: run(sheet([-1, 0, 0, 1])), none: run(sheet(null)), mirrored: run(sheet([1, 0, 0, 1], [-1, 1]))}));''' % url('viewer-look.js'), cwd=d)
+        up = [1, 0, 0, 0, 1, 0]
+        self.assertEqual(out['right'], [0, 0, up], 'a right one stays as it is')
+        for k in ('down', 'back', 'both'):
+            self.assertEqual(out[k], [1, 0, up], k)
+        self.assertEqual(out['none'], [0, 0, None], 'a piece without tangents gets them from the page')
+        self.assertEqual(out['mirrored'][2], [-1, 0, 0, 0, 1, 0], 'a picture laid on mirrored')
+
+    def test_both_viewers_set_them_right(self):
+        for f in (WD / 'viewer.js', UI / 'body-preview.js'):
+            self.assertRegex(f.read_text('utf-8'), r'fixNormals\([^\n]+\n\s*(L|look)\.fixTangents\(THREE, obj\);')
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
+class Hair(unittest.TestCase):
+    HEAD = '''
+const THREE = await import('three');
+const F = await import(%s);
+// a head (a ball) on a neck and shoulders (a wide ball under it), skin all over
+const ball = (r, y, squash = 1) => { const g = new THREE.SphereGeometry(r, 64, 48); g.scale(1, squash, 1); g.translate(0, y, 0); g.computeVertexNormals(); const o = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({name: 'skin'})), b = new THREE.Bone(); o.add(b); o.updateMatrixWorld(true); o.bind(new THREE.Skeleton([b])); return o; };
+const root = new THREE.Group(); root.add(ball(0.1, 0.6), ball(0.17, 0.33, 0.6)); root.updateMatrixWorld(true);
+const head = await F.headShape(THREE, root, m => m.name === 'skin');
+const dist = p => head.at(p[0], p[1], p[2]);
+''' % url('viewer-fit.js')
+
+    def test_strands_come_out_of_the_skin(self):
+        with Sandbox() as d:
+            out = node(self.HEAD + '''
+// twenty strands from the top of the head down its side, running 8 mm inside it half way
+const strands = []; for (let k = 0; k < 20; k++) { const a = k / 20 * 2 * Math.PI, s = []; for (let i = 0; i <= 16; i++) { const t = 0.15 + i / 16 * 1.5, r = 0.1 + 0.002 - 0.01 * Math.sin(Math.PI * i / 16); s.push(r * Math.sin(t) * Math.cos(a), 0.6 + r * Math.cos(t), r * Math.sin(t) * Math.sin(a)); } strands.push({p: Float32Array.from(s), r: k / 20}); }
+const points = l => l.flatMap(({p}) => Array.from({length: p.length / 3}, (_, i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]])), deep = l => Math.min(...points(l).map(dist)), was = deep(strands), keep = strands.map(s => s.p.slice(0, 3));
+F.settleHair(strands, head);
+console.log(JSON.stringify({was, now: deep(strands), roots: Math.max(...strands.map((s, i) => Math.hypot(...keep[i].map((x, k) => x - s.p[k])))), far: Math.max(...points(strands).map(dist))}));''', cwd=d)
+        self.assertLess(out['was'], -0.005)
+        self.assertGreater(out['now'], -0.0015, 'no strand runs under the skin (only its root sits in it)')
+        self.assertLess(out['roots'], 0.004, 'they still start where they grew')
+        self.assertLess(out['far'], 0.02, 'and lie on the head')
+
+    def test_brows_and_which_fabric(self):
+        with Sandbox() as d:
+            out = node('''
+const THREE = await import('three');
+const B = await import(%s), C = await import(%s);
+// a flat face in front, its picture 1 mm to 4 dots, with a dark band painted where each brow is
+const S = 512, W = 0.16, H = 0.16, x0 = -0.08, y0 = 0.54, g = new THREE.PlaneGeometry(W, H, 40, 40); g.translate(0, y0 + H / 2, 0.1);
+const uv = g.getAttribute('uv'); for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+const map = new THREE.Texture({width: S, height: S}), o = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({map, name: 'skin'})), b = new THREE.Bone(); o.add(b); o.updateMatrixWorld(true); o.bind(new THREE.Skeleton([b]));
+const root = new THREE.Group(); root.add(o);
+const dots = paint => (m, x, y, w, h) => { const out = new Uint8ClampedArray(w * h * 4); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const X = Math.abs(x0 + (x + i) / S * W), Y = y0 + H - (y + j) / S * H, on = paint && X > 0.016 && X < 0.054 && Math.abs(Y - 0.622) < 0.0035; out.set(on ? [70, 55, 50, 255] : [190, 150, 130, 255], (j * w + i) * 4); } return out; };
+const hairs = await B.growBrows(THREE, root, m => m.name === 'skin', {dots: dots(true)}), none = await B.growBrows(THREE, root, m => m.name === 'skin', {dots: dots(false)});
+const p = hairs.children[0].geometry.getAttribute('position'), box = new THREE.Box3().setFromBufferAttribute(p);
+let left = 0; for (let i = 0; i < p.count; i++) if (p.getX(i) < 0) left++;
+console.log(JSON.stringify({none: none === null, left: left / p.count, x: [box.min.x, box.max.x], y: [box.min.y, box.max.y], z: [box.min.z, box.max.z], slot: hairs.children[0].userData.slot,
+  fabric: [{part: 'legs', name: 'Denim Cutoffs', colour: 'Black Acid Wash'}, {part: 'legs', name: 'Denim Cutoffs', colour: 'Blue'}, {part: 'feet', name: 'Denim Boots', colour: 'Acid'}, {part: 'neck', name: 'Leather Cord'}, null].map(C.fabricOf),
+  metal: [C.isMetal({part: 'neck'}, {r: 0.8, g: 0.6, b: 0.2}), C.isMetal({part: 'top'}, {r: 0.8, g: 0.6, b: 0.2}), C.isMetal({part: 'neck'}, {r: 0.05, g: 0.05, b: 0.05})], tiles: Object.entries(C.FABRICS).map(([k, f]) => f.of || k)}));''' % (url('viewer-brow.js'), url('viewer-cloth.js')), cwd=d)
+        self.assertTrue(out['none'], 'no painted brows, none grown')
+        self.assertAlmostEqual(out['left'], 0.5, delta=0.1, msg='one on each side')
+        self.assertEqual(out['slot'], 'brows')
+        self.assertGreater(out['x'][0], -0.066)
+        self.assertLess(out['x'][1], 0.066)
+        self.assertGreater(out['y'][0], 0.61)
+        self.assertLess(out['y'][1], 0.636)
+        self.assertGreater(out['z'][0], 0.0995, 'on the skin, their roots just in it')
+        self.assertLess(out['z'][1], 0.1015)
+        self.assertEqual(out['fabric'][:2], ['acid', 'denim'])
+        self.assertNotIn(out['fabric'][2], ('acid', 'denim'), 'boots are not made of the fabric in their name')
+        self.assertEqual(out['fabric'][3:], ['', ''])
+        self.assertEqual(out['metal'], [True, False, False])
+        for f in out['tiles']:
+            self.assertTrue((UI / 'cloth' / f'{f}.webp').is_file(), f)
+
+
+class Files(unittest.TestCase):
+    def test_our_files_keep_the_rules(self):
+        for name in OURS:
+            src = (WD / name).read_text('utf-8')
+            with self.subTest(name):
+                self.assertTrue(src.startswith('// Save Garage - Copyright (C) 2026 NotHGM'))
+                self.assertNotRegex(src, r'(?m)^\s*import\s', 'only import() inside functions')
+                self.assertNotRegex(src, r'\bnew\s+(Shared)?Worker\b|serviceWorker|WebAssembly|\beval\s*\(|new\s+Function\b')
+                self.assertNotIn('\u2014', src)
+
+
+if __name__ == '__main__':
+    unittest.main()

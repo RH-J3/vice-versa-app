@@ -68,6 +68,7 @@ export function pieceUniforms(THREE, {scalp = false} = {}) {
 }
 // the skin's wrap width per colour channel (red light travels furthest)
 export const SKIN_WRAP = Object.freeze([0.3, 0.14, 0.1]);
+export const COAT_WRAP = Object.freeze([0.2, 0.13, 0.1]);      // (EXTRAS: the same under lamps with a size, which soften an edge themselves)
 
 // a mesh material patched with the piece's uniforms (and the skin's light when skin): compiled once per kind and shared
 export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
@@ -202,6 +203,57 @@ export function fixNormals(root, greenUp) {
     }
   });
   return n;
+}
+
+// the tangents of the full-detail clothes are the game's own: their bitangent runs down the picture, while a glTF normal
+// map's green points up it, and in places both directions are back to front. Folds, seams and hems were lit from the wrong
+// side. Made again from the surface where more than a few are off: the tangent along the picture's right, the bitangent up
+// it. Answers how many meshes changed
+export function fixTangents(THREE, root) {
+  let changed = 0;
+  root.traverse(o => {
+    const g = o.geometry, map = [].concat(o.material || []).find(m => m?.normalMap)?.normalMap, was = map && g?.getAttribute?.('tangent');
+    const p = was && g.getAttribute('position'), nor = was && g.getAttribute('normal'), uv = was && g.getAttribute(map.channel ? `uv${map.channel}` : 'uv');
+    if (!was || !nor || !uv || g.userData.sgTangents) return;
+    g.userData.sgTangents = true;
+    if (map.matrixAutoUpdate) map.updateMatrix();
+    const n = p.count, m = map.matrix.elements, ix = g.index?.array, count = ix ? ix.length : n, P = new Float64Array(n * 3), U = new Float64Array(n * 2), T = new Float64Array(n * 3), B = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const u = uv.getX(i), v = uv.getY(i);
+      P[i * 3] = p.getX(i); P[i * 3 + 1] = p.getY(i); P[i * 3 + 2] = p.getZ(i);
+      U[i * 2] = m[0] * u + m[3] * v; U[i * 2 + 1] = m[1] * u + m[4] * v;
+    }
+    const at = k => (ix ? ix[k] : k), t = [0, 0, 0], b = [0, 0, 0];
+    let off = 0, all = 0;
+    for (let k = 0; k + 2 < count; k += 3) {
+      const i = at(k), j = at(k + 1), l = at(k + 2), u1 = U[j * 2] - U[i * 2], v1 = U[j * 2 + 1] - U[i * 2 + 1], u2 = U[l * 2] - U[i * 2], v2 = U[l * 2 + 1] - U[i * 2 + 1], det = u1 * v2 - u2 * v1;
+      if (Math.abs(det) < 1e-14) continue;
+      let tt = 0, bb = 0, x = 0, y = 0;
+      for (let c = 0; c < 3; c++) {
+        const e = P[j * 3 + c] - P[i * 3 + c], f = P[l * 3 + c] - P[i * 3 + c];
+        t[c] = (e * v2 - f * v1) / det; b[c] = (e * u2 - f * u1) / det;                      // (up the picture: against v)
+        tt += t[c] * t[c]; bb += b[c] * b[c]; x += e * e; y += f * f;
+      }
+      if (!(tt > 0) || !(bb > 0)) continue;
+      const w = Math.sqrt(x * y), a = w / Math.sqrt(tt), d = w / Math.sqrt(bb);
+      for (const q of [i, j, l]) for (let c = 0; c < 3; c++) { T[q * 3 + c] += t[c] * a; B[q * 3 + c] += b[c] * d; }
+    }
+    const out = new Int16Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i), k = i * 3, s = nx * T[k] + ny * T[k + 1] + nz * T[k + 2];
+      let x = T[k] - nx * s, y = T[k + 1] - ny * s, z = T[k + 2] - nz * s, r = Math.hypot(x, y, z);
+      const fx = was.getX(i), fy = was.getY(i), fz = was.getZ(i), fw = was.getW(i);
+      if (!(r > 1e-12)) { x = fx; y = fy; z = fz; r = Math.hypot(x, y, z) || 1; }              // (no picture there: as it was)
+      x /= r; y /= r; z /= r;
+      const up = (a, c, e, h) => ((ny * e - nz * c) * B[k] + (nz * a - nx * e) * B[k + 1] + (nx * c - ny * a) * B[k + 2]) * h, w = up(x, y, z, 1) < 0 ? -1 : 1;
+      if (B[k] || B[k + 1] || B[k + 2]) { all++; if (x * fx + y * fy + z * fz < 0 || up(fx, fy, fz, fw) < 0) off++; }
+      out[i * 4] = Math.round(x * 32767); out[i * 4 + 1] = Math.round(y * 32767); out[i * 4 + 2] = Math.round(z * 32767); out[i * 4 + 3] = w * 32767;
+    }
+    if (off * 50 <= all) return;
+    g.setAttribute('tangent', new THREE.BufferAttribute(out, 4, true));
+    changed++;
+  });
+  return changed;
 }
 
 // the body's skin meshes meet at the neck, wrists and ankles at duplicated vertices: each such vertex takes the mean of

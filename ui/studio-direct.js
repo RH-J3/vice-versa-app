@@ -167,7 +167,7 @@ function hairOf(o, used) {
   used.add(key);
   const had = cache.get(key);
   if (had) return had;
-  const A = g.attributes, all = A.iA.data.count, cum = g.userData?.sgLod?.cum;
+  const A = g.userData?.sgWhole || g.attributes, all = g.userData?.sgHairSegments || A.iA.data.count, cum = g.userData?.sgLod?.cum;
   let n = all;
   if (n > HAIR_MOST) { n = HAIR_MOST; if (cum?.length > 1) { let i = 1; while (i < cum.length - 1 && cum[i + 1] <= HAIR_MOST) i++; n = cum[i]; } }
   const wide = 1.5 * Math.min(2.2, Math.sqrt(all / n) * Math.sqrt(g.userData?.sgLod?.K || 1)) * (o.userData.sgHair === 'hair' ? 1 : 0.7);

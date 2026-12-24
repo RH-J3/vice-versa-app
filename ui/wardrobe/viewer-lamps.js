@@ -111,11 +111,16 @@ void main() {
   s += ( at( u + dir * 5.2922 ) + at( u - dir * 5.2922 ) ) * 0.0308;
   gl_FragColor = vec4( s, 0.0, 1.0 );
 }`;
-// the floor: only the shade of who stands on it
-const FLOOR_VS = 'varying vec3 vP; varying vec2 vU; void main() { vec4 p = modelViewMatrix * vec4( position, 1.0 ); vP = p.xyz; vU = uv - 0.5; gl_Position = projectionMatrix * p; }';
+// the floor: only the shade of who stands on it. The lamps' shadows, and round each shoe what it takes from the light of
+// the whole room: all but black in the crack under its edge, gone a hand's width away
+const FLOOR_VS = 'varying vec3 vP; varying vec2 vU, vW; void main() { vec4 w = modelMatrix * vec4( position, 1.0 ), p = viewMatrix * w; vP = p.xyz; vW = w.xz; vU = uv - 0.5; gl_Position = projectionMatrix * p; }';
 const FLOOR_FS = `#include <common>
 ${PARS}
-uniform float dark; uniform vec3 up; varying vec3 vP; varying vec2 vU;
+uniform float dark; uniform vec3 up; uniform vec4 sole[ 2 ]; uniform vec2 press; varying vec3 vP; varying vec2 vU, vW;
+float under( vec4 s, float k ) {
+  vec2 a = vW - s.xy, e = s.zw - s.xy; float d = max( length( a - e * clamp( dot( a, e ) / max( dot( e, e ), 1e-6 ), 0.0, 1.0 ) ) - 0.03, 0.0 );
+  return 1.0 - k * ( 0.7 * exp( - d / 0.024 ) + 0.28 * exp( - d * d / 0.022 ) );
+}
 void main() {
   float a = 0.0, b = 0.0;
   for ( int i = 0; i < SG_LAMPS; i ++ ) {
@@ -124,7 +129,8 @@ void main() {
     if ( c <= 0.0 ) continue;
     a += c * sgLampLit( i, vP ).x; b += c;
   }
-  gl_FragColor = vec4( 0.0, 0.0, 0.0, dark * ( 1.0 - a / max( b, 1e-4 ) ) * ( 1.0 - smoothstep( 0.3, 0.5, length( vU ) ) ) );
+  float lit = ( 1.0 - dark * ( 1.0 - a / max( b, 1e-4 ) ) ) * under( sole[ 0 ], press.x ) * under( sole[ 1 ], press.y );
+  gl_FragColor = vec4( 0.0, 0.0, 0.0, ( 1.0 - lit ) * ( 1.0 - smoothstep( 0.3, 0.5, length( vU ) ) ) );
 }`;
 
 const frac = x => x - Math.floor(x), still = () => {};
@@ -148,7 +154,7 @@ export function createLamps(THREE, renderer, {phone = false, hd = true} = {}) {
   const two = {type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false};
   const map = keep(new THREE.WebGLRenderTarget(W, H, {...two, depthBuffer: false})), draw = keep(new THREE.WebGLRenderTarget(most, most, {...two, depthBuffer: true})), half = keep(new THREE.WebGLRenderTarget(most, most, {...two, depthBuffer: false}));
   map.scissorTest = draw.scissorTest = true;
-  const U = {sgLampN: {value: 0}, sgAmb: {value: 0.3}, sgLampOff: {value: 0.002}, sgLampDir: {value: v4()}, sgLampCol: {value: v4()}, sgLampA: {value: v4()}, sgLampB: {value: v4()}, sgLampC: {value: v4()}, sgLampR: {value: v4()}, sgLampMap: {value: map.texture}};
+  const U = {sgKey: {value: new THREE.Vector4(0, 0, 1, 0.088)}, sgLampN: {value: 0}, sgAmb: {value: 0.3}, sgLampOff: {value: 0.002}, sgLampDir: {value: v4()}, sgLampCol: {value: v4()}, sgLampA: {value: v4()}, sgLampB: {value: v4()}, sgLampC: {value: v4()}, sgLampR: {value: v4()}, sgLampMap: {value: map.texture}};
   const deep = {value: 1}, res = new THREE.Vector2(512, 512);   // half the distance a lamp's picture spans; its size
   // ---- what casts: the body, the clothes and the hair, each drawn plainly
   const cast = (defines, uniforms = {}) => keep(new THREE.ShaderMaterial({vertexShader: CAST_VS, fragmentShader: CAST_FS, side: THREE.DoubleSide, blending: THREE.NoBlending, toneMapped: false, defines, uniforms: {sgDeep: deep, ...uniforms}}));
@@ -193,7 +199,8 @@ export function createLamps(THREE, renderer, {phone = false, hd = true} = {}) {
     aim();
     U.sgLampN.value = 0; stale = lamps.length;
   }
-  function aim() { let was = null, dirs = null; for (const l of lamps) { if (l.lobe !== was) { was = l.lobe; dirs = spread(l.lobe, spin); } l.at = dirs[l.j]; } }
+  let key = null;                                       // the main light's middle, in the room
+  function aim() { const big = lobes.find(l => l.big) || lobes[0]; key = big ? spread({...big, n: 1})[0] : null; let was = null, dirs = null; for (const l of lamps) { if (l.lobe !== was) { was = l.lobe; dirs = spread(l.lobe, spin); } l.at = dirs[l.j]; } }
   // ---- one lamp's shadow. V: the part of the character in view: {o: its middle, r, u, f: three axes, s: half its size along each}
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); cam.matrixAutoUpdate = cam.matrixWorldAutoUpdate = false;
   const quad = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2))), flat = new THREE.Camera(); quad.frustumCulled = false; flat.matrixWorldAutoUpdate = false;
@@ -263,6 +270,7 @@ export function createLamps(THREE, renderer, {phone = false, hd = true} = {}) {
   const dv = new THREE.Vector3(), put = (r, e, out) => out.set(r.x * e[0] + r.y * e[1] + r.z * e[2], r.x * e[4] + r.y * e[5] + r.z * e[6], r.x * e[8] + r.y * e[9] + r.z * e[10], r.x * e[12] + r.y * e[13] + r.z * e[14] + r.w);
   function into(camera) {
     const e = camera.matrixWorld.elements;
+    if (key) { const cs = Math.cos(turn), sn = Math.sin(turn); dv.set(key[0] * cs + key[2] * sn, key[1], key[2] * cs - key[0] * sn).transformDirection(camera.matrixWorldInverse); U.sgKey.value.set(dv.x, dv.y, dv.z, 0.088); }
     for (let i = 0; i < lamps.length; i++) {
       const l = lamps[i];
       if (!l.seen) continue;
@@ -274,9 +282,20 @@ export function createLamps(THREE, renderer, {phone = false, hd = true} = {}) {
     }
   }
   // ---- the floor
-  const floor = keep(new THREE.ShaderMaterial({uniforms: {...U, dark: {value: 0.5}, up: {value: new THREE.Vector3(0, 1, 0)}}, vertexShader: FLOOR_VS, fragmentShader: FLOOR_FS, transparent: true, depthWrite: false, toneMapped: false}));
+  const floor = keep(new THREE.ShaderMaterial({uniforms: {...U, dark: {value: 0.5}, up: {value: new THREE.Vector3(0, 1, 0)}, sole: {value: [new THREE.Vector4(), new THREE.Vector4()]}, press: {value: new THREE.Vector2()}}, vertexShader: FLOOR_VS, fragmentShader: FLOOR_FS, transparent: true, depthWrite: false, toneMapped: false}));
   const floorNow = (r, s, c) => { floor.uniforms.up.value.set(0, 1, 0).transformDirection(c.matrixWorldInverse); floor.uniforms.dark.value = floor.opacity; };
-  return {U, map, res, deep, floor, floorNow, set, frame, into, get lamps() { return lamps; }, get waiting() { return stale; }, get spun() { return spin; }, get angle() { return turn; },
+  // where the two shoes stand: bones by name, y: the floor's height
+  const at = new THREE.Vector3(), to = new THREE.Vector3();
+  function stand(bones, y) {
+    ['L', 'R'].forEach((side, i) => {
+      const foot = bones?.get(`SKEL_${side}_Foot`), toe = bones?.get(`SKEL_${side}_Toe0`), k = i ? 'y' : 'x';
+      if (!foot || !toe) { floor.uniforms.press.value[k] = 0; return; }
+      at.setFromMatrixPosition(foot.matrixWorld); to.setFromMatrixPosition(toe.matrixWorld);
+      floor.uniforms.press.value[k] = Math.max(0, Math.min(1, 1.35 - (to.y - y) / 0.12));      // (a foot in the air leaves none)
+      floor.uniforms.sole.value[i].set(at.x - (to.x - at.x) * 0.25, at.z - (to.z - at.z) * 0.25, to.x + (to.x - at.x) * 0.4, to.z + (to.z - at.z) * 0.4);
+    });
+  }
+  return {U, map, res, deep, floor, floorNow, stand, set, frame, into, get lamps() { return lamps; }, get waiting() { return stale; }, get spun() { return spin; }, get angle() { return turn; },
     set hair(f) { hair = f; }, set gain(g) { gain = g; }, turn(a) { turn = a; },
     // the still picture: each time the lamps sit elsewhere on the light they stand for, so the average is one smooth light
     spin(i) { if (i !== spin) { spin = i; aim(); } },

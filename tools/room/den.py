@@ -48,15 +48,15 @@ class Den(Room):
             R.append(r)
         per = 4*W; s.rings('garment', R, lambda i, j: (j/M*per*1.05, -i/N*L), mat, px=1.15)
         if sleeve:
-            for sg in (1, -1):
-                R = []; n, m = 18, 14; bend = q.uniform(-.02, .02)
-                for i in range(n+1):
-                    u = i/n; y = y0-.062-sleeve*u; rad = (.058-.020*u)*puff; r = []; crease = .006*math.sin(u*23+p[1])+.004*math.sin(u*41+p[2])
+            for sg in (1, -1):                                               # sleeves hang straight, in two or three long folds, creased at the elbow
+                R = []; n, m = 26, 20; bend = q.uniform(-.012, .012); f = [q.uniform(0, 6.3) for _ in range(4)]; elbow = q.uniform(.46, .58)
+                for i in range(n+2):
+                    u = min(i, n)/n; y = y0-.060-sleeve*u; rad = (.060-.018*u)*puff*min(1, .62+u*4)*(.8 if i > n else 1); r = []; bent = math.exp(-((u-elbow)/.07)**2) if sleeve > .4 else 0
                     for j in range(m):
-                        a = 2*math.pi*j/m; r.append(T(rad*.62*math.cos(a)+bend*u*3+crease*math.cos(a), y, sg*(W-.012+.018*u+.012*math.sin(u*2.4))+(rad*.92+crease)*math.sin(a)))
+                        a = 2*math.pi*j/m; k = 1+min(1, u*3)*(.15*math.sin(a*3+f[0]+u*.8)+.09*math.sin(a*5+f[1]-u*1.5))+bent*.05*math.sin(u*70+a*1.5+f[2])
+                        r.append(T(rad*.54*math.cos(a)*k+bend*u*3, y+(.012 if i > n else 0), sg*(W-.014+.016*u+.008*math.sin(u*2.6))+rad*.95*math.sin(a)*k))
                     R.append(r)
-                R.append([T(bend*3, y0-.062-sleeve-.004, sg*(W+.012))]*m)
-                s.rings('sleeve', R, lambda i, j: (j/m*.34, -i/n*sleeve), mat, px=1.25)
+                s.rings('sleeve', R, lambda i, j: (j/m*.34, -min(i, n)/n*sleeve), mat, px=1.25)
     def folded(s, x, y, z, w, d, h, mat, rot=0, seed=0):                  # one folded piece: a soft slab
         q = random.Random(seed); c, sn = math.cos(math.radians(rot)), math.sin(math.radians(rot)); M = 40; R = []
         for i, (yy, k) in enumerate(((0, .90), (.0, .955), (.18, .99), (.5, 1.0), (.82, .985), (1.0, .945), (1.0, .55), (1.0, .02))):
@@ -113,7 +113,7 @@ def build(A, OUT, PIC, spp=64):
     y = SHELF+.014
     for x, n, seed in ((-1.36, 5, 1), (-1.0, 4, 2), (.42, 5, 3), (.78, 3, 4)):
         h = 0
-        for j in range(n): t = R.uniform(.036, .056); s.folded(x+R.uniform(-.008, .008), y+h, D0+.34, R.uniform(.28, .31), .30, t, f'c{R.choice([0, 1, 2, 3, 4, 5, 6, 10, 16, 18, 19, 20])}', rot=R.uniform(-4, 4), seed=seed*10+j); h += t*.93
+        for j in range(n): t = R.uniform(.036, .056); s.folded(x+R.uniform(-.008, .008), y+h, D0+.34, R.uniform(.28, .31), .30, t, f'c{R.choice([0, 1, 2, 4, 5, 6, 8, 10, 16, 18, 19, 20])}', rot=R.uniform(-4, 4), seed=seed*10+j); h += t*.93
     s.prop('vintage_suitcase', -.36, y, D0+.30, 0, .95, keep=5000, only='_01_'); s.prop('fishermans_hat', .78, y+.13, D0+.36, 20, 1, keep=4000)
     boxes = [('#b8402c', '#e4ded2'), ('#1c1f25', '#1c1f25'), ('#c26a30', '#e4ded2'), ('#2a7a77', '#e4ded2'), ('#cfc8ba', '#b8402c'), ('#94365a', '#1c1f25')]
     for k, (a, b) in enumerate(boxes): m(f'bx{k}', tint=a, rough=.55); m(f'bl{k}', tint=b, rough=.55)

@@ -8,6 +8,7 @@
 // - WHILE THE VIEW TURNS the lamps turn with it and their shadows are made again, all of them on a quick card, a few a
 //   frame on a slow one. While the character only breathes, two a frame. While all stands still the lamps wander over the
 //   light they stand for, so the picture ends as if lit by one smooth light, and then nothing is drawn at all.
+// - THE EYES look at whoever looks at them (gaze), as far as eyes turn by themselves.
 // - A PICTURE FOR THE PAGE (picture) is drawn beside the view, in passes, without touching it.
 // three.js comes in as an argument.
 export const NAME = 'viewer-live';
@@ -25,10 +26,11 @@ export function canLive(v, pref = null) {
 export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, shared, stage = () => null, redraw = () => {}} = {}) {
   const r = v.renderer, kind = phone ? 'phone' : v.quality === 'hd' ? 'hd' : 'web';
   const lamps = La.createLamps(THREE, r, {phone, hd: kind === 'hd'}), film = Fi.createFilm(THREE, r, {kind}), trail = Fi.createTrail(THREE), tiles = Cl.tiles(THREE, r);
-  const coat = Co.createCoat(THREE, {lamps: {U: lamps.U, PARS: La.PARS, LOOP: La.LOOP, AFTER: La.AFTER}, tick: shared.sgTick, look: L, cloth: Cl, tiles, skinWrap: L.SKIN_WRAP});
+  const turnedBy = {value: [new THREE.Vector2(), new THREE.Vector2()]};
+  const coat = Co.createCoat(THREE, {lamps: {U: lamps.U, PARS: La.PARS, LOOP: La.LOOP, AFTER: La.AFTER}, tick: shared.sgTick, look: L, cloth: Cl, tiles, skinWrap: L.COAT_WRAP, gaze: turnedBy});
   lamps.hair = o => H.castMaterial(THREE, o, {deep: lamps.deep, res: lamps.res, end: La.CAST_END});
   v.vvLamps = lamps;                                    // (lighting.js puts the mood's lights in them)
-  if (v.ground) { v.ground.material.dispose(); v.ground.material = lamps.floor; v.ground.receiveShadow = false; v.ground.onBeforeRender = lamps.floorNow; }
+  if (v.ground) { v.ground.material.dispose(); v.ground.material = lamps.floor; v.ground.receiveShadow = false; v.ground.onBeforeRender = (r2, s, c) => { lamps.stand(v.base?.bones, v.ground.position.y); lamps.floorNow(r2, s, c); }; }
   if (v.lights) v.lights.visible = false;
 
   // ---- the part of the character in view, in the camera's own turn: across, up, towards it
@@ -77,31 +79,79 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
     V.s.set((hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2);
   }
 
+  // ---- the eyes. Each turns on its own towards the camera, so close up the two meet, and rests straight ahead when that is
+  // too far round. Their bones are in the body's file and carry nothing else; a new pose puts them back, which is their
+  // rest again. ease: a glance takes a moment. Answers whether they are still on their way
+  const LOOK = {side: 0.4, up: 0.2, down: 0.11, ms: 80}, eyes = {base: null, list: [], at: 0}, D = new THREE.Matrix4(), qd = new THREE.Quaternion(), qp = new THREE.Quaternion(), qe = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), to = new THREE.Vector3(), hold = (x, a, b) => Math.max(a, Math.min(b, x));
+  function gaze(camera, now, ease = true) {
+    const b = v.base;
+    if (eyes.base !== b) {
+      eyes.base = b; eyes.list = []; eyes.inv = null;
+      const mesh = b?.meshes?.find?.(m => m.isSkinnedMesh && m.skeleton?.bones.some(x => x.name === 'SKEL_Head')) || null; let own = mesh;
+      if (!own) b?.root?.traverse(o => { if (!own && o.isSkinnedMesh && o.skeleton?.bones.some(x => x.name === 'SKEL_Head')) own = o; });
+      const i = own ? own.skeleton.bones.findIndex(x => x.name === 'SKEL_Head') : -1;
+      if (i >= 0) { eyes.head = own.skeleton.bones[i]; eyes.inv = own.skeleton.boneInverses[i]; eyes.list = ['L', 'R'].map((s, k) => ({k, bone: b.bones.get(`FB_${s}_Eyeball`), rest: null, put: null, x: 0, y: 0})).filter(e => e.bone?.parent); }
+    }
+    if (!eyes.list.length) return false;
+    const dt = Math.min(60, Math.max(0, now - eyes.at)), share = ease ? 1 - Math.exp(-dt / LOOK.ms) : 1; let on = false;
+    if (ease) eyes.at = now;
+    // the head's turn since the files' own pose, in which it faces straight ahead (+z)
+    qd.setFromRotationMatrix(D.extractRotation(D.multiplyMatrices(eyes.head.matrixWorld, eyes.inv)));
+    for (const e of eyes.list) {
+      if (!e.put || !e.bone.quaternion.equals(e.put)) e.rest = e.bone.quaternion.clone();
+      to.copy(camera.position).sub(p.setFromMatrixPosition(e.bone.matrixWorld)).applyQuaternion(qe.copy(qd).invert());
+      const side2 = Math.atan2(to.x, to.z), high = Math.atan2(to.y, Math.hypot(to.x, to.z)), near = 1 - THREE.MathUtils.smoothstep(Math.abs(side2), 1.15, 1.75);
+      const tx = hold(side2, -LOOK.side, LOOK.side) * near, ty = hold(high, -LOOK.down, LOOK.up) * near;
+      let x = tx, y = ty;
+      if (ease) { x = e.x + (tx - e.x) * share; y = e.y + (ty - e.y) * share; if (Math.abs(tx - x) + Math.abs(ty - y) < 0.0015) { x = tx; y = ty; } else on = true; e.x = x; e.y = y; }
+      e.bone.parent.getWorldQuaternion(qp);
+      qe.setFromEuler(eu.set(-y, x, 0)).premultiply(qd).multiply(qd.clone().invert());          // the turn, in the world
+      e.bone.quaternion.copy(qp).invert().multiply(qe).multiply(qp).multiply(e.rest).normalize(); e.put = e.bone.quaternion.clone();
+      e.bone.updateMatrixWorld(true);
+      turnedBy.value[e.k].set(Math.sin(x) * 14, Math.sin(y) * 14);
+    }
+    return on;
+  }
+
   // ---- a frame of the view
+  let glance = false;
   const was = new THREE.Matrix4(), LIVE = [1, 1, 0.8, 0.6, 0.45];
-  let seen = -1, hot = 0, movedAt = 0, slow = 0, sparse = false;
-  const before = (i, w, h) => { shared.sgRes.value.set(w, h); shared.sgTick.value = frac(i * GOLD); };
+  let seen = -1, hot = 0, movedAt = 0, slow = 0, sparse = false, fine = kind === 'hd', swap = 0;
+  const before = (i, w, h) => { shared.sgRes.value.set(w, h); shared.sgTick.value = frac(i * GOLD); shared.sgTurn.value = frac(i * 0.7548776662); };
+  // the part of the canvas inside the window: [left, right], 0 to 1, or null for all of it
+  let part = null, askedAt = -1e9;
+  function inWindow(now) {
+    if (now - askedAt < 300) return part;
+    askedAt = now;
+    const b = r.domElement.getBoundingClientRect?.(), W = globalThis.innerWidth || 0;
+    if (!b?.width || !W) return part = null;
+    const a = Math.max(0, -b.left / b.width - 0.01), z = Math.min(1, (W - b.left) / b.width + 0.01);
+    return part = z - a > 0.97 || z <= a ? null : [a, z];
+  }
   // posed: the character moved by itself (breathing). want: the milliseconds a frame may take
   function draw(scene, camera, {posed = false, fading = false, want = 11} = {}) {
     if (!v.base) return null;                           // nobody there yet: an ordinary frame
     const now = performance.now();
     v.root.updateMatrixWorld(); camera.updateMatrixWorld();
     stage()?.ready?.(r, camera);                        // the room for this camera, and its lamps turned with it
+    glance = gaze(camera, now);
     const turned = !camera.matrixWorld.elements.every((x, i) => Math.abs(x - was.elements[i]) < 1e-6);
     if (turned) { was.copy(camera.matrixWorld); movedAt = now; }
     if (fading || (v.changedAt !== seen && !turned)) hot = 3; else if (hot) hot--;
     seen = v.changedAt;
-    const S = stage()?.film?.() || {}, ms = film.watch.ms, quick = ms > 0 && ms < want * 0.6, still = !turned && !posed && !hot;
+    const S = stage()?.film?.() || {}, ms = film.watch.ms, quick = ms > 0 && ms < want * 0.6, still = !turned && !posed && !hot && !glance, lv = film.plan(still), all = still && film.count >= 5;
     // a card that stays slow with the smallest picture gets fewer lamps
     if (film.level >= Fi.SCALES.length - 1 && ms > want * 1.3) { if (++slow > 40 && !sparse) { sparse = true; lamps.set(undefined, 8); } } else slow = 0;
     if (still && !lamps.waiting && film.count > 8 && !film.done) lamps.spin(lamps.spun + 1);
     const budget = turned || hot ? (quick ? La.MAX : phone ? 3 : 4) : posed ? 2 : quick ? 4 : 2;
-    shared.sgLive.value = LIVE[film.level];
-    return film.frame(scene, camera, {passes: quick && still && film.count < 24 ? 2 : 1, changed: hot > 0, segments: () => trail.step(v.base, film.uniforms), before, want, ...S,
+    // a quick card draws every strand as thin as it is, any other fewer and wider ones
+    if (fine ? film.level > 0 || ms > want * 0.95 : film.level === 0 && film.watch.seen > 20 && ms < want * 0.55) { if (++swap > (fine ? 6 : 24)) { fine = !fine; swap = 0; } } else swap = 0;
+    shared.sgLive.value = LIVE[lv]; shared.sgThin.value = fine || all ? 0.28 : H.LOD.px;
+    return film.frame(scene, camera, {passes: quick && still && film.count < 24 ? 2 : 1, changed: hot > 0 || glance, segments: () => trail.step(v.base, film.uniforms), before, want, part: inWindow(now), ...S,
       first: () => lamps.frame([v.root], camera, see(camera, now), {budget, moved: posed || hot > 0})});
   }
   // whether another frame would still make the picture better
-  const better = () => !film.done || lamps.waiting > 0;
+  const better = () => !film.done || lamps.waiting > 0 || glance;
 
   // ---- a picture beside the view: w x h dots seen by cam, passes frames of it averaged. around(f): runs f with what the
   // picture needs set for a moment (no room behind it). Answers a canvas, or null when the view is gone meanwhile
@@ -115,7 +165,7 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
       for (let n = 0; n < passes;) {
         if (!alive() || !v.renderer || v.lost) return null;
         around(() => {
-          v.root.updateMatrixWorld();
+          v.root.updateMatrixWorld(); gaze(cam, 0, false);
           stage()?.ready?.(r, cam); S = stage()?.film?.() || {};
           lamps.spin(n >> 2);
           const k = Math.min(4, passes - n);
@@ -151,7 +201,7 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
       await done;
     },
     // one pass of somebody else's picture (photo.js): the lamps for its camera, the hair's own share of it
-    pass(cam, i, w, h) { v.root.updateMatrixWorld(); lamps.spin(i >> 1); lamps.frame([v.root], cam, see(cam, 0, true), {budget: La.MAX}); before(i, w, h); kept = null; },
+    pass(cam, i, w, h) { v.root.updateMatrixWorld(); gaze(cam, 0, false); lamps.spin(i >> 1); lamps.frame([v.root], cam, see(cam, 0, true), {budget: La.MAX}); before(i, w, h); kept = null; },
     get idleMs() { return film.watch.ms; }, get movedAt() { return movedAt; }, get sparse() { return sparse; },
     dispose() { if (v.vvLamps === lamps) v.vvLamps = null; lamps.dispose(); film.dispose(); apart?.dispose(); tiles.dispose(); }};
 }

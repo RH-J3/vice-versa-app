@@ -20,7 +20,8 @@ UI = ROOT / 'ui'
 WD = UI / 'wardrobe'
 NODE = shutil.which('node')
 MINE = ['viewer.js', 'avatar-stream.js', 'viewer-hair.js', 'viewer-look.js', 'viewer-camera.js']
-OURS = ['viewer-live.js', 'viewer-lamps.js', 'viewer-film.js', 'viewer-cloth.js', 'viewer-coat.js']        # Vice Versa's own parts of the viewer
+# Vice Versa's own parts of the viewer
+OURS = ['viewer-live.js', 'viewer-lamps.js', 'viewer-film.js', 'viewer-cloth.js', 'viewer-coat.js', 'viewer-fit.js', 'viewer-brow.js']
 EM = '—'
 
 

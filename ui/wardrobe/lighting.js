@@ -47,11 +47,12 @@ export const RIGS = Object.freeze({
   // the street's neon from the window, the corner lamp opposite
   den: {lights: [{c: '#ffe6cd', i: 3.1, az: -34, el: 36, spot: {angle: 0.34, penumbra: 1}}, {c: '#ffc48a', i: 0.55, az: 62, el: 8}, {c: '#ffb878', i: 2.3, az: 158, el: 38},
     {c: '#ffb878', i: 1.5, az: -160, el: 42}, {c: '#ff3f98', i: 1.5, az: -104, el: 12}],
-    hemi: null, env: 0.85, exposure: 1, ground: 0.6, tint: '#2b1d1a', studio: true, look: [1.05, 0.94, 0.012, 0.05],
+    hemi: null, env: 0.85, exposure: 1, ground: 0.9, tint: '#2b1d1a', studio: true, look: [1.1, 1, 0.004, 0.05],
     // the same room as soft lamps (viewer-lamps.js): the big lamp over the mirror, the pale ceiling, light off the floor
-    // and off the wall in front, the window behind on one side and the closet's strips on the other
-    lobes: [{c: '#fff1e4', e: 1.9, az: -34, el: 34, r: 15, n: 4, blur: 0.006, big: true}, {c: '#e9eefb', e: 0.95, az: 20, el: 84, r: 62, n: 4, blur: 0.03}, {c: '#ffeedd', e: 0.5, az: 22, el: 10, r: 40, n: 2, blur: 0.024},
-      {c: '#cfe0ff', e: 1.25, az: 146, el: 24, r: 12, n: 2, blur: 0.012}, {c: '#ffc48a', e: 0.9, az: -148, el: 28, r: 10, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.16, az: 0, el: -62, r: 30, n: 1, blur: 0.03}]},
+    // and off the wall in front, the window behind on one side and the closet's strips on the other. Little of it comes
+    // from the front, so a face has a light and a dark side
+    lobes: [{c: '#fff6ec', e: 3.5, az: -52, el: 28, r: 14, n: 4, blur: 0.006, big: true}, {c: '#eef2ff', e: 0.42, az: 20, el: 84, r: 60, n: 3, blur: 0.03}, {c: '#e8edff', e: 0.22, az: 40, el: 5, r: 40, n: 2, blur: 0.024},
+      {c: '#cfe0ff', e: 2.2, az: 149, el: 26, r: 12, n: 2, blur: 0.012}, {c: '#ffbd80', e: 1.6, az: -143, el: 24, r: 10, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.12, az: 0, el: -62, r: 30, n: 1, blur: 0.03}]},
   // the studio (1.57 studio pass): a large key (a touch warm) at the front left, a soft fill at the right, a cool and a warm rim
   // behind, a little top light; the viewer's studio environment (the same lamps as reflections) and Neutral tone mapping
   // (1.58: white balanced on the front and exposed so a front-lit fabric shows its own colour: a light gray T-shirt of

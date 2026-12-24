@@ -6,10 +6,11 @@ export const NAME = 'viewer-camera';
 export const LANE = 'A';
 
 // preset -> [the bones it frames, the height of the frame in metres (null: the whole body), the direction it looks
-// from, relative to the character facing the camera (+z), x to the character's left]
+// from, relative to the character facing the camera (+z), x to the character's left]. Three-quarter is a portrait's
+// three-quarter length: from the hair to the middle of the thighs
 const SPEC = {
   full: [null, null, [0, 0.05, 1]],
-  'three-quarter': [null, null, [0.62, 0.1, 1]],
+  'three-quarter': [['SKEL_Head', 'SKEL_Pelvis'], 1.1, [0.5, 0.05, 1]],
   back: [null, null, [0.05, 0.06, -1]],
   upper: [['SKEL_Head', 'SKEL_Spine3', 'SKEL_Spine1'], 0.95, [0.32, 0.06, 1]],
   face: [['SKEL_Head'], 0.34, [0.18, 0.03, 1]],
@@ -37,11 +38,15 @@ export function presetView(THREE, name, {at, box, fov = 30, aspect = 1, side = '
       if (name === 'face') target.y += 0.06;
       if (name === 'hands') target.y -= 0.03;
       if (name === 'feet') target.y = Math.max(box.min.y + 0.12, target.y);
+      if (name === 'three-quarter') {
+        const head = at('SKEL_Head'), pelvis = at('SKEL_Pelvis');
+        if (head && pelvis) { const torso = head.y - pelvis.y; h = Math.max(0.8, torso * 1.45 + 0.2); target.y = head.y + 0.2 - h / 2; }
+      }
       if (name === 'upper') {
         const head = at('SKEL_Head'), pelvis = at('SKEL_Pelvis');
         if (head && pelvis) { target.y = (head.y + 0.12 + pelvis.y) / 2; h = Math.max(0.6, (head.y + 0.16 - pelvis.y) * 1.15); }
       }
-      w = h * 0.8;
+      w = h * (name === 'three-quarter' ? 0.6 : 0.8);
     } else { h = null; dir = new THREE.Vector3(...SPEC['three-quarter'][2]); }
   }
   if (h == null) {

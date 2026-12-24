@@ -799,6 +799,8 @@ export class Viewer {
     const owners = [{root: this.base?.root, base: true}, ...[...this.slots.entries()].filter(([, s]) => !s.hidden).map(([k, s]) => ({...s, key: k}))];
     for (const own of owners) {
       if (!own.root) continue;
+      let whole = 0, gone = 0, looked = false;
+      const parts = [];
       for (const o of meshesOf(own.root)) {
         const g = o.geometry, layer = o.userData.sgLayer;
         if (!g.index) continue;
@@ -807,30 +809,39 @@ export class Viewer {
         const U = g.userData;
         if (!U.sgAll) U.sgAll = g.index.array.slice();
         const all = U.sgAll, keep = g.index.array, reg = g.getAttribute('color_1');
+        // EXTRAS: sgHide keeps the masks' regions for the new Wardrobe, which looks at what they hide and marks the
+        // vertices (sgShow) of what can still be seen past the outer pieces: that much stays drawn
+        const show = o.userData.sgShow instanceof Uint8Array && o.userData.sgShow.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgShow : null;
+        o.userData.sgHide = null;
         const masks = layer && reg && !o.userData.sgNoMask ? owners.filter(x => x !== own && !underLeg(x, own, layer)).flatMap(x => (x.hides || []).filter(h => Array.isArray(h) && h[0] === layer).map(h => h[1])) : [];
         // sgCover (the new Wardrobe): per vertex, 1 where another worn piece's surface lies over it; a triangle with all
         // three covered goes too (where the masks stop short), but doesn't count towards hiding the whole piece
         const cov = o.userData.sgCover instanceof Uint8Array && o.userData.sgCover.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgCover : null;
         o.visible = o.userData.sgHidden !== true;
+        whole += all.length / 3; parts.push(o); looked ||= !!show;
         if (!masks.length && !cov) {
           if (U.sgCount != null) { keep.set(all); g.index.needsUpdate = true; g.setDrawRange(0, Infinity); U.sgCount = null; }
           continue;
         }
         const hide = new Uint8Array(256);
         for (const m of masks) { const b = maskBits(m); for (let n = 1; n < 256; n++) hide[n] |= b[n]; }
+        if (masks.length) o.userData.sgHide = hide;
         const r = reg ? i => Math.round(reg.getX(i) * 255) : () => 0;
         let k = 0, byMask = 0;
         for (let t = 0; t < all.length; t += 3) {
           const a = all[t], b = all[t + 1], c = all[t + 2];
-          if (masks.length && hide[r(a)] && hide[r(b)] && hide[r(c)]) { byMask++; continue; }
+          if (masks.length && hide[r(a)] && hide[r(b)] && hide[r(c)]) { byMask++; if (!show || !(show[a] && show[b] && show[c])) continue; }
           if (cov && cov[a] && cov[b] && cov[c]) continue;
           keep[k++] = a; keep[k++] = b; keep[k++] = c;
         }
         g.index.needsUpdate = true;
         g.setDrawRange(0, k);
         U.sgCount = k;
-        if (!own.base && (all.length / 3 - byMask) * 3 < all.length * 0.5) o.visible = false;
+        gone += byMask;
       }
+      // mostly gone: the rest goes too, counted over all the meshes a piece comes in (its full-detail file has many). Not
+      // when the new Wardrobe looked at it (sgShow): what is left of it then can be seen
+      if (!own.base && !looked && gone * 2 > whole) for (const o of parts) o.visible = false;
     }
     if (draw) this.render();
   }

@@ -376,6 +376,7 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
     pending.add(obj);
     signal.throwIfAborted();
     look.fixNormals(obj, greenUp(src.url));
+    look.fixTangents(THREE, obj);
     return obj;
   }
   try {

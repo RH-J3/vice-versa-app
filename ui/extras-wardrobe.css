@@ -50,14 +50,16 @@
 .vv-room .wdx .wdx-cam-m.btn[aria-expanded="true"] .icon { color: inherit; }
 .vv-room .wdx-cams-sep { display: none; }
 .vv-room .wdx-chars-b .wdx-exp-tag { display: none; }
+@media (max-width: 1480px) { .vv-room .wdx-bar .wdx-chars-bt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
 
 /* light and photo, the camera, and what the 3D view has to say */
 .vv-room .wdx .wdx-lt { inset-block: calc(var(--vm-top) + 3rem) calc(var(--vm-bar) + 7rem); inset-inline: auto var(--vm-x); justify-items: end; }
 .vv-room .wdx .wdx-lt-pop { border-radius: 0; background: rgb(var(--room) / .93); }
-.vv-room .wdx-cams { inset-block-end: calc(var(--vm-bar) + var(--bar-h, 0px) + 6.1rem); padding: 0; }
-.vv-room .wdx-hd, .vv-room .wdx-busy { inset-block-start: calc(var(--vm-top) + 3.2rem); inset-inline-end: calc(50% - 2rem); border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 3px #000; }
-.vv-room .wdx-hd.is-done { display: none; }
-.vv-room .wdx-view:has(> .wdx-busy:not([hidden])) > .wdx-hd { inset-inline-end: calc(50% + 1.2rem); }
+.vv-room .wdx-cams { inset-block: calc(var(--vm-top) + 5.75rem) auto; inset-inline: auto calc(var(--room-shift) + var(--vm-x)); padding: 0; }
+.vv-room .wdx-cam-pop { inset-block: calc(100% + .35rem) auto; inset-inline: auto 0; inline-size: 19rem; translate: none; border-radius: 0; background: rgb(var(--room) / .95); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.vv-room .wdx-cam-pop:not([hidden]) { animation-name: room-up; }
+.vv-room .wdx-hd { display: none; }   /* the foot says it, beside Write to save */
+.vv-room .wdx-busy { inset-block-start: calc(var(--vm-top) + 3.2rem); inset-inline-end: calc(50% - 2rem); border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 3px #000; }
 .vv-room .wdx-view > .wdx-pill { inset-block-start: calc(var(--vm-top) + 3.2rem); border-radius: 0; }
 
 /* the list at the side */
@@ -97,6 +99,7 @@
 .vv-room .wdx .wdx-wear { gap: .25rem; }
 .vv-room .wdx .wdx-wear-head { min-block-size: 1.9rem; text-shadow: 0 1px 3px #000; }
 .vv-room .wdx .wdx-wear-h { font-size: 1.25rem; text-transform: uppercase; }
+.vv-room .wdx .wdx-wear-end { margin-inline-start: 0; }
 .vv-room .wdx .wdx-chips { gap: 5px; padding: 3px; }
 .vv-room .wdx .wdx-chip { min-inline-size: 0; border-radius: 0; border: 0; background: rgb(20 16 25 / .62); box-shadow: none; }
 .vv-room .wdx .wdx-chip:hover { background: rgb(74 66 86 / .8); }

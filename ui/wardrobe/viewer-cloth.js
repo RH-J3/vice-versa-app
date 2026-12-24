@@ -12,17 +12,18 @@
 const HERE = new URL('../cloth/', import.meta.url).href;
 // size: metres across one tile; deep: how high the threads stand, in dots of the picture (both from tools/cloth/make.py)
 // bump, tone: how much of the scan's relief and of its light and dark shows; fuzz: light caught by loose fibres at the
-// edge; rough: how matt; spec: how much of the plain shine a surface like this keeps; wash: worn and faded (denim)
-const F = (size, deep, bump, tone, fuzz, rough, spec, wash = 0) => Object.freeze({size, deep, bump, tone, fuzz, rough, spec, wash});
+// edge; rough: how matt; spec: how much of the plain shine a surface like this keeps; wash: worn and faded (denim; 2:
+// bleached all over, in veins); of: the fabric whose scan it takes
+const F = (size, deep, bump, tone, fuzz, rough, spec, wash = 0, of = '') => Object.freeze({size, deep, bump, tone, fuzz, rough, spec, wash, of});
 export const FABRICS = Object.freeze({
-  denim: F(0.2729, 0.469, 1.5, 0.95, 0.30, 0.88, 0.45, 1), denimdark: F(0.2702, 0.504, 1.5, 0.9, 0.30, 0.88, 0.45, 0.8),
-  jersey: F(0.2636, 0.214, 1.8, 0.7, 0.55, 0.92, 0.35), heather: F(0.2906, 0.991, 0.8, 0.8, 0.55, 0.92, 0.35),
-  poplin: F(0.291, 0.234, 1.4, 0.7, 0.30, 0.82, 0.5), linen: F(0.2707, 0.542, 1.5, 0.9, 0.35, 0.9, 0.4),
-  stretch: F(0.2646, 0.153, 1.5, 0.5, 0.18, 0.5, 0.9), fleece: F(0.2735, 0.538, 1.2, 0.8, 0.85, 0.96, 0.25),
-  knit: F(0.2664, 0.865, 1.6, 0.9, 0.8, 0.95, 0.25), canvas: F(0.137, 1.43, 0.7, 0.8, 0.3, 0.9, 0.4),
-  leather: F(0.3, 0.285, 2.6, 0.5, 0, 0.42, 1), suede: F(0.2852, 0.442, 1.4, 0.8, 0.9, 0.97, 0.2),
-  velvet: F(0.2842, 1.099, 0.6, 0.7, 1.6, 0.85, 0.3), satin: F(0.2632, 0.141, 1.3, 0.4, 0, 0.3, 1.15),
-  wool: F(0.2701, 0.758, 1.1, 0.9, 0.6, 0.93, 0.3), cord: F(0.2664, 1.932, 1.0, 0.9, 0.6, 0.94, 0.3),
+  denim: F(0.2729, 0.469, 1.5, 0.95, 0.30, 0.88, 0.2, 1), denimdark: F(0.2702, 0.504, 1.5, 0.9, 0.30, 0.88, 0.2, 0.8), acid: F(0.2729, 0.469, 1.5, 0.95, 0.30, 0.88, 0.2, 2, 'denim'),
+  jersey: F(0.2636, 0.214, 1.8, 0.7, 0.55, 0.92, 0.16), heather: F(0.2906, 0.991, 0.8, 0.8, 0.55, 0.92, 0.16),
+  poplin: F(0.291, 0.234, 1.4, 0.7, 0.30, 0.82, 0.22), linen: F(0.2707, 0.542, 1.5, 0.9, 0.35, 0.9, 0.18),
+  stretch: F(0.2646, 0.153, 1.5, 0.5, 0.18, 0.5, 0.45), fleece: F(0.2735, 0.538, 1.2, 0.8, 0.85, 0.96, 0.1),
+  knit: F(0.2664, 0.865, 1.6, 0.9, 0.8, 0.95, 0.1), canvas: F(0.137, 1.43, 0.7, 0.8, 0.3, 0.9, 0.18),
+  leather: F(0.3, 0.285, 2.6, 0.5, 0, 0.42, 1), suede: F(0.2852, 0.442, 1.4, 0.8, 0.9, 0.97, 0.08),
+  velvet: F(0.2842, 1.099, 0.6, 0.7, 1.6, 0.85, 0.15), satin: F(0.2632, 0.141, 1.3, 0.4, 0, 0.34, 0.4),
+  wool: F(0.2701, 0.758, 1.1, 0.9, 0.6, 0.93, 0.14), cord: F(0.2664, 1.932, 1.0, 0.9, 0.6, 0.94, 0.14),
   skin: F(0.02, 1.801, 0.5, 0.5, 0, 0, 1),
 });
 // by name first, in this order; then by kind (data.js SUBS), then by the part of the body
@@ -41,8 +42,16 @@ export function fabricOf(item) {
   if (!item) return '';
   if (NONE.has(item.cat) || ['neck', 'watch', 'bracelet', 'glasses', 'hair'].includes(item.part)) return '';
   const n = String(item.name || '');
+  if (/denim|jean/i.test(n) && item.part !== 'feet' && /acid|bleach|snow ?wash/i.test(item.colour || '')) return 'acid';
   if (n) for (const [re, f] of NAMED) if (re.test(n)) return item.part === 'feet' && f !== 'leather' && f !== 'suede' ? '' : f;
   return (item.sub in KIND ? KIND[item.sub] : PART[item.part]) || '';
+}
+// rings, chains and bangles whose file says nothing of metal: gold, silver and steel by their colour (cords, beads and
+// rubber stay as they are). c: its colour, in the light's own numbers
+export function isMetal(item, c) {
+  if (item?.cat !== 'jewellery' && !['neck', 'bracelet', 'ears', 'ring', 'watch'].includes(item?.part)) return false;
+  const top = Math.max(c.r, c.g, c.b), low = Math.min(c.r, c.g, c.b);
+  return top > 0.18 && (top - low < top * 0.25 || (c.r >= c.g && c.g > c.b && c.g > c.r * 0.45));
 }
 // metres one step of a mesh's picture covers: the middle of all its faces, by area. Kept with the shape
 export function metresPerUv(g) {
@@ -63,7 +72,7 @@ export function metresPerUv(g) {
     let half = a.reduce((s, x) => s + x[1], 0) / 2;
     for (const [m, w] of a) { half -= w; if (half <= 0) { out = m; break; } }
   }
-  out = Math.min(8, Math.max(0.05, out));
+  out = Math.min(400, Math.max(0.05, out));
   if (g?.userData) g.userData.sgPerUv = out;
   return out;
 }
