@@ -1,12 +1,17 @@
 // Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-// EXTRAS (Vice Versa only): Lucia's eyebrows. The files paint them on the skin as short dark stubble, which the game covers
-// with hairs of their own; the files leave those out, so her brows were a grey smudge. Here they are grown again:
+// EXTRAS (Vice Versa only): the lids and lashes of both, and Lucia's eyebrows.
+// THE EYEBROWS. The files paint them on the skin as short dark stubble, which the game covers with hairs of their own; the
+// files leave those out, so her brows were a grey smudge. Here they are grown again:
 // - WHERE: over the painted stubble, as thick as it is dark, so the shape is the one the game draws.
 // - WHICH WAY: up from the inner end, then out along the brow; the upper hairs lean down and the lower ones up, so they meet
 //   along its middle, as brow hair grows.
 // - ON THE SKIN: each hair starts in the skin, stands off it a little and lies down again.
-// They come out as strands like every other hair (drawn as such, posed with the head). Everything
-// here is in metres in the space the files share. three.js comes in as an argument.
+// They come out as strands like every other hair (drawn as such, posed with the head).
+// THE LIDS (lowerLids). The files hold the face as it was modelled, eyes wide open; in the game the upper lid lies over the
+// top of the iris. It is turned down round the ball, whole at its edge and not at all from the crease up and at the corners.
+// THE LASHES (shapeLashes). The files draw each as a thread as thick at its tip as at its root. They are as thick as the few
+// the files have a thickness for, end in a point, go down with the lid, and the lower ones are short and thin.
+// Everything here is in metres in the space the files share. three.js comes in as an argument.
 export const BROW = Object.freeze({x: [0.008, 0.064], y: [0.6, 0.64], hairs: 480, points: 6, long: [0.0054, 0.0080, 0.0050], wide: 0.000095, colour: [0.0195, 0.0123, 0.0083]});
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // evenly spread, the same every time: brows must not change from one visit to the next
@@ -148,4 +153,74 @@ export async function growBrows(THREE, root, isSkin, {dots = dotsOf, yieldFn = a
   const o = new THREE.LineSegments(g, new THREE.LineBasicMaterial()); o.name = 'brows_own'; o.userData = {slot: 'brows', width_in_colour_alpha_max_m: 0.002};
   const out = new THREE.Group(); out.add(o);
   return out;
+}
+
+// ---- the lids. drop: how far the upper one turns down, in radians, for whom
+export const LID = Object.freeze({drop: {lucia: 0.066}, upper: 0.000105, lower: 0.000062, long: [0.86, 0.42], few: 0.7, points: 6});
+// how much of that turn a point has: x, y, z from the middle of the ball, x outwards
+export function lidShare(x, y, z) {
+  if (z <= 0) return 0;
+  const X = x * 1000, a = Math.atan2(y, z), edge = 0.257 * Math.max(0, 1 - ((X - 1.5) / 13.5) ** 2);
+  return smooth(-11.5, -4, X) * (1 - smooth(8, 15, X)) * smooth(edge - 0.11, edge - 0.035, a) * (1 - smooth(edge + 0.02, edge + 0.23, a));
+}
+const turned = (p, a) => { const c = Math.cos(a), s = Math.sin(a), y = p[1] * c - p[2] * s; p[2] = p[1] * s + p[2] * c; p[1] = y; return p; };
+// root: a body with its head. eye: the middle of the left ball
+export function lowerLids(THREE, root, isSkin, eye, drop) {
+  let moved = 0;
+  if (!drop || !eye) return moved;
+  const p = new THREE.Vector3(), back = new THREE.Matrix4(), turn = new THREE.Matrix3(), n = new THREE.Vector3();
+  root.traverse(o => {
+    const pos = o.geometry?.getAttribute?.('position'), nor = o.geometry?.getAttribute?.('normal');
+    if (!o.isSkinnedMesh || !pos || ![].concat(o.material || []).some(isSkin)) return;
+    back.copy(o.bindMatrix).invert(); turn.setFromMatrix4(o.bindMatrix);
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix);
+      const side = p.x < 0 ? -1 : 1, v = [p.x * side - eye[0], p.y - eye[1], p.z - eye[2]], d = Math.hypot(...v);
+      if (d > 0.0185 || d < 0.01) continue;
+      const a = drop * lidShare(...v);
+      if (a < 1e-5) continue;
+      turned(v, a); p.set((v[0] + eye[0]) * side, v[1] + eye[1], v[2] + eye[2]).applyMatrix4(back); pos.setXYZ(i, p.x, p.y, p.z); moved++;
+      if (nor) { n.fromBufferAttribute(nor, i).applyMatrix3(turn); const q = turned([n.x, n.y, n.z], a); n.set(...q).applyMatrix3(turn.clone().invert()).normalize(); nor.setXYZ(i, n.x, n.y, n.z); }
+    }
+    if (moved) { pos.needsUpdate = true; if (nor) nor.needsUpdate = true; }
+  });
+  return moved;
+}
+
+// ---- the lashes. o: the line object that holds them, index its pairs of points (viewer-hair.js lineIndex)
+export function shapeLashes(THREE, o, index, {drop = 0} = {}) {
+  const pos = o.geometry?.getAttribute?.('position'), col = o.geometry?.getAttribute?.('color'), all = [];
+  if (!pos || !index?.length) return 0;
+  for (let s = 0, run = null; s < index.length; s += 2) { if (!run || run[run.length - 1] !== index[s]) all.push(run = [index[s]]); run.push(index[s + 1]); }
+  const wide = [1, -1].map(side => { const l = all.map(r => pos.getX(r[0]) * side).filter(x => x > 0); return l.length ? Math.max(...l) - Math.min(...l) : 0; });
+  // (Jason's brows come under the lashes' name: twice as wide as an eye)
+  if (Math.max(...wide) > 0.035) { o.userData = {...o.userData, slot: 'brows'}; return 0; }
+  const rnd = dice(5381), P = [], C = [], I = []; let kept = 0;
+  for (const side of [1, -1]) {
+    const own = all.filter(r => pos.getX(r[0]) * side > 0);
+    if (own.length < 8) continue;
+    // where the ball is, from where the lashes start: the highest 4.2 mm over its middle and 15.7 mm before it, and they reach
+    // 2.2 mm further out than in
+    const top = q => own.reduce((m, r) => Math.max(m, q(r[0])), -9), low = q => own.reduce((m, r) => Math.min(m, q(r[0])), 9), X = i => pos.getX(i) * side;
+    const eye = [(top(X) + low(X)) / 2 - 0.0022, top(i => pos.getY(i)) - 0.0042, top(i => pos.getZ(i)) - 0.0157];
+    for (const r of own) {
+      const pts = r.map(i => [pos.getX(i) * side - eye[0], pos.getY(i) - eye[1], pos.getZ(i) - eye[2]]), root = pts[0], upper = root[1] > -0.00025, luck = rnd(), more = rnd(), thick = rnd();
+      if ((!upper && luck > LID.few && own.length > 200) || Math.hypot(...pts[pts.length - 1].map((x, c) => x - root[c])) < 0.0005) continue;
+      const k = LID.long[upper ? 0 : 1] * (0.86 + 0.28 * more), a = upper ? drop * lidShare(...root) : 0, n = LID.points, w = (upper ? LID.upper : LID.lower) * (0.8 + 0.4 * thick);
+      const way = pts.map(p => turned(p.map((x, c) => root[c] + (x - root[c]) * k), a)), at = t => { const f = t * (way.length - 1), i = Math.min(way.length - 2, Math.floor(f)), u = f - i, A = way[Math.max(0, i - 1)], B = way[i], D = way[i + 1], E = way[Math.min(way.length - 1, i + 2)];
+        return B.map((b, c) => 0.5 * (2 * b + (D[c] - A[c]) * u + (2 * A[c] - 5 * b + 4 * D[c] - E[c]) * u * u + (3 * b - A[c] - 3 * D[c] + E[c]) * u * u * u)); };
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1), q = at(t), m = P.length / 3;
+        P.push((q[0] + eye[0]) * side, q[1] + eye[1], q[2] + eye[2]);
+        C.push(...(col ? [col.getX(r[0]), col.getY(r[0]), col.getZ(r[0])] : [0.03, 0.02, 0.015]), Math.min(1, w * (0.8 + 0.5 * smooth(0, 0.25, t) - 1.05 * smooth(0.3, 1, t)) / 0.002));
+        if (i) I.push(m - 1, m);
+      }
+      kept++;
+    }
+  }
+  if (!kept) return 0;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 4)); g.setIndex(I);
+  o.geometry.dispose?.(); o.geometry = g; o.userData = {...o.userData, slot: 'lashes', width_in_colour_alpha_max_m: 0.002};
+  return kept;
 }

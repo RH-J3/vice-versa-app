@@ -9,6 +9,7 @@
 //   braid   what is a braid in the game and a few loose threads in the file is plaited
 //   part    what hangs in front of the face goes round the head to its own side; a fringe is cut above the eyes, in points
 //   frame   what grows at the front falls from the parting over the temples, not straight back along the skull
+//   down    along the hairline short soft hairs lie on the skin, so the hair doesn't begin at a line like a wig's
 //   lock    each strand goes part of the way to one of a few hundred that lead, more and more towards its end
 //   full    hair stands up a little from the skull, and from the ears down it spreads outwards, its outer strands most
 //   wave    each lock swings a little on its way, no two alike; the styles in WORN as much as the game shows them to
@@ -18,8 +19,9 @@ export const STYLE = Object.freeze({
   tight: 34, long: 0.11,                                                    // radians a metre from which on a group is left alone; the shortest strand that hangs
   brow: 0.030, mouth: -0.066, open: 0.80, band: 1.36, short: -0.05,         // heights from the eyes; how far to the side the face is free, and the band the strands go into (radians); the lowest end of what is a fringe
   points: 0.17,                                                             // a fringe ends in points this far apart (radians)
-  front: 0.75, frame: 0.9,                                                  // what grows this near to the front (radians) falls over the temples, by this share
-  lift: 0.011,                                                              // how far the outer hair stands up from the skull
+  front: 0.75, frame: 0.9, arc: 0.62,                                       // what grows this near to the front (radians) falls over the temples, by this share, and in an arc: to the side first, then down
+  lift: 0.0095, soon: 0.014,                                                 // how far the outer hair stands up from the skull, and how far from its root it does
+  down: 6,                                                                  // soft short hairs for every 3 mm of the hairline
   full: 0.030, from: 0.0, to: -0.2,                                         // how far more it stands off the neck, between which heights it gets there
   locks: 620, lock: 0.62, start: 0.12,                                      // how many locks a full head of hair has, how much of the way to its lead a strand goes, and from where on
   wave: Object.freeze([0.0028, 0.11]), round: 0.7,                          // how far a lock swings and over what length (metres); 1: round like a spring, 0: flat
@@ -88,6 +90,7 @@ export async function styled(groups, head, {eye, key = '', yieldFn = async () =>
   }
   const hang = all.filter(s => s.l[s.l.length - 1] > look.long && !lies(s, head, eye));
   if (look.frame) for (let i = 0; i < hang.length; i++) { if (!hang[i].laid) frame(hang[i], head, eye, zc, look); if (i % 2000 === 1999) await yieldFn(); }
+  if (look.down) down(all, groups, head, eye, zc, look);
   out.locks = await gather(hang, look, yieldFn);
   for (let i = 0; i < hang.length; i++) { spread(hang[i], head, eye, zc, look); if (i % 2000 === 1999) await yieldFn(); }
   for (const s of all) { delete s.l; delete s.id; delete s.lead; delete s.to; delete s.of; delete s.laid; }
@@ -184,7 +187,7 @@ function follow(p, q, l) {
 
 // a strand that grows at the front goes down from its root in a slant, to where it passes the eyes
 function frame(s, head, eye, zc, look) {
-  const {p, l} = s, n = l.length, a0 = Math.atan2(p[0], p[2] - zc), y0 = p[1], share = look.frame * smooth((p[2] - zc - 0.022) / 0.03) * smooth((look.front + 0.25 - Math.abs(a0)) / 0.25);
+  const {p, l} = s, n = l.length, a0 = Math.atan2(p[0], p[2] - zc), y0 = p[1], share = look.frame * (1 - 0.6 * chance(s.id * 31 + 6) ** 2) * smooth((p[2] - zc - 0.022) / 0.03) * smooth((look.front + 0.25 - Math.abs(a0)) / 0.25);
   if (!(share > 0.02) || y0 < eye[1] + 0.045 || p[n * 3 - 2] > eye[1] - 0.03) return;
   let k = 1;
   while (k < n - 1 && p[k * 3 + 1] > eye[1]) k++;
@@ -192,7 +195,7 @@ function frame(s, head, eye, zc, look) {
   if (Math.abs(a1) < 0.5 || a1 * a0 < -0.02) return;
   const q = p.slice();
   for (let i = 1; i < k; i++) {
-    const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], a = Math.atan2(x, z - zc), f = Math.max(0, Math.min(1, (y0 - y) / (y0 - eye[1]))), b = a + (mix(a0, a1, Math.pow(f, 1.1)) - a) * share, d0 = Math.max(0.002, Math.min(0.012, head.at(x, y, z)));
+    const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], a = Math.atan2(x, z - zc), f = Math.max(0, Math.min(1, (y0 - y) / (y0 - eye[1]))), b = a + (mix(a0, a1, Math.pow(f, look.arc)) - a) * share, d0 = Math.max(0.002, Math.min(0.012, head.at(x, y, z)));
     if (Math.abs(b) > Math.abs(a)) continue;
     const ux = Math.sin(b), uz = Math.cos(b);
     let r = Math.hypot(x, z - zc);
@@ -200,6 +203,36 @@ function frame(s, head, eye, zc, look) {
     q[i * 3] = ux * r; q[i * 3 + 2] = zc + uz * r;
   }
   follow(p, q, l);
+}
+
+// the soft short hairs along the hairline: they go the way of the strand beside them, close to the skin
+function down(all, groups, head, eye, zc, look) {
+  const STEP = 0.034, edge = new Map(), v = [0, 0, 0], M = 7;
+  for (const s of all) {
+    const {p} = s, a = Math.atan2(p[0], p[2] - zc);
+    if (Math.abs(a) > 1.3 || p[1] < eye[1] + 0.012 || s.l[s.l.length - 1] < 0.02) continue;
+    const i = Math.round(a / STEP), l = edge.get(i);
+    if (!l) edge.set(i, [s]); else { l.push(s); if (l.length > 24) { l.sort((x, y) => x.p[1] - y.p[1]); l.length = 12; } }
+  }
+  for (const [i, l] of edge) {
+    if (l.length < 6) continue;
+    l.sort((x, y) => x.p[1] - y.p[1]);
+    for (let j = 0; j < look.down; j++) {
+      const n = (i + 99) * 64 + j, from = l[2 + Math.floor(chance(n) * Math.min(9, l.length - 2))], {l: run, id, lead, to, of, laid, ...own} = from, long = Math.min(run[run.length - 1], 0.008 + 0.017 * chance(n + 5000)), p = new Float32Array(M * 3);
+      const a0 = Math.atan2(from.p[0], from.p[2] - zc) + (chance(n + 9000) - 0.5) * STEP, r0 = Math.hypot(from.p[0], from.p[2] - zc), low = -0.0045 * chance(n + 7000), turn = (chance(n + 3000) - 0.5) * 0.7;
+      const ox = Math.sin(a0) * r0 - from.p[0], oz = zc + Math.cos(a0) * r0 - from.p[2];
+      for (let k = 0; k < M; k++) {
+        const t = k / (M - 1); place(from, long * t, v);
+        // (a little across the way it goes, more towards its end)
+        const dx = v[0] - from.p[0], dy = v[1] - from.p[1], c = Math.cos(turn * t), e = Math.sin(turn * t);
+        let x = from.p[0] + dx * c - dy * e + ox, y = from.p[1] + dx * e + dy * c + low, z = v[2] + oz;
+        const far = k ? 0.0004 + 0.0012 * t * chance(n + 1000) : -0.0004;
+        for (let again = 0; again < 6; again++) { const d = head.at(x, y, z); if (!(d < Infinity)) { z -= 0.004; continue; } const by = far - d; x += head.n[0] * by; y += head.n[1] * by; z += head.n[2] * by; if (Math.abs(by) < 0.0002) break; }
+        p[k * 3] = x; p[k * 3 + 1] = y; p[k * 3 + 2] = z;
+      }
+      groups[of].push({...own, at: own.at && new Uint32Array(M).fill(own.at[own.at.length - 1]), p});
+    }
+  }
 }
 
 // where a hair of a fringe ends: the direction of its point, and the height. In the middle of a point hair is longest
@@ -399,7 +432,7 @@ function spread(s, head, eye, zc, look) {
     let free = smooth((eye[1] + 0.012 - y) / 0.075), up = 0;
     if (free < 1) {
       free = Math.max(free, smooth((Math.min(0.1, head.at(x, y, z + zc)) - 0.012) / 0.03));
-      up = look.lift * own * smooth(l[k] / 0.035) * (1 - smooth((eye[1] + 0.012 - y) / 0.075)) * smooth((a - 0.2) / 0.5 + (y - eye[1] - 0.05) / 0.03);
+      up = look.lift * own * (0.5 * smooth(l[k] / look.soon) + 0.5 * smooth((l[k] - 0.01) / 0.05)) * (1 - smooth((eye[1] + 0.012 - y) / 0.075)) * smooth((a - 0.2) / 0.5 + (y - eye[1] - 0.05) / 0.03);
     }
     const nx = head.n[0] * up, ny = head.n[1] * up, nz = head.n[2] * up;
     const way = size * free * smooth(l[k] / w * 5), u = (eye[1] - y) / long * 6.283 + from, side = way * Math.sin(u), out = off + way * look.round * Math.cos(u);

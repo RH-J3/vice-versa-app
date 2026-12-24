@@ -574,6 +574,7 @@ export async function buildAll(THREE, root, opts = {}) {
   root.traverse(o => { if (o.isLineSegments || o.isLine) lines.push(o); });
   let segs = 0;
   if (opts.fit) await opts.fit(root, lines.filter(o => slotOf(o) === 'hair'));                    // EXTRAS (viewer-fit.js)
+  if (opts.lash) for (const o of lines) if (slotOf(o) === 'lashes') opts.lash(o, lineIndex(o));     // EXTRAS (viewer-brow.js)
   const fileSegs = countSegments(root);
   const occ = await shellOcclusion(THREE, lines.filter(o => slotOf(o) === 'hair'), opts.yieldFn);
   for (const o of lines) {

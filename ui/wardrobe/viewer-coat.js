@@ -87,8 +87,8 @@ uniform vec3 sgScalpCol; varying float vSgScalp; uniform float sgBrow; varying f
 uniform vec3 sgScatter; uniform vec3 sgWrap; varying vec2 vSgSeam;
 #endif
 #ifdef SG_EYE
-varying vec3 vSgX; varying vec3 vSgY; varying vec3 vSgZ; uniform vec4 sgBall[ 2 ]; uniform vec2 sgGaze[ 2 ]; uniform vec4 sgKey;
-float sgLid = 1.0, sgIris = 0.0; vec2 sgRing = vec2( 0.0 ); vec3 sgCornea, sgKeyed = vec3( 0.0 );
+varying vec3 vSgX; varying vec3 vSgY; varying vec3 vSgZ; uniform vec4 sgBall[ 2 ]; uniform vec2 sgGaze[ 2 ]; uniform vec4 sgKey; uniform float sgUnder;
+float sgLid = 1.0, sgIris = 0.0, sgTear = 0.0; vec2 sgRing = vec2( 0.0 ); vec3 sgCornea, sgKeyed = vec3( 0.0 );
 #endif
 `;
 // ---- the diffuse and the highlight of one lamp, for each kind of surface (put in place of three.js's own two lines)
@@ -120,13 +120,15 @@ const EYE_DIFFUSE = `{
     float sgD = mix( saturate( dot( geometryNormal, sgL ) * 0.85 + 0.15 ), saturate( dot( normalize( vSgZ ), sgL ) ) * ( 1.0 + 1.6 * pow( saturate( dot( - sgRing, sgAt2 ) ), 2.0 ) ), sgIris );
     reflectedLight.directDiffuse += sgD * sgLid * directLight.color * BRDF_Lambert( material.diffuseColor );
   }`;
-// what an eye mirrors: the other lamps as soft patches, the main one as what it is, a bright window with four sides
+// what an eye mirrors: the other lamps as soft patches, the main one as a small round spot. The clear front bulges, so round
+// its rim the same spot would show twice, on it and on the white beside it: it is on one of the two, where it is stronger
 const EYE_SHINE = SHINE.replace('irradiance *', 'irradiance * step( dot( directLight.direction, sgKey.xyz ), 0.93 ) * sgLid * sgLid *');
 const EYE_SPARK = `
 {
-  vec3 sgH = normalize( sgKey.xyz + geometryViewDir ), sgU = normalize( cross( vec3( 0.0, 1.0, 0.0 ), sgH ) );
-  vec2 sgA = abs( vec2( dot( geometryNormal, sgU ), dot( geometryNormal, cross( sgH, sgU ) ) ) ) / sgKey.w, sgQ = smoothstep( 1.12, 0.8, sgA );
-  reflectedLight.directSpecular += sgKeyed * sgQ.x * sgQ.y * step( 0.0, dot( geometryNormal, sgH ) ) * mix( 0.5, 1.0, sgLid ) * 0.036 / ( 12.566 * sgKey.w * sgKey.w );
+  vec3 sgH = normalize( sgKey.xyz + geometryViewDir ); float sgIn = smoothstep( 0.76, 0.81, dot( sgH, normalize( vSgZ ) ) );
+  reflectedLight.directSpecular += sgKeyed * smoothstep( 1.2, 0.72, length( geometryNormal - sgH ) / sgKey.w ) * mix( 0.35 * ( 1.0 - sgIn ), sgIn, sgIris ) * mix( 0.5, 1.0, sgLid ) * 0.036 / ( 12.566 * sgKey.w * sgKey.w );
+  // the wet line where the ball meets the lower lid
+  reflectedLight.directSpecular += sgKeyed * sgTear * 0.012;
 }`;
 
 const SCALP_COLOUR = `
@@ -219,8 +221,8 @@ const EYE_COLOUR = `
     float ru = length( vSgUv - 0.499 ), high = texture2D( map, vSgUv ).a;
     vec3 Rt = refract( - Ve, vec3( 0.0, 0.0, 1.0 ), 1.0 / 1.376 );
     vec2 q = vSgUv + vec2( sx, -1.0 ) * Rt.xy / max( - Rt.z, 0.35 ) * high * 0.082, d = q - 0.499; float r = length( d );
-    vec3 iris = texture2D( map, q ).rgb * 1.05 * mix( 0.06, 1.0, saturate( ( 0.209 - r ) / 0.042 ) );
-    iris = mix( vec3( 0.002 ), iris * vec3( 0.40, 0.335, 0.33 ), smoothstep( 0.078, 0.094, r ) );     // (behind the clear front it is a well: most light stays in it)
+    vec3 iris = texture2D( map, q ).rgb * 1.05 * mix( 0.16, 1.0, saturate( ( 0.209 - r ) / 0.036 ) );
+    iris = mix( vec3( 0.004, 0.003, 0.0026 ), iris * vec3( 0.70, 0.585, 0.78 ), smoothstep( 0.090, 0.112, r ) );     // (behind the clear front it is a well: much of the light stays in it)
     // the clear front stands out from the ball like a smaller one set into it: that is what the lamps shine on
     vec2 m = ( vSgUv - 0.499 ) * vec2( sx, -1.0 ) * 27.0; vec3 clear = normalize( vec3( m / 7.9 + vec2( sx * 0.075, 0.004 ), sqrt( max( 0.05, 1.0 - dot( m, m ) / 62.4 ) ) ) );
     clear = normalize( mix( normalize( e ), clear, smoothstep( 6.4, 5.2, length( m ) ) ) ); sgCornea = normalize( vSgX * clear.x + vSgY * clear.y + vSgZ * clear.z );
@@ -229,7 +231,8 @@ const EYE_COLOUR = `
     float w = smoothstep( 0.198, 0.218, ru );
     diffuseColor = vec4( mix( iris, white, w ), 1.0 ); sgIris = 1.0 - w; sgRing = r > 1e-4 ? vec2( sx, -1.0 ) * d / 0.209 : vec2( 0.0 );
     e.xy += sgGaze[ side ];                                                 // (the lids stay where they are when the eye turns)
-    sgLid = mix( 1.0, 0.34, smoothstep( 0.2, 3.6, e.y ) ) * mix( 0.7, 1.0, smoothstep( -5.4, -3.2, e.y ) ) * mix( 1.0, 0.6, smoothstep( 7.0, 13.0, abs( e.x ) ) );
+    sgLid = mix( 1.0, 0.36, smoothstep( -0.8, 2.6, e.y ) ) * mix( 0.72, 1.0, smoothstep( -5.4, -3.4, e.y ) ) * mix( 1.0, 0.6, smoothstep( 7.0, 13.0, abs( e.x ) ) );
+    float under = e.y + sgUnder * ( 1.0 - pow( ( e.x * sx - 1.5 ) / 16.0, 2.0 ) ); sgTear = smoothstep( 0.42, 0.12, under ) * smoothstep( 11.5, 8.0, abs( e.x * sx - 1.5 ) );
   }`;
 
 // Where two parts of a body meet (the head on the neck, the trunk on the hips) their colours and their shape are the same,
@@ -349,6 +352,22 @@ export function eyeballs(THREE, o) {
   });
 }
 
+// how far under the middle of its ball the lower lid's edge lies, in millimetres: from the skin that touches the ball there
+export function lidUnder(THREE, o, ball, isSkin) {
+  const v = new THREE.Vector3(), at = new THREE.Matrix4(); let high = -9;
+  (o.parent || o).traverse(x => {
+    const p = x.isSkinnedMesh && x !== o && [].concat(x.material || []).some(isSkin) ? x.geometry.getAttribute('position') : null;
+    if (!p) return;
+    at.copy(x.bindMatrix);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(at);
+      const a = v.x - ball.x, b = v.y - ball.y, c = v.z - ball.z;
+      if (Math.abs(a) < 0.002 && b < -0.002 && c > 0 && Math.hypot(a, b, c) < ball.w + 0.0004) high = Math.max(high, b);
+    }
+  });
+  return high > -0.01 ? -high * 1000 : 5;
+}
+
 const WORN = new Set(['canvas', 'leather', 'suede', 'cord']);          // cloth that goes pale along its edges, beside denim
 // lamps: the lamps' uniforms (viewer-lamps.js U) and its shader text: {U, PARS, LOOP, AFTER}; gaze: how far each eye has
 // turned (viewer-live.js), in millimetres at its front
@@ -376,7 +395,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
     if (skin) { if ('envMapIntensity' in m) m.envMapIntensity = 0.65; if ('specularIntensity' in m) m.specularIntensity = 1; }
     // the teeth and the mouth behind closed lips (the one part of the body with a picture of its own shade): no light gets in
     if (skin && m.aoMap && !m.userData.sgDark) { m.userData.sgDark = true; m.color.multiplyScalar(0.12); m.specularIntensity = 0.1; }
-    const balls = eye ? {value: eyeballs(THREE, o)} : null;
+    const balls = eye ? {value: eyeballs(THREE, o)} : null, under = eye ? {value: lidUnder(THREE, o, balls.value[0], look.isSkin)} : null;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, lamps.U, {sgFade: U.sgFade, sgFadeSide: U.sgFadeSide, sgRim: U.sgRim, sgTick: tick, sgInset: inset, sgInsetAll: all, sgTile: tile, sgWeave: weave, sgFeel: feel});
       const def = `${skin ? '#define SG_SKIN\n' : ''}${eye ? '#define SG_EYE\n' : ''}${scalp ? '#define SG_SCALP\n' : ''}${wash ? '#define SG_WASH\n' : ''}#define SG_WORN ${worn ? '1.0' : '0.28'}\n`;
@@ -385,7 +404,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       const put = (a, b) => { if (!t.includes(a)) throw new Error('missing ' + a); t = t.replace(a, b); };
       let light = phys;
       if (skin) light = light.replace(DIFFUSE, SKIN_DIFFUSE).replace(SHINE, SKIN_SHINE);
-      else if (eye) { light = light.replace(DIFFUSE, EYE_DIFFUSE).replace(SHINE, EYE_SHINE); Object.assign(sh.uniforms, {sgBall: balls, sgGaze: gaze}); }
+      else if (eye) { light = light.replace(DIFFUSE, EYE_DIFFUSE).replace(SHINE, EYE_SHINE); Object.assign(sh.uniforms, {sgBall: balls, sgGaze: gaze, sgUnder: under}); }
       else if (f) light = light.replace(DIFFUSE, CLOTH_DIFFUSE);
       if (skin) Object.assign(sh.uniforms, {sgScatter: {value: look.scatterColour(THREE, m)}, sgWrap: {value: new THREE.Vector3(...skinWrap)}});
       if (scalp) Object.assign(sh.uniforms, {sgScalpCol: U.sgScalpCol, sgBrow: U.sgBrow});

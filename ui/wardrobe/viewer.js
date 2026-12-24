@@ -626,9 +626,12 @@ export function create(ctx = {}) {
         const {THREE, S, H, L, V} = M;
         L.fixNormals(obj, S.greenUp(src.url));
         L.fixTangents(THREE, obj);
+        // (their own head only: how far a look's lids are open is that look's)
+        const face = /characters\/(lucia|jason)\//.exec(src.url)?.[1], drop = M.Br.LID.drop[face] || 0;
+        if (kind === 'base' && drop) M.Br.lowerLids(THREE, obj, L.isSkin, eyeOf(obj), drop);
         const segs = H.countSegments(obj);
         if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, phone: phone(), yieldFn: () => slicer.yield(),
-          fit: item && ((root, lines) => fitHair(root, lines, /_([0-9a-f]{16})/.exec(src.url)?.[1]))});
+          lash: (o, index) => M.Br.shapeLashes(THREE, o, index, {drop}), fit: item && ((root, lines) => fitHair(root, lines, /_([0-9a-f]{16})/.exec(src.url)?.[1]))});
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); if (live) await M.Co.markSeams(THREE, obj, L.isSkin, {yieldFn: () => slicer.yield()}); }
         const brows = live && kind === 'base' && /characters\/lucia\/base/.test(src.url) ? await browsOf(obj).catch(() => null) : null;
         const tones = kind === 'base' ? tonesOf(obj) : null;

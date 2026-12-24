@@ -202,6 +202,48 @@ console.log(JSON.stringify({none: none === null, left: left / p.count, x: [box.m
             self.assertTrue((UI / 'cloth' / f'{f}.webp').is_file(), f)
 
 
+@unittest.skipUnless(NODE, 'node is not installed')
+class Eyes(unittest.TestCase):
+    def test_the_upper_lid_goes_down_round_the_ball_and_takes_its_lashes_along(self):
+        with Sandbox() as d:
+            out = node('''
+const THREE = await import('three');
+const B = await import(%s), C = await import(%s), H = await import(%s);
+const eye = [0.03, 0.6, 0.086], R = 0.014, at = [];
+// skin round both eyes: points on a shell just off the ball, but where the eye is open
+for (const side of [1, -1]) for (let y = -9; y <= 12; y++) for (let x = -10; x <= 14; x += 2) { const Y = y / 1000, X = x / 1000, r = 0.0144; if (X * X + Y * Y > 0.0138 ** 2 || (y > -5 && y < 3)) continue; at.push(side * (eye[0] + X), eye[1] + Y, eye[2] + Math.sqrt(r * r - X * X - Y * Y)); }
+const skinned = (g, name) => { const o = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial({name})), b = new THREE.Bone(); o.add(b); o.updateMatrixWorld(true); o.bind(new THREE.Skeleton([b])); return o; };
+const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(at.map((v, i) => [0, 0, 1][i %% 3]), 3));
+const ball = new THREE.SphereGeometry(R, 24, 16), both = [...ball.getAttribute('position').array], e = []; for (const side of [1, -1]) for (let i = 0; i < both.length; i += 3) e.push(both[i] + side * eye[0], both[i + 1] + eye[1], both[i + 2] + eye[2]);
+const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(e, 3));
+const root = new THREE.Group(), skin = skinned(g, 'skin'), eyes = skinned(eg, 'eye'); root.add(skin, eyes);
+const was = [...g.getAttribute('position').array], drop = 0.07, n = B.lowerLids(THREE, root, m => m.name === 'skin', eye, drop), now = g.getAttribute('position').array;
+const far = (a, i) => Math.hypot(Math.abs(a[i]) - eye[0], a[i + 1] - eye[1], a[i + 2] - eye[2]), dy = f => { let l = 0; for (let i = 0; i < was.length; i += 3) if (f((Math.abs(was[i]) - eye[0]) * 1000, (was[i + 1] - eye[1]) * 1000)) l = Math.max(l, was[i + 1] - now[i + 1]); return l * 1000; };
+let off = 0; for (let i = 0; i < was.length; i += 3) off = Math.max(off, Math.abs(far(was, i) - far(now, i)));
+const balls = C.eyeballs(THREE, eyes);
+// lashes: 6 mm long, on both edges of the opening
+const lash = (wide, up) => { const p = [], q = []; for (const side of [1, -1]) for (let i = 0; i < 40; i++) { const X = (-10 + 24 * i / 39) / 1000 * wide, k = p.length / 3, y = up ? 0.0042 - Math.abs(X - 0.002) * 0.3 : -0.005; for (let s = 0; s < 4; s++) { p.push(side * (eye[0] + X), eye[1] + y + (up ? 1 : -1) * 0.001 * s, eye[2] + 0.0157 - Math.abs(X - 0.002) * 0.4 + 0.0017 * s); if (s) q.push(k + s - 1, k + s); } } return [p, q]; };
+const line = l => { const g = new THREE.BufferGeometry(), p = [], q = []; for (const [a, b] of l) { const k = p.length / 3; p.push(...a); q.push(...b.map(i => i + k)); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(q); const o = new THREE.LineSegments(g); o.name = 'lashes_1'; return o; };
+const o = line([lash(1, true), lash(1, false)]), kept = B.shapeLashes(THREE, o, H.lineIndex(o), {drop}), p = o.geometry.getAttribute('position'), c = o.geometry.getAttribute('color'), P = B.LID.points, long = [[], []], roots = [];
+for (let i = 0; i < p.count; i += P) { const up = p.getY(i) > eye[1] - 0.001 ? 0 : 1; long[up].push(Math.hypot(p.getX(i + P - 1) - p.getX(i), p.getY(i + P - 1) - p.getY(i), p.getZ(i + P - 1) - p.getZ(i)) * 1000); if (!up) roots.push((p.getY(i) - eye[1]) * 1000); }
+const mean = l => l.reduce((a, b) => a + b, 0) / l.length, band = line([lash(1.9, true)]);
+console.log(JSON.stringify({n, off, edge: dy((x, y) => y === 3 || (x > -4 && x < 8 && y < 5 && y > 2.5)), corner: dy(x => x < -11 || x > 15), above: dy((x, y) => y > 11), under: dy((x, y) => y < 0),
+  ball: [balls[0].x, balls[0].y, balls[0].w, balls[1].x], lid: C.lidUnder(THREE, eyes, balls[0], m => m.name === 'skin'), kept, long: long.map(mean), top: Math.max(...roots), thick: [c.getW(1), c.getW(P - 1)], slot: H.slotOf(o),
+  brows: [B.shapeLashes(THREE, band, H.lineIndex(band)), H.slotOf(band)]}));''' % (url('viewer-brow.js'), url('viewer-coat.js'), url('viewer-hair.js')), d)
+        self.assertGreater(out['n'], 10)
+        self.assertLess(out['off'], 1e-6, 'the lid stays on the ball')
+        self.assertAlmostEqual(out['edge'], 0.07 * 14, delta=0.12)
+        self.assertEqual([out['corner'], out['under']], [0, 0], 'the corners and the lower lid stay where they are')
+        self.assertLess(out['above'], 0.1, 'and so does the crease')
+        for got, want in zip(out['ball'], (0.03, 0.6, 0.014, -0.03)):
+            self.assertAlmostEqual(got, want, delta=2e-4)
+        self.assertAlmostEqual(out['lid'], 5, delta=0.6)
+        self.assertGreater(out['long'][0], out['long'][1] * 1.7, 'the lower lashes are short')
+        self.assertAlmostEqual(out['top'], 4.2 - 0.07 * 15.7, delta=0.25, msg='the upper ones went down with the lid')
+        self.assertGreater(out['thick'][0], out['thick'][1] * 2.5, 'they end in a point')
+        self.assertEqual([out['slot'], out['brows']], ['lashes', [0, 'brows']])
+
+
 WORN = '''
 const Hs = await import(%s);
 // a head and a neck: a ball on a post; at() tells how far a point is from it and which way is out
@@ -217,14 +259,15 @@ const pieces = s => { const out = []; for (let k = 3; k < s.p.length; k += 3) ou
 class Worn(unittest.TestCase):
     def test_hair_falls_beside_the_face_not_over_it(self):
         out = node(WORN + '''
-const still = {...Hs.STYLE, full: 0, wave: [0, 1], lock: 0}, l = []; for (let i = 0; i < 60; i++) l.push(hair(-0.7 + 1.4 * i / 59, 0.9, 0.3));
-const was = pieces(l[20]), a = await Hs.styled([l], head, {eye, look: still}), now = pieces(l[20]);
+const still = {...Hs.STYLE, full: 0, wave: [0, 1], lock: 0, down: 0}, l = []; for (let i = 0; i < 60; i++) l.push(hair(-0.7 + 1.4 * i / 59, 0.9, 0.3));
+const long = s => pieces(s).reduce((x, y) => x + y, 0), was = l.map(long), a = await Hs.styled([l], head, {eye, look: still}), now = l.map(long);
 const face = Math.min(...l.flatMap(s => rows(s, (x, y, z) => (y < 0.6 && y > 0.54 ? Math.abs(Math.atan2(x, z)) : 9)))), sides = l.filter((s, i) => (i < 27 ? s.p[s.p.length - 3] < 0 : i > 32 ? s.p[s.p.length - 3] > 0 : true)).length;
-console.log(JSON.stringify({a, face, sides, off: Math.max(...was.map((x, i) => Math.abs(x - now[i]))), left: Object.keys(l[0])}));''')
+console.log(JSON.stringify({a, face, sides, off: [Math.max(...now.map((x, i) => x / was[i])), Math.min(...now.map((x, i) => x / was[i]))], left: Object.keys(l[0])}));''')
         self.assertEqual(out['a']['parted'], 60)
         self.assertGreater(out['face'], 0.7, 'from the eyes to the mouth the face is free')
         self.assertEqual(out['sides'], 60, 'each to its own side')
-        self.assertLess(out['off'], 2e-3, 'and no piece longer than it was, nor much shorter')
+        self.assertLess(out['off'][0], 1.03, 'none is longer than it was')
+        self.assertGreater(out['off'][1], 0.93, 'nor much shorter')
         self.assertEqual(out['left'], ['p'], 'nothing left behind on the strands')
 
     def test_a_fringe_ends_above_the_eyes_and_braids_are_left_alone(self):
