@@ -328,6 +328,14 @@ class Page(unittest.TestCase):
                 for k in ('repair', 'withSlider', 'sliderAlone', 'look'):      # and the engine takes what the page sends
                     self.assertTrue(L.apply(bad, {'experimental': True, 'lucia': o[k]})[1], k)
 
+    def test_a_phone_opens_at_the_button(self):
+        """On a phone a page starts with its list, and the page itself comes after a tap. Not here: the frame finds the
+        card by its class and opens the page at once."""
+        bad = next(iter(lost('lucia', 0).values()))
+        self.assertIn('<div class="cl-mend">', self.page(bad)['card'])
+        nav = (ROOT / 'ui' / 'extras-nav.js').read_text(encoding='utf-8')
+        self.assertRegex(nav, r"if \(fresh && .*\$\$\('\.cl-mend', p\).*classList\.add\('vm-detail'\)")
+
     def test_the_drawing_data(self):
         _, _, bare = Drawing().put_on('lucia')
         o = self.page(bare)
