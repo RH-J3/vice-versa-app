@@ -523,6 +523,7 @@ import garmentdata
 import guns
 import hairdata
 import items
+import lookkits as LK
 import money
 import nikolookdata as NK
 import outfitdata as D
@@ -1375,7 +1376,7 @@ def group_of(who, kit):
         return 'hair'
     if h in _FACE or (who == 'jason' and h in _BEARD):
         return 'face'
-    return None
+    return GROUP.get(LK.role(kit))                 # a piece of someone no look here holds (lookkits.py)
 
 
 GROOMING = {'jason': ('brows', 'overlay'), 'lucia': ('brows', 'lashes')}   # his 'brows' kits are his beards too
@@ -1470,7 +1471,13 @@ def look_group(who, kit, preset):
 
 
 def is_head(who, kit):
-    return (C.OWN[who].get(kit) or ROLES.get(kit)) in HEAD_ROLES
+    return (C.OWN[who].get(kit) or ROLES.get(kit) or LK.role(kit)) in HEAD_ROLES      # (LK: people no look here holds)
+
+
+def unlisted(who, recs):
+    """Whether the look records hold the face of someone who isn't among the looks (lookkits.py): put on with another tool,
+    or by a version that knew more people. now() can't name them, and their pieces aren't the player's own."""
+    return any(LK.role(k) in HEAD_ROLES for _, _, kits in recs for k, _ in kits or ())
 
 
 def _entry(t, who):
@@ -2515,7 +2522,7 @@ def worn_for(who, kits, choice):
         mine = {k: g for g in GROUPS for k, _ in p[g]}
         worn = [tuple(x) for x in p.get('worn') or [] if mine.get(x[0]) in groups]
         pieces = look_pieces(p, parts)                  # 1.60.0 (kodakchain): after the drawn pieces, as they are
-        if any(is_head(who, k) and k not in WORN_KITS for k, _ in kits):
+        if any(is_head(who, k) and k not in WORN_KITS and not LK.role(k) for k, _ in kits):
             # her own face worn there (6 of the 137 game-written saves on hand): as a look record, with the drawn pieces
             # moved to the end in the worn order, so that the same edit again (the path below) changes nothing
             # (1.58.0, looksfix: playaswrite left them in place and the read-back refused it, verify_failed)
@@ -2527,6 +2534,8 @@ def worn_for(who, kits, choice):
         ks = {k for k, _ in worn}
         new = [(k, s) for k, s in kits if not ((k in WORN_KITS or (k in _PRESET_KITS and k not in C.OWN[who]))
                                               and _PRESET_KITS.get(k) in groups and (k in ks or k not in mine))]
+        if any(LK.role(k) in HEAD_ROLES for k, _ in new):     # someone no look here holds is drawn there: all of them goes
+            new = [(k, s) for k, s in new if k in mine or GROUP.get(LK.role(k)) not in groups]
         if 'face' in groups and p['id'] != 'own':   # the player's own facial hair goes with the face (GitHub #312)
             new = own_grooming_out(who, new, p)
         if takes_piercings(p, groups):              # 1.61.0 (GitHub #400): her shop face piercings go with the face
@@ -3064,7 +3073,8 @@ def read(b, lazy=False):
     'source'} when players reported it working (PLAYER_CONFIRMED, 1.59.0; absent otherwise), 'fromSave': True for a
     community save's look (COMMUNITY, 1.59.1; absent otherwise), 'lookNote': how the look's tattoos come (LOOK_NOTES,
     1.61.0; absent otherwise), 'aka': another name the search finds it by (LOOK_NOTES; absent otherwise)}]}, 'characters': {who:
-    {'problem', 'detail', 'records': [slot], 'now': preset id | 'own' | 'mixed' | None, 'own': {slot: [[kit, state]]}
+    {'problem', 'detail', 'records': [slot], 'now': preset id | 'own' | 'mixed' | 'unlisted' (someone no look here holds,
+    lookkits.py) | None, 'own': {slot: [[kit, state]]}
     (the records as they are, when 'own': the copy the page keeps for a restore), 'lookTattoos': [kit] (look_tattoos),
     'lookPiercings': how many piercing kits lookrepair.take_piercings would take out (1.62.0; absent for none)}}}
     A generated look ('gen') is shorter (_short()). lazy (GET /api/items): the generated looks are left out and 'more':
@@ -3115,7 +3125,8 @@ def read(b, lazy=False):
                 # kits a slider layer holds that the sliders don't offer), so the page can offer Reset to default
                 c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in recs if kits for k, _ in kits)
                 c['lookTattoos'] = look_tattoos(who, recs)
-                c['now'] = now(who, recs) or ('own' if not any(_PRESET_KITS.get(k) and k not in C.OWN[who]
+                c['now'] = now(who, recs) or ('unlisted' if unlisted(who, recs) else
+                                              'own' if not any(_PRESET_KITS.get(k) and k not in C.OWN[who]
                                                                for _, _, kits in recs for k, _ in kits) else 'mixed')
                 if c['now'] not in (None, 'own'):
                     c['cacheMissing'] = cache_missing(t, who)

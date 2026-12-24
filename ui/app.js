@@ -9871,7 +9871,7 @@
   function b3dChoices(who, ph) {
     const s = slotOf(S.slot), file = s.file, R = S.items[file].charLooks, d = draftOf(file);
     const pick = clEdit(d.charLooks)[who], now = clNowOf(s, R, who) || R.characters[who];
-    const active = pick?.restore ? 'own' : pick?.preset || (d.mmChar?.model?.id ? '#' + d.mmChar.model.id : now.now || 'own');
+    const active = pick?.restore ? 'own' : pick?.preset || (d.mmChar?.model?.id ? '#' + d.mmChar.model.id : now.now === 'unlisted' ? 'own' : now.now || 'own');
     const source = JSON.stringify([file, who, active]);
     if (B3.choice?.source !== source) B3.choice = {source, model: '', fit: '', region: 'All', before: false, dots: false};
     const choice = B3.choice, model = choice.model || active;
@@ -11395,8 +11395,13 @@
   const clCount = x => Object.keys(clEdit(x)).length;
   const clStaged = (file, who) => clEdit(draftOf(file).charLooks)[who] ? 1 : 0;
   const CL_NOW = {
-    lucia: {own: 'Lucia’s look now: her own.', mixed: 'Lucia’s look now: a mix of looks.'},
-    jason: {own: 'Jason’s look now: his own.', mixed: 'Jason’s look now: a mix of looks.'}};
+    lucia: {own: 'Lucia’s look now: her own.', mixed: 'Lucia’s look now: a mix of looks.', unlisted: 'Lucia’s look now: someone who isn’t on the list.'},
+    jason: {own: 'Jason’s look now: his own.', mixed: 'Jason’s look now: a mix of looks.', unlisted: 'Jason’s look now: someone who isn’t on the list.'}};
+  // EXTRAS: the save holds the face of someone no look here has (engine/lookkits.py): put on with another tool, or from a
+  // newer list. It used to read as a face the game had taken away, with no way on from there
+  const clUnlisted = (c, who) => c?.now !== 'unlisted' ? '' : `<div class="callout info cl-unlisted" role="note"><span>${esc(who === 'jason'
+    ? 'Jason has the face of someone who isn’t on the list below. Nothing is wrong with your save. Pick anyone here to take that look’s place, or put back the look the game gives Jason.'
+    : 'Lucia has the face of someone who isn’t on the list below. Nothing is wrong with your save. Pick anyone here to take that look’s place, or put back the look the game gives Lucia.')}</span></div>`;
   // 1.60.0 (npcnow, GitHub #337): the "now" line and its warning say what the save holds as last written. GET /api/items
   // reads the save as downloaded (the edits always go onto it), so after Save edits "Lucia now: her own look" stayed,
   // and players took the write as failed. A save with saved edits is read again as written (GET /api/charlooks/now,
@@ -12590,11 +12595,12 @@
     if (pick?.preset) { const p = L.presets.find(x => x.id === pick.preset); return {id: pick.preset, name: p?.name || pick.preset, staged}; }
     if (L.now === 'preset' && L.nowId) return {id: L.nowId, name: L.nowName || L.nowId, staged: false};
     if (L.now === 'mixed') return {mixed: true, staged: false};
+    if (L.now === 'unlisted') return {unlisted: true, staged: false};   // EXTRAS
     return {own: true, staged: false};
   }
   const ndNpc = x => !!x && !x.own;
   // the label both wardrobes show (the look's name is the game's, kept as it is)
-  const ndLabel = (who, x) => !ndNpc(x) ? '' : x.mixed ? (who === 'jason' ? 'Dressing Jason with a mix of looks' : 'Dressing Lucia with a mix of looks')
+  const ndLabel = (who, x) => !ndNpc(x) ? '' : x.unlisted ? (who === 'jason' ? 'Dressing Jason as someone who isn’t on the list' : 'Dressing Lucia as someone who isn’t on the list') : x.mixed ? (who === 'jason' ? 'Dressing Jason with a mix of looks' : 'Dressing Lucia with a mix of looks')
     : `Dressing ${whoName(who)} as ${x.name}`;
   const ND_NOTE = 'The clothes here are the ones the character can buy in the game. Pieces only NPCs wear can’t go into a saved outfit: the game leaves that outfit empty. To wear the NPC’s own clothes, tick the look’s clothes option in NPC swap.';
   const ND_WEAR = 'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.';
@@ -12821,6 +12827,7 @@
       + (c.cacheMissing ? ` <span class="ns-who-warn">${sign('caution')}<span>${esc('Written without the game’s drawing data')}</span></span>` : '');   // 1.59.0: CL_SKIP below the cards
     if (c.now === 'own') return esc(who === 'jason' ? 'Jason now: his own look' : 'Lucia now: her own look');
     if (c.now === 'mixed') return esc(who === 'jason' ? 'Jason now: a mix of looks' : 'Lucia now: a mix of looks');
+    if (c.now === 'unlisted') return esc(who === 'jason' ? 'Jason now: someone who isn’t on the list' : 'Lucia now: someone who isn’t on the list');   // EXTRAS
     return '';
   }
   // who is changing: two cards, each with the look on now and what is picked
@@ -12970,7 +12977,7 @@
     const back = clBackHtml(s, who, c, pick, on || !!pick, 'ns');
     const pierce = clPierceFixHtml(s, who, c, 'ns');   // 1.62.0 (piercebuy, GitHub #400)
     const pickHtml = `<section class="group ns-pick" aria-labelledby="ns-pick-h"><div class="ns-pick-head"><h3 id="ns-pick-h">${esc(who === 'jason' ? 'Who should Jason look like?' : 'Who should Lucia look like?')}</h3></div>
-        ${back}${pierce}${clPartsHtml(who, list, pick, on || !!pick, c)}
+        ${clUnlisted(cw || c, who)}${back}${pierce}${clPartsHtml(who, list, pick, on || !!pick, c)}
         ${list.length ? nsList(s, who, list, pick, cw?.now, on) : `<p class="note">${esc('No character looks for this body yet.')}</p>`}
         <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div></section>${globalThis.SGExtrasNpcTattoos?.html({who, on, custom: pick?.custom || [], face: npcfFace}) || ''}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
     // 1.59.1: the body sliders (Character looks' own block and actions) in the play-as hub too; 1.62.0: in Body sliders,
