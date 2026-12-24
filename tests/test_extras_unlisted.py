@@ -46,7 +46,7 @@ def stranger(b, who, worn=False, face=True):
             continue
         role = {k: C.OWN[who].get(k) for k, _ in kits}
         if face:
-            kits = [(pick(role[k], k) if role[k] in SWAPPED else k, st) for k, st in kits] + [(pick('tattoo', 'tattoo'), L.BASE)]
+            kits = [(pick(role[k], k) if role[k] in SWAPPED else k, st) for k, st in kits] + [(pick('decal', 'decal'), L.BASE)]
         else:
             kits = [(k, st) for k, st in kits if role[k] not in L.HEAD_ROLES]
         edits.append((span, L._text(kits)))
@@ -69,7 +69,8 @@ class List(unittest.TestCase):
         self.assertTrue(all(re.fullmatch('[0-9a-f]{8}', k) for k in every))
         self.assertLessEqual(set(kits), set(L.GROUP))
         own = {k for w in L.WHO for k in C.OWN[w]}
-        self.assertFalse([k for k in every if k in L.ROLES or k in own or k in L._PRESET_KITS or int(k, 16) in items.ITEMS])
+        looks = {x[0] for p in L.PRESETS.values() for g in list(L.GROUPS) + ['outfit', 'worn', 'pieces'] for x in p.get(g) or ()}
+        self.assertFalse([k for k in every if k in L.ROLES or k in own or k in looks or int(k, 16) in items.ITEMS])
 
 
 class Read(unittest.TestCase):
@@ -81,7 +82,6 @@ class Read(unittest.TestCase):
                 c = L.read(stranger(b, who))['characters'][who]
                 self.assertEqual((c['problem'], c['now'], c['own']), (None, 'unlisted', None))       # never kept as the own look
                 self.assertTrue(c['records'])
-                self.assertEqual(len(c['lookTattoos']), 1)
                 self.assertEqual(L.read(stranger(b, who, face=False))['characters'][who]['problem'], 'no_look')
 
 

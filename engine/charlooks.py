@@ -2532,10 +2532,10 @@ def worn_for(who, kits, choice):
         # another look's pieces of these groups come out (its drawn pieces, and what a look record held of it there);
         # this look's own pieces held that way stay where they are, its drawn pieces go to the end in the worn order
         ks = {k for k, _ in worn}
-        # (and the pieces of someone no look here holds: lookkits.py)
-        new = [(k, s) for k, s in kits if not ((k in WORN_KITS or (k in _PRESET_KITS and k not in C.OWN[who]) or LK.role(k))
-                                              and (_PRESET_KITS.get(k) or GROUP.get(LK.role(k))) in groups
-                                              and (k in ks or k not in mine))]
+        new = [(k, s) for k, s in kits if not ((k in WORN_KITS or (k in _PRESET_KITS and k not in C.OWN[who]))
+                                              and _PRESET_KITS.get(k) in groups and (k in ks or k not in mine))]
+        if any(LK.role(k) in HEAD_ROLES for k, _ in new):     # someone no look here holds is drawn there: all of them goes
+            new = [(k, s) for k, s in new if k in mine or GROUP.get(LK.role(k)) not in groups]
         if 'face' in groups and p['id'] != 'own':   # the player's own facial hair goes with the face (GitHub #312)
             new = own_grooming_out(who, new, p)
         if takes_piercings(p, groups):              # 1.61.0 (GitHub #400): her shop face piercings go with the face
@@ -3178,7 +3178,7 @@ def look_tattoos(who, recs):
     Jermaine Dukes's skin decals; 1.63.0 mandydecal, GitHub #424: Mandy's make-up decals MAKEUP_DECALS; 1.63.0
     vickidecal, GitHub #400/#424: Mandy's base body decal BODY_DECALS). Read only."""
     return sorted({k for _, _, kits in recs for k, _ in kits or ()
-                   if (ROLES.get(k) == 'tattoo' or k in LOOK_TATTOOS or LK.role(k) == 'tattoo') and k not in C.OWN[who]})
+                   if (ROLES.get(k) == 'tattoo' or k in LOOK_TATTOOS) and k not in C.OWN[who]})
 
 
 # 1.60.0 (piercings): the shop's face piercings the character owns (barber.py PIERCINGS_MAX has why the page counts them)
