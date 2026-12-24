@@ -270,6 +270,10 @@
     decrypt: 'This save couldn’t be decrypted, the others are fine.',
     damaged: 'No readable copy of this save came back. In the game, make a manual save, close the game fully, then download again.',
     empty: 'This save is empty on the PS5: the game hasn’t saved anything in it yet.'};
+  // EXTRAS: an Autosave the game has nothing in right now is no fault, and there is nothing to do about it: one quiet line
+  // under the saves, in place of the box about saves that couldn't be read
+  const cantRead = st => (st.skipped || []).filter(x => !(x.why === 'empty' && isAuto(x)));
+  const emptyAuto = st => (cantRead(st).length === (st.skipped || []).length ? '' : `<p class="note auto-empty">${esc('There is nothing in the Autosave right now. The game fills it the next time it saves by itself.' + (cantRead(st).length ? '' : ' Your other saves are all here.'))}</p>`);
   // garage.py edition_not_owned (GitHub #196): the add-on's car the save shows no sign of; the Garage's pick says it too
   const GA_ED_MISSING_NOTE = 'This car comes with an add-on that this save shows no sign of: none of its edition cars and not its garage. Save Garage can’t see what your account owns, so either the add-on isn’t on this account or the game hasn’t given it out in this save yet. Save Garage adds the car anyway only with Experimental on. That isn’t tested: the game may not show a car from an add-on the account doesn’t have.';
   const ERR = {
@@ -5107,13 +5111,13 @@
     const body = `<section ${home ? 'id="panel" aria-labelledby="glance-h"' : `role="tabpanel" id="panel" aria-labelledby="tab-${sel}"`}>${home ? `<h2 class="h3 glance-h${vv ? ' vh' : ''}" id="glance-h">${vv ? 'What do you want to change?' : 'At a glance'}</h2>` : ''}${panel(s)}</section>`;
     return `${vv ? body : ''}
       ${st.webEdit ? webEditBar() : ''}
-      ${home ? (vv ? vv.head(s, st) : head) + (vv ? '' : stepGuide('edit')) + autoNote + (multi ? pickHint + row : '') + removedList(st) : sectionNav(sel) + (multi ? `<details class="other-save change-save" data-keep="changeSave" ${S.keep.changeSave ? 'open' : ''}><summary>${ic('chevron-down')}Change save</summary>${row}</details>` : '')}
+      ${home ? (vv ? vv.head(s, st) : head) + (vv ? '' : stepGuide('edit')) + autoNote + (multi ? pickHint + row : '') + emptyAuto(st) + removedList(st) : sectionNav(sel) + (multi ? `<details class="other-save change-save" data-keep="changeSave" ${S.keep.changeSave ? 'open' : ''}><summary>${ic('chevron-down')}Change save</summary>${row}</details>` : '')}
       ${st.reuseSummary?.localGroup ? `<div class="callout info reused">Save Garage used an earlier download again instead of copying the saves from the PS5.${st.reuseSummary.sourceDate ? ` Download date: ${when(st.reuseSummary.sourceDate)}` : ''}</div>` : ''}
       ${snapshotNote(st)}
       ${st.localEdit ? '' : `${WDC_HOST}
       ${returnFile ? returnPanel(s) : ''}
       ${s.recovered && !returnFile ? `<div class="callout info recovered">This save holds your file from this computer now, and it goes to the PS5 with the rest of this download. It keeps its own mission title on the PS5.</div>${S.journeyFrom && st.recoveredSlot === s.file ? `<div class="plat-journey">${journey('send', S.journeyFrom, true)}</div>` : ''}` : ''}`}
-      ${(st.skipped || []).length ? `<div class="callout skipped"><div>Save Garage couldn’t read these saves, so they can’t be edited this time. They stay on the PS5 as they are, and you can edit the other saves as usual. Downloading again later may help.<ul class="skipped-list">${st.skipped.map(x => `
+      ${cantRead(st).length ? `<div class="callout skipped"><div>Save Garage couldn’t read these saves, so they can’t be edited this time. They stay on the PS5 as they are, and you can edit the other saves as usual. Downloading again later may help.<ul class="skipped-list">${cantRead(st).map(x => `
         <li><span>${label(x)}</span>: <span data-no-i18n>${esc(skippedName(x))}</span>${saved(x.savedAt)}${SKIP_NOTE[x.why] ? ` <span class="note">${SKIP_NOTE[x.why]}</span>` : ''}${canRemoveSave(x, st) ? ` <button type="button" class="btn small quiet" data-act="remove-save" data-file="${esc(x.file)}" ${running() ? 'disabled' : ''}>${ic('trash')}Remove this save</button>` : ''}</li>`).join('')}</ul></div></div>` : ''}
       ${home && !vv ? taskHub(s) : ''}
       ${home && st.localEdit ? `<div class="edit-local">${xboxUI() ? window.SGXboxFlow.localPanel() : localPanel(s)}</div>` : ''}

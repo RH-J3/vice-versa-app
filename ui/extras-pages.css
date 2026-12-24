@@ -195,6 +195,8 @@ body #panel#panel .rx select { max-width: 100%; }
 body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { display: none; }
 .pending .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--vv-pop) 80%, #fff); }
 .vv-edit:has(.pending:not([hidden])) .vm-bar { background: var(--vm-shade); }
+/* the line about an Autosave with nothing in it, over the box about saves that couldn't be read */
+.auto-empty ~ .callout.skipped { margin-block-start: var(--sg-space-3); }
 /* a save whose face the game took out (clMend): the card between who is changing and the sliders */
 .cl-mend { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; margin: 0; }
 .cl-mend p { margin: 0; }
