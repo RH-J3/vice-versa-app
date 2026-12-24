@@ -175,6 +175,7 @@ class Sets(unittest.TestCase):
     def test_story_hair_over_a_set(self):
         b, _ = go(T.save(), style=BUN, colour=COLOUR)
         self.assertEqual([c['problem'] for c in SH.read(b)['characters']][:1], [None])
+        self.assertEqual({SH.name(int(cut, 16)) for cut, _ in H.SETS.values()} & {None, ''}, set())               # (no codes on that page)
         out, _ = SH.apply(b, {'lucia': {'style': 'a187dec1', 'colour': 'keep'}})
         self.assertEqual((person(out)['current']['style']['id'], person(out)['rows']['style']), ('a187dec1', []))
 
@@ -203,7 +204,7 @@ class NoFace(unittest.TestCase):
                 seen = M.whole(bad)
                 self.assertNotEqual(seen, bad)
                 self.assertEqual((person(seen)['problem'], T.read(seen, 'lucia').get('mend')), (None, None))
-                for edit in ({'barber': {'lucia': {'style': BUN}}},):
+                for edit in ({'barber': {'lucia': {'style': BUN}}}, {'storyHair': {'lucia': {'style': 'a187dec1', 'colour': 'keep'}}}):
                     out, log = savedit.apply(bad, edit)
                     self.assertEqual([x.get('repair') for x in log if x['what'] == 'charlooks'], ['face'])
                     self.assertEqual(T.read(out, 'lucia').get('mend'), None)
@@ -244,6 +245,28 @@ class SomebodyElse(unittest.TestCase):
         self.assertEqual((at(out, 'style'), at(out, 'colour')), ([H.SETS[SCARF][0]], [COLOUR]))
         self.assertEqual(at(go(b, style=SCARF)[0], 'colour'), at(b, 'colour'))
         self.assertEqual(T.read(out, 'lucia')['now'], 'unlisted')
+
+    def test_a_story_hairstyle_too(self):
+        """The Story hairstyles list tells what they wear and puts a story style in its place, with the story's colour or theirs:
+        over hair no list has, over hair only Character looks has, and in a look that came without a hair colour."""
+        p, kits = T.someone('lucia')
+        for pid, own, hair in ((p['id'], (p,), kits[2]), ('vicki', (), None), ('rita', (), None)):
+            b, _ = T.go(T.save(), 'lucia', *own, preset=pid, parts=T.ALL)
+            c = SH.read(b)['characters'][0]
+            self.assertEqual((c['problem'], c['style']), (None, person(b)['current']['style']['id']))
+            if hair:
+                self.assertEqual((c['style'], c['styleName'], c['names'].get(hair)), (hair, *['Hair from another character’s look'] * 2))
+            for colour in ('story', 'keep'):
+                with self.subTest(pid, colour=colour):
+                    pick = {'lucia': {'style': 'a187dec1', 'colour': colour}}
+                    out, log = SH.apply(b, pick)
+                    self.assertTrue(log)
+                    for slot in (*T.BOTH, L.WORN):
+                        self.assertEqual({k for k in T.look(out, 'lucia', slot) if B._kind('lucia', int(k, 16)) == 'style'} - {'a187dec1'}, set())
+                    now = person(out)['current']
+                    self.assertEqual((now['style']['id'], now.get('colour')), ('a187dec1', {'id': 'b9691420', 'name': 'Story dark'} if colour == 'story' else person(b)['current'].get('colour')))
+                    self.assertEqual(SH.apply(out, pick)[0], out)
+        self.assertEqual(refused(lambda: SH.apply(T.rewrite(T.save(), 'lucia', (*M.FACE_SLOTS, L.WORN), lambda ks: []), {'lucia': {'style': 'a187dec1', 'colour': 'keep'}})), 'no_hair')
 
     def test_a_look_without_hair(self):
         p, kits = T.someone('lucia')
