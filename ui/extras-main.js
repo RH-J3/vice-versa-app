@@ -964,46 +964,5 @@
     else if (t.id === 'rx-cd-ok') R.cdOk = t.checked; else if (t.id === 'rx-cd-timed') R.cdTimed = t.checked; else return;
     H().redraw();
   });
-  // ---- NPC swap pictures (extras-tools/gen_npcpics.py): the main app draws a letter in each look's avatar (.pa-av);
-  // where six.mics.dev (GTA VI Explorer) has a render of that look's model, the letter becomes that site's picture,
-  // loaded from it when shown (none is bundled). Tap it to see it big.
-  let NPC = null, NPCB = '';
-  fetch('extras-npcpics.json').then(r => r.ok ? r.json() : null).then(j => { NPC = new Map(Object.entries((j && j.pics) || {})); NPCB = (j && j.base) || ''; paint(); }, () => { NPC = new Map(); });
-  const npcSrc = hx => NPCB + NPC.get(hx);
-  const joaat = t => { let h = 0; for (const ch of String(t).toLowerCase()) { h = (h + ch.charCodeAt(0)) >>> 0; h = (h + (h << 10)) >>> 0; h = (h ^ (h >>> 6)) >>> 0; }
-    h = (h + (h << 3)) >>> 0; h = (h ^ (h >>> 11)) >>> 0; return (h + (h << 15)) >>> 0; };
-  const mhex = m => (/^0x[0-9a-f]{1,8}$/i.test(m) ? parseInt(m, 16) >>> 0 : joaat(m)).toString(16).padStart(8, '0');
-  function modelOf(id) {
-    const h = H(); if (!h) return null;
-    const P = h.S.items?.[h.S.slot]?.charLooks?.presets || {}, first = h.S.wd?.who === 'jason' ? ['jason', 'lucia'] : ['lucia', 'jason'];
-    for (const w of first) { const p = (P[w] || []).find(x => x.id === id); if (p && p.model) return p; }
-    return null;
-  }
-  function paint() {
-    if (!NPC || !NPC.size) return;
-    for (const el of document.querySelectorAll('.pa-av[data-pa-av]:not([data-rx])')) {
-      el.dataset.rx = '1';
-      const p = modelOf(el.dataset.paAv); if (!p) continue;
-      const hx = mhex(p.model); if (!NPC.has(hx)) continue;
-      el.classList.add('rx-npc');
-      el.innerHTML = `<img src="${npcSrc(hx)}" alt="" loading="lazy" referrerpolicy="no-referrer" width="180" height="300">`;
-      el.removeAttribute('aria-hidden');
-      el.setAttribute('role', 'button'); el.tabIndex = 0;
-      el.setAttribute('aria-label', 'See ' + p.name + ' bigger');
-      el.dataset.rxBig = hx; el.dataset.rxName = p.name;
-    }
-  }
-  new MutationObserver(() => paint()).observe(document.documentElement, {childList: true, subtree: true});
-  function big(el) {
-    const d = document.createElement('div');
-    d.className = 'rx-big'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', el.dataset.rxName);
-    d.innerHTML = `<figure><img src="${npcSrc(el.dataset.rxBig)}" alt="" referrerpolicy="no-referrer"><figcaption>${el.dataset.rxName.replace(/[<>&]/g, '')}<small>Picture from six.mics.dev. It shows the model, so hair can be missing. Tap to close.</small></figcaption></figure>`;
-    d.addEventListener('click', () => d.remove());
-    document.body.appendChild(d);
-  }
-  document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.rx-npc'); if (el) { e.preventDefault(); e.stopPropagation(); big(el); } }, true);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.rx-big')?.remove();
-    const el = e.target.closest && e.target.closest('.rx-npc'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); big(el); } });
-
   window.SGExtras = {panel, seed, list, count, ready() {}, SUBS, sub: k => { if (k) R.sub = k; return R.sub; }};
 })();

@@ -9304,6 +9304,7 @@
 "Who are you changing?": "Qui changes-tu ?",
 "Select": "Choisir",
 "No player reports yet. Looks players confirm working in the game show here.": "Aucun retour de joueurs pour l’instant. Les looks que des joueurs confirment fonctionner dans le jeu s’affichent ici.",
+"{0} character": "{0} personnage",
 "{0} characters": "{0} personnages",
 "Advanced: Player model swap": "Avancé : changement de modèle du joueur",
 "Changes the model the save loads the player in as, in place of the looks above. It is not a look: the game may not show it at all.": "Change le modèle sous lequel la sauvegarde charge le joueur, à la place des looks ci-dessus. Ce n’est pas un look : le jeu peut ne pas l’afficher du tout.",

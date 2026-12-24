@@ -61,7 +61,7 @@ class TheNote(unittest.TestCase):
             note = L.look_note(p).get('lookNote')
             is_face = (p.get('kind') == 'people' or p.get('faceOnly')) and (who, pid) not in L.LOOK_NOTES
             if is_face:
-                self.assertEqual(note, L.FACE_LOOK_NOTE, (who, pid))
+                self.assertEqual(note[:len(L.FACE_LOOK_NOTE)] if p.get('more') else note, L.FACE_LOOK_NOTE, (who, pid))   # EXTRAS: the added people's says more
             elif (who, pid) not in L.LOOK_NOTES:
                 self.assertIsNone(note, (who, pid))
 

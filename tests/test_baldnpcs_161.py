@@ -73,7 +73,7 @@ class Data(unittest.TestCase):
         """BALD: Bones and these four, nobody else; Kai and the rest stay out."""
         g = gen()
         self.assertEqual(g.BALD, frozenset({'cs_bones'} | {v[0] for v in LOOKS.values()}))
-        models = {p['model'] for p in L.PRESETS.values()}
+        models = {p['model'] for p in L.PRESETS.values() if not p.get('more')}   # EXTRAS: morepeople.py has some, with a hair picked for them
         for m in LEFT_OUT:
             self.assertNotIn(m, g.BALD)
             self.assertNotIn(m, models)

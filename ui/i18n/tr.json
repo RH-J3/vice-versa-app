@@ -9304,6 +9304,7 @@
 "Who are you changing?": "Kimi değiştiriyorsunuz?",
 "Select": "Seç",
 "No player reports yet. Looks players confirm working in the game show here.": "Henüz oyuncu bildirimi yok. Oyuncuların oyunda çalıştığını doğruladığı görünümler burada görünür.",
+"{0} character": "{0} karakter",
 "{0} characters": "{0} karakter",
 "Advanced: Player model swap": "İleri: Oyuncu modeli değişimi",
 "Changes the model the save loads the player in as, in place of the looks above. It is not a look: the game may not show it at all.": "Kaydın oyuncuyu yüklediği modeli, yukarıdaki görünümlerin yerine değiştirir. Bu bir görünüm değildir: oyun onu hiç göstermeyebilir.",

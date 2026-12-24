@@ -526,6 +526,7 @@ import hairsets as HS                                 # EXTRAS: the barber's set
 import items
 import lookkits as LK
 import money
+import morepeople as MP                                    # Extras: more of the game's people, face and hair
 import nikolookdata as NK
 import outfitdata as D
 import player as P
@@ -735,7 +736,8 @@ class _Roles(dict):
         return dict.get(self, kit) or LK.role(kit) or default
 
 
-ROLES = _Roles({**{k: r for r, ks in NPC.ROLES.items() for k in ks.split()}, **C.ROLES, **SAVE_ROLES, **VICKI_BODY_ROLES})
+ROLES = _Roles({**{k: r for d in (MP.ROLES, NPC.ROLES) for r, ks in d.items() for k in ks.split()}, **C.ROLES, **SAVE_ROLES,
+                **VICKI_BODY_ROLES})
 # 1.58.0 (playaswrite): every look is written the way the working saves hold one (see "EVERY LOOK THE WORKING SAVES'
 # WAY" above): the drawn pieces of the other character, in this order, also go into the outfit the character wears,
 # each with the render-cache entry built from the game's data for it (charlookscache.py, tools/gen_charlookscache.py).
@@ -997,21 +999,41 @@ ALL_CACHE = {**GEN_CACHE, **SAVE_CACHE, **COMMUNITY_CACHE, **CW_CACHE}   # a wor
 # Custom hash checker/version/where reads (charlookshash.py) and the Custom hash write (custom_extras, scoped per write
 # like a community look's look['cache']) ever use it. ALL_CACHE's bytes win where a kit is in both.
 CUSTOM_CACHE = {**{k: v.encode() for k, v in CCX.entries().items()}, **ALL_CACHE}
-# Extras: the entries of the people no look here holds (lookkits.py) count as a look's too. Without them such a person was
-# written to the look records only: the game had nothing to draw the face from and took it out at its next save.
+# Extras: the entries of the people no look here holds (lookkits.py) and of the added ones (morepeople.py) count as a look's
+# too. Without them such a person was written to the look records only: the game had nothing to draw the face from and
+# took it out at its next save.
 # They are look pieces alone, no clothes and nothing of the player's own, so no other write changes.
-ALL_CACHE = {**{k: CUSTOM_CACHE[k] for k in LK.kits() if k in CUSTOM_CACHE}, **ALL_CACHE}
+ALL_CACHE = {**{k: CUSTOM_CACHE[k] for k in (*LK.kits(), *(k for ks in MP.ROLES.values() for k in ks.split()))
+                if k in CUSTOM_CACHE}, **ALL_CACHE}
 
 
 def _unpack(s):
     return [[x[:8], x[9:] if len(x) > 8 else BASE] for x in s.split()]
 
 
+# Extras: the names are made from the model names in the game's files. A few of those say what somebody has on, or worse,
+# which a wall of faces has no use for (the search still finds them by the model's name).
+_CALLED = {'dick_pic': 'Phone Pic', 'naked_john': 'John', 'porn_actor': 'Film Actor'}
+
+
+def _called(pid, name):
+    return _CALLED.get(pid) or (re.sub(r'(?: Sexy| Revealing)? Nude\b', '', name) if name.startswith('Nudist ') else name)
+
+
 def _npc():
     for pid, model, who, kind, name, n, face, hair, body, outfit in NPC.LOOKS:
-        yield {'id': pid, 'model': model, 'who': who, 'fit': 'fr1' if who == 'lucia' else 'mr1', 'name': name, 'about': '',
+        yield {'id': pid, 'model': model, 'who': who, 'fit': 'fr1' if who == 'lucia' else 'mr1', 'name': _called(pid, name), 'about': '',
                'src': 'gen', 'gen': True, 'kind': kind, 'outfits': n, 'face': _unpack(face), 'hair': _unpack(hair),
                'body': _unpack(body), 'outfit': _unpack(outfit)}
+
+
+def _more():
+    """Extras (morepeople.py): the people the generated list lacks, each a face and hair. 'more' is their part of the page's
+    list ('street', 'mission', 'face'), 'picked' what the game's data doesn't say about them."""
+    for pid, model, who, kind, more, name, picked, face, hair in MP.LOOKS:
+        yield {'id': pid, 'model': model, 'who': who, 'fit': 'fr1' if who == 'lucia' else 'mr1', 'name': name, 'about': '',
+               'src': 'gen', 'gen': True, 'kind': kind, 'outfits': 0, 'more': more, 'picked': picked, 'face': _unpack(face),
+               'hair': _unpack(hair), 'body': [], 'outfit': []}
 
 
 def worn_candidates(p):
@@ -1249,7 +1271,8 @@ EXPERIMENTAL = EXPERIMENTAL + tuple(
 # they are NOT in the generated charlooksnpc catalogue and are deliberate exceptions to its whole-look invariants
 # (they may share a head with another 'people' look, told apart by now()'s share tiebreak, and need no outfit or
 # resolvable ped-data model; a rawworn look has no head at all). test_npcall_158 excludes them from those checks.
-EXPERIMENTAL_IDS = frozenset((p['who'], p['id']) for p in EXPERIMENTAL)
+# Extras: so are the added people (morepeople.py): a face and hair each, some with a head another look has too.
+EXPERIMENTAL_IDS = frozenset((p['who'], p['id']) for p in (*EXPERIMENTAL, *_more()))
 # 1.65.0 (forcelooks-165): the raw-worn experimental looks (no head, no model), told apart from the rest of EXPERIMENTAL
 # for the few generated-catalogue invariants that assume a generated whole look with a head and a resolvable model.
 RAWWORN_IDS = frozenset((p['who'], p['id']) for p in EXPERIMENTAL if p.get('rawworn'))
@@ -1321,6 +1344,9 @@ def _presets():
                  'cache': {k: (v if isinstance(v, bytes) else v.encode()) for k, v in (p.get('cache') or {}).items()}}
         else:
             p['worn'], p['faceOnly'] = worn_of(p), face_only(p)
+        out.setdefault((p['who'], p['id']), p)
+    for p in _more():                                      # Extras: never over a look that was here
+        p['worn'], p['faceOnly'] = worn_of(p), face_only(p)
         out.setdefault((p['who'], p['id']), p)
     for who in WHO:
         out[(who, 'own')] = {'id': 'own', 'who': who, 'name': P.NAME[who], 'model': ('player_story000_00' if who == 'lucia'
@@ -1741,13 +1767,21 @@ def now(who, recs):
     if not heads:
         return None
     head = lambda k: (C.OWN[who].get(k) or ROLES.get(k)) == 'head'          # noqa: E731
-    cands = {}                                             # look id -> [its look kits], one list per way it was written
+    cands, more = {}, {}                                   # look id -> [its look kits], one list per way it was written
     for (w, pid), p in {**PRESETS, **_session()}.items():  # 1.65.0 (kerosene-165): this session's custom looks too
         if w == who and any(k in heads for k, _ in p['face'] if head(k)):
-            cands.setdefault(pid, []).append({k for g in GROUPS for k, _ in p[g] if k not in C.OWN[who]})
+            (more if p.get('more') else cands).setdefault(pid, []).append({k for g in GROUPS for k, _ in p[g] if k not in C.OWN[who]})
     for (w, pid), ks in LEGACY.items():                    # 1.60.0: as an earlier version wrote it (1.59.1's Niko)
         if w == who and any(head(k) for k in ks & heads):
             cands.setdefault(pid, []).append(ks)
+    if more:
+        # Extras (morepeople.py): one of the added people is read as that only when the records hold all of the look and
+        # more of them than of any other look with that head, so everyone who was here before reads as before; with no
+        # other look of that head, the one the records hold most of
+        have = {k for _, _, kits in recs if kits for k, _ in kits}
+        best = max(more, key=lambda pid: (more[pid][0] <= have, len(more[pid][0] & have)))      # the first of a tie
+        if not cands or more[best][0] <= have and all(len(ks & have) < len(more[best][0]) for v in cands.values() for ks in v):
+            return best
     found = set(cands)
     if len(found) > 1:      # looks with the same head (1.59.1: Niko Bellic's save keeps Kodak's head kit): the one the
         have = {k for _, _, kits in recs if kits for k, _ in kits}       # records best account for (nowshare-160)
@@ -3047,7 +3081,7 @@ def _short(p):
                        'flag': 0, 'allowUnwritten': True} if kits else None,
             'left': sum(1 for k in p['outfit'] if k[1] not in OUTFIT_STATES),
             'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p),
-            **pieces_entry(p), **look_note(p)}
+            **({'more': p['more']} if p.get('more') else {}), **pieces_entry(p), **look_note(p)}
 
 
 def look_note(p):
@@ -3059,8 +3093,16 @@ def look_note(p):
     if d:
         return {'lookNote': d['note'], **({'aka': d['aka']} if d.get('aka') else {})}
     if p.get('kind') == 'people' or p.get('faceOnly'):
-        return {'lookNote': FACE_LOOK_NOTE}
+        return {'lookNote': FACE_LOOK_NOTE + MORE_NOTES.get('f' if p.get('more') == 'face' else p.get('picked'), '')}
     return {}
+
+
+# Extras (morepeople.py): what the game's data doesn't say about one of the added people, after FACE_LOOK_NOTE
+MORE_NOTES = {
+    'c': ' The game’s data doesn’t say which hair colour goes with this face, so one that fits it is used.',
+    'h': ' The data shows this person without hair, most of them under a hat, so a hairstyle that fits the face is used.',
+    'hc': ' The data shows this person without hair, most of them under a hat, so a hairstyle and colour that fit the face are used.',
+    'f': ' The game has this face but we know of no one who wears it, so a hairstyle and colour that fit it are used.'}
 
 
 def pieces_entry(p):

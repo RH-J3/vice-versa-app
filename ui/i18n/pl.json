@@ -9304,6 +9304,7 @@
 "Who are you changing?": "Kogo zmieniasz?",
 "Select": "Wybierz",
 "No player reports yet. Looks players confirm working in the game show here.": "Brak jeszcze zgłoszeń od graczy. Tutaj pojawią się wyglądy, które według graczy działają w grze.",
+"{0} character": "Postacie: {0}",
 "{0} characters": "Postacie: {0}",
 "Advanced: Player model swap": "Zaawansowany: zamiana modelu gracza",
 "Changes the model the save loads the player in as, in place of the looks above. It is not a look: the game may not show it at all.": "Zmienia model, jako który zapis wczytuje gracza, zamiast wyglądów powyżej. To nie jest wygląd: gra może go w ogóle nie pokazać.",

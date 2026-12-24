@@ -9304,6 +9304,7 @@
 "Who are you changing?": "Кого ты меняешь?",
 "Select": "Выбрать",
 "No player reports yet. Looks players confirm working in the game show here.": "Отчётов от игроков пока нет. Здесь появится внешность, которая, по словам игроков, работает в игре.",
+"{0} character": "Персонажей: {0}",
 "{0} characters": "Персонажей: {0}",
 "Advanced: Player model swap": "Продвинутый: замена модели игрока",
 "Changes the model the save loads the player in as, in place of the looks above. It is not a look: the game may not show it at all.": "Меняет модель, в которой сохранение загружает игрока, вместо внешности выше. Это не внешность: игра может вообще её не показать.",

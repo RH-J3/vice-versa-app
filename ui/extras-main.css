@@ -38,16 +38,6 @@
 .rx-leaf { font-family: var(--sg-font-mono); font-size: .78rem; color: var(--sg-text-2); overflow-wrap: anywhere; padding: .1rem 0; }
 @media (max-width: 640px) { .rx-list > li { flex-wrap: wrap; } .rx-fits { grid-template-columns: 1fr; } }
 
-/* NPC swap pictures */
-.pa-av.rx-npc { background: linear-gradient(180deg, var(--sg-surface-2, #f3f4f7), var(--sg-surface-3, #d9dce3)); overflow: hidden; padding: 0; cursor: zoom-in; border-radius: 12px; }
-.pa-av.rx-npc img { inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 8%; display: block; }
-.ns-card .pa-av.rx-npc { inline-size: 4.5rem; block-size: 6rem; }
-.rx-big { position: fixed; inset: 0; z-index: 9999; background: rgb(0 0 0 / .72); display: grid; place-items: center; padding: 1rem; }
-.rx-big figure { margin: 0; background: linear-gradient(180deg, #f3f4f7, #d9dce3); border-radius: 16px; padding: 1rem; max-inline-size: min(92vw, 360px); text-align: center; }
-.rx-big img { inline-size: 100%; block-size: auto; max-block-size: 70vh; object-fit: contain; image-rendering: auto; }
-.rx-big figcaption { font-weight: 700; color: #111; }
-.rx-big small { display: block; font-weight: 400; color: #444; margin-block-start: .25rem; }
-
 /* Car info under the Garage's big picture */
 .rx-car { padding: .75rem 1rem 1rem; display: grid; gap: .5rem; }
 .rx-bars { display: grid; gap: .3rem; }

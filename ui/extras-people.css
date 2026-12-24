@@ -1,0 +1,91 @@
+/* EXTRAS: Play as, the wall of faces (ui/extras-people.js): portraits edge to edge like the game's own character screen,
+   the name on the picture, a tap anywhere on it to pick; the picked one opens up in its place with everything about them.
+   Tokens only. `body #panel#panel` makes a rule count for more than the page's own, as in extras-pages.css. */
+.ns-who-warn { display: inline-flex; align-items: center; gap: .35rem; }
+.ns-who-warn svg { flex: none; inline-size: 1.1rem; block-size: 1.1rem; }
+
+/* ================================================================ what is around the wall takes little room */
+.ns-page.is-wall .ns-pick { gap: var(--sg-space-3); }
+body #panel#panel .ns-page.is-wall > .callout.danger { margin: 0 0 var(--sg-space-4); padding: 0; border: 0; background: none; font-size: var(--sg-text-label); color: var(--sg-text-2); }
+body #panel#panel .ns-page.is-wall > .callout.danger strong { color: var(--sg-sign-red-text); }
+body #panel#panel .ns-page.is-wall > .ns-exp.is-on { padding-block: 0; } body #panel#panel .ns-page.is-wall > .ns-exp.is-on > .note { display: none; }
+.ns-page.is-wall .ns-folds { display: grid; }
+body #panel#panel .ns-fold { margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--sg-line-1); border-radius: 0; background: none; }
+body #panel#panel .ns-fold > summary { display: flex; align-items: baseline; gap: .75rem; min-height: 2.9rem; padding: .7rem .1rem; box-sizing: border-box; list-style: none; cursor: pointer; }
+.ns-fold > summary::-webkit-details-marker { display: none; }
+body #panel#panel .ns-fold > summary::before, body #panel#panel .ns-fold > summary::after { content: none; }
+.ns-fold > summary > b { font: 600 1.2rem/1.1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .035em; text-transform: uppercase; color: var(--sg-text-1); }
+.ns-fold > summary > span { min-width: 0; color: var(--sg-text-2); font-size: var(--sg-text-label); }
+.ns-fold > summary > .icon { flex: none; align-self: center; margin-inline-start: auto; inline-size: 1.25rem; block-size: 1.25rem; color: var(--sg-text-2); transition: transform .18s var(--sg-ease-out); }
+.ns-fold[open] > summary > .icon { transform: rotate(180deg); }
+.ns-fold > :not(summary) { margin-block: 0 var(--sg-space-4); }
+.ns-fold .cl-parts > legend { display: none; }
+
+/* ================================================================ finding people */
+.ns-page.is-wall .ns-tools { gap: var(--sg-space-2); }
+.ns-hair { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 2.75rem; }
+.ns-sel { display: inline-flex; align-items: center; gap: .6rem; }
+.ns-sel > span { font: 600 1.05rem/1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .04em; text-transform: uppercase; color: var(--sg-text-2); }
+body #panel#panel .ns-sel > select { min-height: 2.5rem; max-width: 12rem; border-radius: 2px; }
+.ns-tones { display: inline-flex; gap: .15rem; }
+.ns-tone { position: relative; inline-size: 2.4rem; block-size: 2.75rem; padding: 0; border: 0; background: none; cursor: pointer; }
+.ns-tone::before { content: ""; position: absolute; inset: calc(50% - .75rem); border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgb(255 255 255 / .28), inset 0 .2rem .35rem rgb(255 255 255 / .22), inset 0 -.25rem .4rem rgb(0 0 0 / .35); transition: transform .14s var(--sg-ease-out); }
+.ns-tone.is-on::before { box-shadow: 0 0 0 3px var(--sg-surface-0, #1c1428), 0 0 0 5px var(--vv-on-bg), inset 0 .2rem .35rem rgb(255 255 255 / .22); }
+.ns-tone:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+.ns-tone.is-k { --c: #17131a; } .ns-tone.is-b { --c: #6b4630; } .ns-tone.is-y { --c: #d9b674; } .ns-tone.is-r { --c: #a63a1f; } .ns-tone.is-g { --c: #b9b7b8; }
+.ns-tone.is-c { --c: conic-gradient(#ff4d8d, #a45cff, #3fa0ff, #2fd3a5, #b8d93a, #ff8a3a, #ff4d8d); }
+@media (hover: hover) and (pointer: fine) { .ns-tone:hover::before { transform: scale(1.14); } }
+
+/* ================================================================ the wall */
+.ns-wall { position: relative; gap: 0; }
+.ns-soon { position: absolute; inset: auto 0 0; block-size: min(100%, 110rem); z-index: -1; pointer-events: none; }
+.ns-wall .ns-group-h { margin: var(--sg-space-4) 0 var(--sg-space-2); }
+.ns-wall .ns-grid { grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); grid-auto-flow: dense; gap: 3px; }
+body #panel#panel .ns-wall .ns-card { position: relative; display: block; align-self: start; inline-size: 100%; box-sizing: border-box; overflow: hidden; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; aspect-ratio: 4 / 5;
+  background: linear-gradient(100deg, #48193f, #1d1a2c 46%, #173049); content-visibility: auto; contain-intrinsic-size: auto 9rem auto 11.25rem; }
+.ns-pic { position: absolute; inset: 0; display: block; overflow: hidden; }
+.ns-pic > img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; transition: transform .35s var(--sg-ease-out), filter .2s; }
+.ns-nobody { position: absolute; inset: 14% 0 0; inline-size: 100%; block-size: 86%; fill: rgb(255 255 255 / .1); }
+/* on the picture: the name, and what is special about it */
+.ns-wall .ns-card:not(.is-picked) .ns-card-txt { position: absolute; inset: auto 0 0; display: block; padding: 2rem .55rem .5rem; background: linear-gradient(transparent, rgb(12 7 19 / .5) 45%, rgb(12 7 19 / .86)); pointer-events: none; }
+.ns-wall .ns-card:not(.is-picked) .ns-card-n { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 0; overflow: hidden; font: 600 1.06rem/1.08 var(--sg-font-display); font-stretch: 62%; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / .7); }
+.ns-wall .ns-card:not(.is-picked) .ns-card-tag { display: block; margin-top: .25rem; }
+.ns-wall .ns-card:not(.is-picked) .ns-card-tag .risk { gap: .3rem; padding: 0; border: 0; background: none; font-size: .78rem; line-height: 1.2; color: #7ee8a5; }
+.ns-wall .ns-card-now { justify-self: start; display: inline-block; margin-top: .25rem; padding: .1rem .4rem; background: var(--vv-on-bg); color: var(--vv-on-fg); font: 600 .9rem/1.2 var(--sg-font-display); font-stretch: 62%; letter-spacing: .04em; text-transform: uppercase; }
+/* the whole tile is its button */
+body #panel#panel .ns-wall .ns-card:not(.is-picked) .ns-card-act { position: absolute; inset: 0; place-self: stretch; display: block; margin: 0; }
+body #panel#panel .ns-wall .ns-card:not(.is-picked) .ns-card-act > .btn { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: transparent; font-size: 0; cursor: pointer; }
+body #panel#panel .ns-wall .ns-card:not(.is-picked) .ns-card-act > .btn::before { content: none; }
+body #panel#panel .ns-wall .ns-card:not(.is-picked) .ns-card-act > .btn:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: -3px; }
+body #panel#panel .ns-wall .ns-card .ns-card-act > .btn:disabled { pointer-events: none; }      /* the tile takes the tap: extras-people.js says why */
+body #panel#panel .ns-wall .ns-card:not(.is-picked) .ns-card-act > .btn:active { box-shadow: inset 0 0 0 3px var(--vv-on-bg); }
+@media (hover: hover) and (pointer: fine) {
+  .ns-wall .ns-card:not(.is-picked):hover .ns-pic > img { transform: scale(1.05); filter: brightness(1.14); }
+  body #panel#panel .ns-wall .ns-card:not(.is-picked) .ns-card-act > .btn:hover:not(:disabled) { background: none; box-shadow: inset 0 0 0 2px var(--vv-on-bg); }
+}
+/* picked: three by two on a computer (and never lower than what it says needs, where no second row is there), a row of its own on a phone */
+body #panel#panel .ns-wall .ns-card.is-picked { grid-column: span 3; grid-row: span 2; align-self: stretch; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 11fr) minmax(0, 10fr); grid-template-areas: "pic txt" "pic more" "pic act"; place-items: stretch; place-content: stretch;
+  block-size: auto; min-block-size: 24rem; aspect-ratio: auto; background: var(--sg-surface-2); outline: 3px solid var(--vv-on-bg); outline-offset: -3px; content-visibility: visible; }
+.ns-wall .ns-card.is-picked > .ns-pic { grid-area: pic; position: relative; margin: 3px 0 3px 3px; }
+.ns-wall .ns-card.is-picked > .ns-pic > img { position: absolute; inset: 0; }
+.ns-wall .ns-card.is-picked > .ns-card-txt { grid-area: txt; display: grid; align-content: start; gap: .4rem; padding: 1rem 1rem .6rem; }
+.ns-wall .ns-card.is-picked .ns-card-n { min-height: 0; -webkit-line-clamp: 4; line-clamp: 4; font: 600 1.75rem/1.02 var(--sg-font-display); font-stretch: 62%; letter-spacing: .02em; text-transform: uppercase; color: var(--sg-text-1); }
+.ns-card-by { font-size: var(--sg-text-label); line-height: 1.35; color: var(--sg-text-2); }
+.ns-card-more { grid-area: more; contain: size; min-block-size: 0; padding: 0 1rem 1.6rem; overflow-y: auto; scrollbar-width: thin; mask-image: linear-gradient(#000 calc(100% - 1.8rem), transparent); font-size: var(--sg-text-label); line-height: 1.4; color: var(--sg-text-2); }
+.ns-card-more > * { margin: 0 0 .45rem; }
+.ns-page .ns-card-more .ns-card-cov { position: static !important; display: flex; align-items: flex-start; gap: .4rem; width: auto; height: auto; margin: 0 0 .45rem; clip: auto; overflow: visible; white-space: normal; }
+.ns-page .ns-card-more .ns-card-pc { position: static !important; display: block; width: auto; height: auto; margin: 0 0 .45rem; clip: auto; overflow: visible; white-space: normal; }
+.ns-wall .ns-card.is-picked > .ns-card-act { grid-area: act; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin: 0; padding: .7rem 1rem 1rem; }
+.ns-wall .ns-card.is-picked > .ns-card-act > .pa-tile-s { flex: 1 0 100%; font-weight: 600; color: var(--sg-sign-green-text); }
+.ns-wall .ns-card.is-picked > .ns-card-act > .btn { flex: 1 1 auto; justify-content: center; min-height: 2.75rem; }
+@media (max-width: 899.98px) {
+  body #panel#panel .ns-sel > select { max-width: 7rem; } .ns-hair { gap: .5rem; } .ns-tone { inline-size: 2.3rem; }
+  .ns-wall .ns-grid { grid-template-columns: repeat(auto-fill, minmax(max(6.5rem, 30%), 1fr)); }
+  .ns-wall .ns-card:not(.is-picked) .ns-card-n { font-size: 1rem; }
+  body #panel#panel .ns-wall .ns-card.is-picked { grid-column: 1 / -1; grid-row: auto; block-size: auto; min-block-size: 0; grid-template: minmax(0, 1fr) auto auto / minmax(0, 9fr) minmax(0, 10fr); grid-template-areas: "pic txt" "pic act" "more more"; }
+  .ns-wall .ns-card.is-picked > .ns-pic { aspect-ratio: 4 / 5; }
+  .ns-wall .ns-card.is-picked .ns-card-n { font-size: 1.5rem; }
+  .ns-wall .ns-card.is-picked > .ns-card-txt { padding: .8rem .8rem .4rem; } .ns-wall .ns-card.is-picked > .ns-card-act { padding: 0 .8rem .6rem; } .ns-wall .ns-card.is-picked > .ns-card-act > .btn { flex-basis: 100%; }
+  .ns-card-more { contain: none; padding: .6rem .8rem .3rem; overflow: visible; mask-image: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ns-pic > img, .ns-tone::before, .ns-fold > summary > .icon { transition: none; } .ns-wall .ns-card:hover .ns-pic > img { transform: none; } }

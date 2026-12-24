@@ -97,7 +97,7 @@ body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pr
 .vm-on #panel#panel :is(.wd3-who, .ns-who) { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 100%; max-width: 34rem; } .vm-on #panel#panel :is(.wd-who-card, .ns-who-card) { width: 100%; max-width: none; margin: 0; }
 .vm-on #panel#panel :is(.wd-who-card, .ns-who-card) { min-height: 3.75rem; padding: .35rem .75rem; border: 0; border-radius: 0; box-shadow: none; background: color-mix(in srgb, var(--sg-text-1) 9%, transparent); color: var(--sg-text-1); }
 .vm-on #panel#panel :is(.wd-who-card, .ns-who-card).is-on { background: var(--vv-on-bg); color: var(--vv-on-fg); }
-.vm-on #panel#panel :is(.wd-who-card, .ns-who-card).is-on :is(span, .icon) { color: inherit; }
+.vm-on #panel#panel :is(.wd-who-card, .ns-who-card).is-on :is(span, b, .icon) { color: inherit; }
 .vm-on #panel#panel .wd-who-bg, .vm-on #panel#panel .wd-who-card::after, .vm-on #panel#panel .wd-who-card::before { display: none; }
 
 /* its settings are open already: the button that closes them is only in the way */

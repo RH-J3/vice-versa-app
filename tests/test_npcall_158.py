@@ -107,7 +107,8 @@ class Data(unittest.TestCase):
         # come from a community NPC-cache dump with no model, and the raw-worn apply path needs none), so they are
         # exempt from the one-look-per-model rule, which is about generated looks resolved to a ped model.
         models = [p['model'] for p in GEN if p['id'] not in NPC.HAIR and p['id'] not in NPC.FACE
-                  and (p['who'], p['id']) not in L.RAWWORN_IDS]
+                  and (p['who'], p['id']) not in L.RAWWORN_IDS
+                  and p.get('more') != 'face']           # EXTRAS (morepeople.py): faces of no known model
         self.assertEqual(len(models), len(set(models)))   # 1.62.0: a model's other hairstyles (gangpeds), dancer faces (npcwants)
         self.assertFalse(set(models) & set(HAND))
         for p in GEN:
@@ -306,7 +307,8 @@ class Api(unittest.TestCase):
         # 1.60.0 (npcskin): 'skinUnsure' on 281 looks, 5 KB. 1.62.0 (gangpeds): 90 more looks (PTT Youngin$, San4San
         # hairstyles), about 40 KB. 1.65.0: the catalogue kept growing, about 713 KB; plus (cachecover) a compact
         # 'coverage' summary on every look, about 125 KB. The cap is a bloat guard (lazy-loaded, not on the first page).
-        self.assertLess(len(json.dumps(g)), 900_000)
+        self.assertLess(len(json.dumps({w: [p for p in ps if not p.get('more')] for w, ps in g.items()})), 900_000)
+        self.assertLess(len(json.dumps(g)), 1_600_000)   # EXTRAS: with the added people (morepeople.py)
         app = (ROOT / 'engine' / 'app.py').read_text(encoding='utf-8')
         self.assertIn("charlooks.read(b, lazy=True)", app)
         self.assertIn("path == '/api/charlooks/presets'", app)

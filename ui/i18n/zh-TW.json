@@ -9304,6 +9304,7 @@
 "Who are you changing?": "你要改變誰？",
 "Select": "選擇",
 "No player reports yet. Looks players confirm working in the game show here.": "還沒有玩家回報。玩家在遊戲中確認可用的外觀會顯示在這裡。",
+"{0} character": "{0} 個角色",
 "{0} characters": "{0} 個角色",
 "Advanced: Player model swap": "高階：玩家模型替換",
 "Changes the model the save loads the player in as, in place of the looks above. It is not a look: the game may not show it at all.": "更改存檔載入玩家時使用的模型，取代上面的外觀。這不是外觀：遊戲可能完全不會顯示它。",

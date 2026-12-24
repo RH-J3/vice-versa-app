@@ -115,7 +115,7 @@ class Data(unittest.TestCase):
 
     def test_face_only(self):
         """A story character whose skin in the game's data is the player's own: face and hair only, said on the page."""
-        fo = sorted(pid for (w, pid), p in L.PRESETS.items() if p.get('faceOnly'))
+        fo = sorted(pid for (w, pid), p in L.PRESETS.items() if p.get('faceOnly') and not p.get('more'))   # EXTRAS: the added people all are
         self.assertIn('andrea', fo)
         self.assertEqual(len(fo), 9)
         for pid in fo:

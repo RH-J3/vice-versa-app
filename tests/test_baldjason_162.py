@@ -50,6 +50,7 @@ class Rule(unittest.TestCase):
         Hair (all parts, or Hair alone), never without it."""
         found = sorted(i for (w, i), p in L.PRESETS.items()
                        if w == 'jason' and i != 'own' and not p.get('cw') and p.get('src') not in ('own', 'story')
+                       and not p.get('more')                           # EXTRAS: morepeople.py, in test_extras_morepeople
                        and L.look_styles(w, p)
                        and not any(L.ROLES.get(k) == 'hair' and k not in L.C.OWN[w] for k, _ in p['hair']))
         self.assertEqual(found, sorted(OWN_STYLE))

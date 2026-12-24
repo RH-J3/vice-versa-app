@@ -9304,6 +9304,7 @@
 "Who are you changing?": "誰を変えますか？",
 "Select": "選択",
 "No player reports yet. Looks players confirm working in the game show here.": "プレイヤーからの報告はまだありません。プレイヤーがゲーム内で動作を確認した外観がここに表示されます。",
+"{0} character": "{0}人のキャラクター",
 "{0} characters": "{0}人のキャラクター",
 "Advanced: Player model swap": "上級：プレイヤーモデルの入れ替え",
 "Changes the model the save loads the player in as, in place of the looks above. It is not a look: the game may not show it at all.": "セーブデータがプレイヤーを読み込むときのモデルを、上の外観の代わりに変更します。これは外観ではありません。ゲームでまったく表示されないこともあります。",

@@ -2792,9 +2792,10 @@
     const caret = had && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     S.mainKey = key; S.shownView = view;
-    const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null;
+    const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null, wall = view === 'edit' && !newView ? globalThis.SGPeople?.keep(main, morph) : null;   // wall: EXTRAS (ui/extras-people.js)
     main.innerHTML = (xboxUI() && view === 'edit' ? window.SGXboxFlow.editorNav() : '') + ({connect: viewConnect, signin: viewSignin, pair: viewPair, download: viewDownload, edit: viewEdit, send: viewSend, credits: viewCredits, help: viewHelp, usage: viewUsage, discord: viewDiscord})[view]();
     if (xboxUI() && view === 'edit') main.insertAdjacentHTML('beforeend', window.SGXboxFlow.editorSend());
+    wall?.();
     const kept = editor ? editor() : false;      // the wardrobe editor: the same elements, patched (keepEditor), before anything mounts in it
     const recent = main.querySelector('[data-local-recent]');
     if (recent && !recent.closest('details:not([open])')) showRecent(recent);
@@ -2825,6 +2826,7 @@
     if (view === 'edit') {                       // the save chosen stays in view in its row, which scrolls sideways on phones
       afterEdit(); savesRowShow(); window.scrollTo(0, scroll);
       if (kept) editor.anchor();
+      wall?.anchor();
     }
     if (!newView) inner();                       // the panels that scroll on their own (the Wardrobe's clothes picker) stay where they were
     if (!kept) pickerBack();
@@ -7439,6 +7441,7 @@
   function nw3CharLooks(f) {
     const R = f && S.items[f]?.charLooks;
     if (!R?.characters) return null;
+    globalThis.SGPeople?.want();               // EXTRAS: the looks' own pictures
     const pick = clEdit(draftOf(f).charLooks), out = {experimental: wdExp(), who: {}}, s = slotOf(f);
     for (const who of ['lucia', 'jason']) {
       const c0 = R.characters[who] || {}, c = (s && clNowOf(s, R, who)) || c0, list = (R.presets?.[who] || []).filter(p => p.id !== 'own');   // 1.60.0 (npcnow): as written
@@ -7447,7 +7450,7 @@
         // in Character looks' order (1.58.0, npcall: confirmed, story characters, other people, each A to Z)
         presets: clSort(list).map(p => ({id: p.id, name: p.name, about: p.about || '', src: p.src || '', pieces: (p.kits?.face || 0) + (p.kits?.hair || 0) + (p.kits?.body || 0),
           outfit: clOutfitN(p), confirmed: !!p.confirmed, tested: clProven(p), players: clPlayers(p), gen: !!p.gen, playersLabel: clPlayers(p) ? clPlayersLabel(p) : '', whole: clWhole(p), kind: p.kind || 'cast', faceOnly: !!p.faceOnly, skinUnsure: clSkinU(p), note: clNote(p), aka: clAka(p), model: p.model || '',
-          face: npcfUrl(p.model)}))};   // 1.61.0 (npcfaces): the face picture, '' for none
+          face: npcfUrl(p.model), ...(globalThis.SGPeople?.url(p.id) ? {face: globalThis.SGPeople.url(p.id)} : {})}))};   // 1.61.0 (npcfaces): the face picture, '' for none (EXTRAS: the app's own first)
     }
     return out;
   }
@@ -12453,10 +12456,10 @@
     return own?.size ? NF.url(model, own, M.assets?.base) : NPCF.set?.size ? NF.url(model, NPCF.set, NPCF.base) : '';
   }
   // a look's portrait: the picture as a button that shows it bigger, else the fallback (its round initial)
-  const npcfFace = (p, fallback) => (NF ? NF.html({name: p.name, url: npcfUrl(p.model), fallback, label: T('Face preview')}) : fallback);
+  const npcfFace = (p, fallback) => (NF ? NF.html({name: p.name, url: globalThis.SGPeople?.url(p.id) || npcfUrl(p.model), fallback, label: T('Face preview')}) : fallback);   // (SGPeople: EXTRAS, ui/extras-people.js)
   // the note over a list with any face: how to see one bigger
   const NPCF_NOTE = 'Point at a face, tap it or move to it with Tab to see it bigger.';
-  const npcfNote = list => (list.some(p => npcfUrl(p.model)) ? `<p class="note npcf-note"><b>${esc('Preview')}</b> <span>${esc(NPCF_NOTE)}</span></p>` : '');
+  const npcfNote = list => (list.some(p => globalThis.SGPeople?.url(p.id) || npcfUrl(p.model)) ? `<p class="note npcf-note"><b>${esc('Preview')}</b> <span>${esc(NPCF_NOTE)}</span></p>` : '');
   // the pick for Lucia (and Jason) as one line: a look (with its name), the own look going back, or nothing
   function paPicked(file) {
     const all = clEdit(draftOf(file).charLooks), line = who => { const pick = all[who];
@@ -12892,14 +12895,16 @@
   // what a filter and a search show (a search on the name and the game's model name, accents ignored)
   function nsShown(list, f, q) {
     const words = clFold(q).split(/\s+/).filter(Boolean);
-    return nsSort(list).filter(p => nsMatch(p, f) && words.every(w => clFold(`${p.name} ${clAka(p)} ${p.model || ''}`).includes(w) || clModelHit(p.model, w)));
+    const P = globalThis.SGPeople, W = S.wd || {};      // EXTRAS: by their hair, and by where they are met (ui/extras-people.js)
+    const by = nsSort(list), sorted = P ? ['added', 'proven', 'players', 'story', 'people'].flatMap(g => P.order(by.filter(p => nsGroup(p) === g))) : by;
+    return sorted.filter(p => nsMatch(p, f) && (!P || P.match(p, W, f)) && words.every(w => clFold(`${p.name} ${clAka(p)} ${p.model || ''}`).includes(w) || clModelHit(p.model, w) || (P && clFold(P.says(p.id)).includes(w))));
   }
   const nsCount = d => clCount(d.charLooks) + ['lucia', 'jason'].filter(w => lpOn(d.lookPiercings, w)).length + (d.mmChar?.model?.id ? 1 : 0);
   // where a look comes from, in a few words
   function nsFrom(p, who) {
     const from = p.src === 'save' ? 'From a save players confirmed working' : p.src === 'community' ? 'From a community save' : p.src === 'pick' ? 'From a community outfit file'
       : p.src === 'story' ? (who === 'jason' ? 'A story disguise of Jason’s own pieces' : 'A story disguise of Lucia’s own pieces')
-      : p.kind === 'people' ? 'One of the game’s other people' : p.gen ? 'Made from the game’s data for this character' : 'From the game’s data for this character';
+      : p.more === 'mission' ? 'From a mission or an encounter' : p.more === 'face' ? 'A face from the game’s files' : p.kind === 'people' ? 'One of the game’s other people' : p.gen ? 'Made from the game’s data for this character' : 'From the game’s data for this character';
     return esc(from) + (p.faceOnly || p.kind === 'people' ? ` <span aria-hidden="true">·</span> ${esc('Face and hair only')}` : '');
   }
   // the look a character has now, in one line: "Lucia now: her own look", "Lucia now: Mandy"
@@ -12961,32 +12966,33 @@
   }
   // one look as a card: its initial, name, where it comes from, its status and Select (or Picked and Remove pick)
   function nsCard(p, who, pick, nowId, on) {
-    const picked = pick?.preset === p.id, st = clStatus(p);
+    const picked = pick?.preset === p.id, st = clStatus(p), P = globalThis.SGPeople?.on() ? globalThis.SGPeople : null;   // P: EXTRAS, the wall of faces
     const pc = st === 'players' && (p.playerConfirmed.platform || p.playerConfirmed.note)
       ? `<span class="ns-card-pc" data-no-i18n>${esc([p.playerConfirmed.platform, p.playerConfirmed.note && T(p.playerConfirmed.note)].filter(Boolean).join(': '))}</span>` : '';
     const act = picked
-      ? `<span class="pa-tile-s">${ic('check')}<span>${esc('Picked')}</span></span><button type="button" class="btn small quiet" data-act="ns-unpick" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove pick')}</button>`
+      ? `<span class="pa-tile-s">${ic('check')}<span>${esc('Picked')}</span></span>${P?.shows(p.id) ? `<button type="button" class="btn small primary" data-act="ns-dress" data-who="${who}">${esc('See in 3D')}</button>` : ''}<button type="button" class="btn small quiet" data-act="ns-unpick" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove pick')}</button>`
       : `<button type="button" class="btn small${st === 'untested' ? '' : ' primary'}" data-act="ns-use" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T('Select'))}: ${esc(p.name)}" ${on ? '' : 'disabled'}>${esc('Select')}</button>`;
+    if (P) return P.card(p, {st, picked, act, now: nowId === p.id, from: nsFrom(p, who), tag: CL_TAG[st](p), notes: pc + [clSkinU(p) ? CL_SKIN : '', clNote(p)].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join(''), cov: nsCov(p)});
     return `<li class="ns-card is-${st}${picked ? ' is-picked' : ''}" data-nsid="${esc(p.id)}">${npcfFace(p, paAv(p.id, p.name))}
         <span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(p.name)}</b>${nowId === p.id ? ` <span class="ns-card-now">${esc('Look now')}</span>` : ''}
           <span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}</span>
         <span class="ns-card-act">${act}</span></li>`;
   }
   // the search, the filters (with their counts) and the cards, a page at a time; a picked look always shows, at the top
-  function nsList(s, who, list, pick, nowId, on) {
-    const W = S.wd, f = NS_FILTERS.some(([k]) => k === W.nsF) ? W.nsF : 'all', q = W.nsQ || '', lim = W.nsLimit || NS_PAGE;
-    const shown = nsShown(list, f, q), total = shown.length, base = shown.slice(0, lim);
-    const pk = pick?.preset && list.find(p => p.id === pick.preset), extra = pk && !base.includes(pk) ? pk : null;
+  function nsList(s, who, list, pick, nowId, on, from = 0) {      // from: EXTRAS, the cards of the wall from there on (nsGrow)
+    const P = globalThis.SGPeople?.on() ? globalThis.SGPeople : null, W = S.wd, f = NS_FILTERS.some(([k]) => k === W.nsF) ? W.nsF : 'all', q = W.nsQ || '', lim = W.nsLimit || NS_PAGE;
+    const shown = nsShown(list, f, q), total = shown.length, base = shown.slice(from, lim);
+    const pk = pick?.preset && list.find(p => p.id === pick.preset), extra = pk && !from && !base.includes(pk) ? pk : null;
     const page = extra ? [extra, ...base] : base;
     const chip = ([k, label]) => `<button type="button" class="ga-pill${f === k ? ' is-on' : ''}" data-act="ns-f" data-f="${k}" data-who="${who}" aria-pressed="${f === k}"><span>${esc(label)}</span><span class="n" data-no-i18n>${nf.format(list.filter(p => nsMatch(p, k)).length)}</span></button>`;
     const tools = `<div class="ns-tools"><div class="finder wd-tools"><span class="search">${ic('search')}<input type="search" placeholder="${esc(T('Search characters, like “Nicole” or “police”'))}" aria-label="${esc(T('Search characters'))}" value="${esc(q)}" data-ns-q data-who="${who}" autocomplete="off" spellcheck="false"></span></div>
-        <div class="wd-mode-bar ns-filters" role="group" aria-label="${esc(T('Which characters'))}">${NS_FILTERS.map(chip).join('')}</div></div>`;
+        <div class="wd-mode-bar ns-filters" role="group" aria-label="${esc(T('Which characters'))}">${NS_FILTERS.map(chip).join('')}</div>${P ? P.tools(W, who, list, f) : ''}</div>`;
     const heads = {added: 'Added this session', proven: 'Proven on console', players: 'Confirmed by players', story: 'Story characters', people: 'Other people'};
     let html = '', open = '';
     for (const p of page) {
       const g = p === extra ? 'picked' : nsGroup(p);
       if (g !== open) {
-        html += `${open ? '</ul>' : ''}${g === 'picked' ? '' : `<h4 class="ns-group-h">${esc(heads[g])}</h4>`}<ul class="ns-grid" role="list">`;
+        html += `${open ? '</ul>' : ''}${g === 'picked' || (P && f !== 'all') ? '' : `<h4 class="ns-group-h">${esc(heads[g])}</h4>`}<ul class="ns-grid" role="list"${P ? ` data-g="${g}"` : ''}>`;
         open = g;
       }
       html += nsCard(p, who, pick, nowId, on);
@@ -12994,8 +13000,8 @@
     if (open) html += '</ul>';
     const empty = f === 'players' && !q.trim() ? 'No player reports yet. Looks players confirm working in the game show here.' : 'No character matches that search.';
     const more = total > lim ? `<div class="row"><button type="button" class="btn small quiet" data-act="ns-more" data-who="${who}">${esc(`Show more (${nf.format(total - lim)} left)`)}</button></div>` : '';
-    return tools + `<p class="note ns-count" role="status">${esc(`${nf.format(total)} characters`)}</p>` + npcfNote(page)
-      + (page.length ? `<div class="ns-cards" aria-label="${esc(T('Characters you can play as'))}" role="region">${html}</div>` : `<p class="note">${esc(empty)}</p>`) + more;
+    return tools + `<p class="note ns-count" role="status">${esc(`${nf.format(total)} characters`)}</p>` + (P ? '' : npcfNote(page))
+      + (page.length ? `<div class="ns-cards${P ? ` ns-wall" data-wall="${esc(P.key(W, who, f))}` : ''}" aria-label="${esc(T('Characters you can play as'))}" role="region">${html}${P ? '<i class="ns-soon" aria-hidden="true"></i>' : ''}</div>` : `<p class="note">${esc(empty)}</p>`) + more;
   }
   // Advanced: the player model swap, Character glitches' own controls, behind the same Experimental gate
   function nsAdvanced(s, who) {
@@ -13049,6 +13055,7 @@
     const R = S.items[s.file]?.charLooks, W = S.wd, who = W.who === 'jason' ? 'jason' : 'lucia';
     clMergeCustom(R);                          // 1.65.0 (kerosene-165): this session's added characters, at the front
     npcfLoad();                                // the looks' face pictures (npcfaces), when the assets have them
+    globalThis.SGPeople?.want();               // EXTRAS: the wall of faces
     const on = wdExp(), c = R?.characters?.[who];
     const head = `<div class="section-head ns-head"><h2>NPC swap</h2>${riskTag('experimental')}
         <p class="wd3-lead">${esc('Play as another character: give Lucia or Jason the face, hair and body of Mandy, Vicki or one of the game’s other people. Nothing changes in your save until you save your edits.')}</p></div>`;
@@ -13058,7 +13065,7 @@
     const warn = `<div class="callout danger"><strong>${esc('Experimental, not tested on a PS5.')}</strong> <span>${esc('The game may not show the new look, or may show it broken (no face, or the wrong skin). Keep a backup of your save.')}</span></div>`;
     const top = head + gate + warn + clHowFold(R, who);
     // 1.67.0 (rd167b): the whole page in one centred column, like the approved Money page (.mx-page)
-    const wrap = h => `<div class="ns-page">${h}</div>`;
+    const P = globalThis.SGPeople?.on() ? globalThis.SGPeople : null, wrap = h => `<div class="ns-page${P ? ' is-wall' : ''}">${h}</div>`;
     if (!R?.characters) return wrap(top + `<div class="callout">${esc('Character looks can’t read this save.')}</div>`);
     const cw = clNowOf(s, R, who);           // 1.60.0 (npcnow): the warning, as the now line, from the save as last written
     const pick = clEdit(draftOf(s.file).charLooks)[who];
@@ -13067,13 +13074,21 @@
     const list = (R.presets?.[who] || []).filter(p => p.id !== 'own');
     const back = clBackHtml(s, who, c, pick, on || !!pick, 'ns');
     const pierce = clPierceFixHtml(s, who, c, 'ns');   // 1.62.0 (piercebuy, GitHub #400)
+    const opts = clPartsHtml(who, list, pick, on || !!pick, c), after = `<div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div>`;
     const pickHtml = `<section class="group ns-pick" aria-labelledby="ns-pick-h"><div class="ns-pick-head"><h3 id="ns-pick-h">${esc(who === 'jason' ? 'Who should Jason look like?' : 'Who should Lucia look like?')}</h3></div>
-        ${clUnlisted(cw || c, who)}${clMend(s, who, c, pick, on || !!pick, 'ns')}${back}${pierce}${clPartsHtml(who, list, pick, on || !!pick, c)}
+        ${clUnlisted(cw || c, who)}${clMend(s, who, c, pick, on || !!pick, 'ns')}${back}${pierce}${P ? P.folds(opts, after, S.wd.clParts?.[who] || pick?.parts || CL_PARTS) : opts}
         ${list.length ? nsList(s, who, list, pick, cw?.now, on) : `<p class="note">${esc('No character looks for this body yet.')}</p>`}
-        <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div></section>${globalThis.SGExtrasNpcTattoos?.html({who, on, custom: pick?.custom || [], face: npcfFace}) || ''}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
+        ${P ? '' : after}</section>${globalThis.SGExtrasNpcTattoos?.html({who, on, custom: pick?.custom || [], face: npcfFace}) || ''}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
     // 1.59.1: the body sliders (Character looks' own block and actions) in the play-as hub too; 1.62.0: in Body sliders,
     // their own section, with a link here where they were (bsLink)
     return wrap(top + whoHtml + pickHtml + bsLink(who, c, on || !!pick) + nsAdvanced(s, who));
+  }
+  // EXTRAS: the next cards of the wall of faces (ui/extras-people.js), without a drawing of the page
+  function nsGrow() {
+    const s = slotOf(S.slot), who = S.wd.who === 'jason' ? 'jason' : 'lucia', R = S.items[s?.file]?.charLooks, from = S.wd.nsLimit || NS_PAGE;
+    if (S.tab !== 'npcswap' || !R?.characters?.[who]) return '';
+    S.wd.nsLimit = from + NS_PAGE;
+    return nsList(s, who, (R.presets?.[who] || []).filter(p => p.id !== 'own'), clEdit(draftOf(s.file).charLooks)[who], clNowOf(s, R, who)?.now, wdExp(), from);
   }
   // open NPC swap (for a character, or at its Advanced part); on another step it opens the Edit step first
   function nsOpen(who, adv) {
@@ -35236,7 +35251,7 @@
     gaDraft, redraw: () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); }, go: tab => { S.tab = tab; S.mainKey = ''; renderMain(); renderCounts(); window.scrollTo(0, 0); },
     find: FIND, findGo, TASKS, MORE_TOOLS, SECTIONS, view: () => (S.state ? viewFor(S.state) : ''), T, onState, xboxUI, counts: renderCounts,
     // the home page (ui/extras-home.js)
-    nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR};   // EXTRAS: the frame (ui/extras-nav.js)
+    nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR, morph, nsGrow};   // EXTRAS: the frame (ui/extras-nav.js)
   globalThis.SGShell?.tick();
   if (globalThis.SGExtras) globalThis.SGExtras.ready();
 })();

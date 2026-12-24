@@ -9304,6 +9304,7 @@
 "Who are you changing?": "من الذي تغيّره؟",
 "Select": "اختر",
 "No player reports yet. Looks players confirm working in the game show here.": "لا توجد بلاغات من اللاعبين بعد. تظهر هنا المظاهر التي يؤكد اللاعبون أنها تعمل في اللعبة.",
+"{0} character": "عدد الشخصيات: {0}",
 "{0} characters": "عدد الشخصيات: {0}",
 "Advanced: Player model swap": "متقدم: تبديل نموذج اللاعب",
 "Changes the model the save loads the player in as, in place of the looks above. It is not a look: the game may not show it at all.": "يغيّر النموذج الذي يحمّل به الحفظ اللاعب، بدلًا من المظاهر أعلاه. هذا ليس مظهرًا: قد لا تعرضه اللعبة إطلاقًا.",

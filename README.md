@@ -37,16 +37,16 @@ Everything in Save Garage, plus an **Extras** section in the editor:
 | Xbox safety scan | Finds things known to freeze or be lost on a console (stuck bank money, levels past the cap) and offers fixes. | Read only |
 | Did it stick? | After you play and download again, shows which of your last edits the game kept. | Read only |
 | Save Vault and Scout | Compares two of your kept downloads (money, cars, stats) and reports parts of the save that aren't editable yet. | Read only |
+| More people in Play as | 1,117 more of the game's people for Crew > Play as: 986 from its streets, missions and encounters, 24 of the story and 107 faces no one we know of wears. Everybody is a tile on a wall of faces: tap one to pick it, and find people by hair, hair colour, beard, streets or missions. Like Save Garage's own list, a person brings their face and hair; the body and the clothes stay the player's. The 3D view of the Outfit editor doesn't have the new ones yet. | Experimental, not tested on a console |
 | A lost face comes back | The game takes Lucia's or Jason's face out of a save when it can't draw the person a look put on. Your next edit of their look, hair, tattoos or eyes puts it back, with the haircut and the beard they bought. Before the end of the prologue a save has no look yet, and the page says so. | Untested |
 | Hair on any look | The Barber also works while another character's look is on, on people who aren't on the list, and on a look without hair. Its clip, pin, headband and scarf styles go in as the pieces the game wears. | Untested |
-| NPC swap pictures | Shows a picture of each look in NPC swap, loaded from GTA VI Explorer (six.mics.dev). | n/a |
 | Phone mode | Use the editor from a phone on your home Wi-Fi while the PC runs it (`scripts/extras_phone.bat`). | Untested |
 
 **A look of its own.** Everything outside Vice Studio is redesigned. Home is the game's cover art as a menu: slanted panels
 that open wide and show what the save holds. Inside, a section works like the game's own menus: a list on the left, the
 chosen part next to it, the car or character filling the screen. Keys: up and down, Enter, Esc, Q and E for the tabs, M for
 the menu, / to find. Every control is Save Garage's own, not rewritten. The files are `ui/extras-nav.js`, `ui/extras-home.js`, `ui/extras-theme.css`,
-`ui/extras-shell.css` and `ui/extras-pages.css`.
+`ui/extras-shell.css` and `ui/extras-pages.css`; the wall of faces is `ui/extras-people.js` and `ui/extras-people.css`.
 
 **A Rust core.** The slow byte work (reading the save's JSON, LZ4, the save's checksum, the game's name hash) runs in
 `extras-tools/vvcore` when the built library is there (the Windows downloads bring it), and in the original Python when it isn't, with the same answers.
