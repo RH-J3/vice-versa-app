@@ -1477,7 +1477,11 @@ def is_head(who, kit):
 def unlisted(who, recs):
     """Whether the look records hold the face of someone who isn't among the looks (lookkits.py): put on with another tool,
     or by a version that knew more people. now() can't name them, and their pieces aren't the player's own."""
-    return any(LK.role(k) in HEAD_ROLES for _, _, kits in recs for k, _ in kits or ())
+    return any(_stranger(kits) for _, _, kits in recs)
+
+
+def _stranger(kits):
+    return any(LK.role(k) in HEAD_ROLES for k, _ in kits or ())
 
 
 def _entry(t, who):
@@ -2534,7 +2538,7 @@ def worn_for(who, kits, choice):
         ks = {k for k, _ in worn}
         new = [(k, s) for k, s in kits if not ((k in WORN_KITS or (k in _PRESET_KITS and k not in C.OWN[who]))
                                               and _PRESET_KITS.get(k) in groups and (k in ks or k not in mine))]
-        if any(LK.role(k) in HEAD_ROLES for k, _ in new):     # someone no look here holds is drawn there: all of them goes
+        if _stranger(new):                          # someone no look here holds is drawn there: all of them goes
             new = [(k, s) for k, s in new if k in mine or GROUP.get(LK.role(k)) not in groups]
         if 'face' in groups and p['id'] != 'own':   # the player's own facial hair goes with the face (GitHub #312)
             new = own_grooming_out(who, new, p)
@@ -2919,9 +2923,12 @@ def plan(t, who, choice):
         parts = [g for g in parts if g in GROUPS]
     out = []
     by = (preset.get('bySlot') or {}) if kind == 'preset' else {}
-    for slot, span, kits in recs:
-        if kits is None:
+    for slot, span, was in recs:
+        if was is None:
             raise fl.FeatureError('looks_layout', '%08x' % slot)
+        kits = was
+        if kind == 'preset' and 'body' in parts and _stranger(kits):     # the tattoos of someone no look here holds go
+            kits = [(k, st) for k, st in kits if not LK.mark(k)]         # with the rest of them (lookkits.py)
         if kind == 'preset' and preset.get('kept'):    # PUT IT BACK ANYWAY: the copy's groups of this record, or its base
             pp = {**preset, **by[slot]} if slot in by else preset
             new = body_shape(who, reskin(who, kits, pp, parts if slot in by else [g for g in parts if preset[g]]), pick)
@@ -2929,8 +2936,8 @@ def plan(t, who, choice):
             new = body_shape(who, reskin(who, kits, preset, parts) if kind == 'preset' else kits, pick)
         if kind == 'preset' and preset.get('hashes'):  # 1.62.0 (anyhash-162): the custom hashes of these parts come out
             new = hashes_out(who, new, preset, parts)
-        if new != kits:
-            out.append((slot, span, kits, new))
+        if new != was:
+            out.append((slot, span, was, new))
     return out
 
 
@@ -3176,9 +3183,10 @@ def look_tattoos(who, recs):
     them out with the rest of the look (the group 'body'), so the page points there. 1.61.0 (bones): and a look's
     tattoos that are body decals of its outfit (LOOK_TATTOOS: Bones', and Freddie's, Big Mike's, Dardan's and
     Jermaine Dukes's skin decals; 1.63.0 mandydecal, GitHub #424: Mandy's make-up decals MAKEUP_DECALS; 1.63.0
-    vickidecal, GitHub #400/#424: Mandy's base body decal BODY_DECALS). Read only."""
+    vickidecal, GitHub #400/#424: Mandy's base body decal BODY_DECALS). And those of someone no look here holds
+    (lookkits.py). Read only."""
     return sorted({k for _, _, kits in recs for k, _ in kits or ()
-                   if (ROLES.get(k) == 'tattoo' or k in LOOK_TATTOOS) and k not in C.OWN[who]})
+                   if (ROLES.get(k) == 'tattoo' or k in LOOK_TATTOOS or LK.mark(k) and _stranger(kits)) and k not in C.OWN[who]})
 
 
 # 1.60.0 (piercings): the shop's face piercings the character owns (barber.py PIERCINGS_MAX has why the page counts them)
