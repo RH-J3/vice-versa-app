@@ -153,6 +153,21 @@ console.log(JSON.stringify({was, now: deep(strands), roots: Math.max(...strands.
         self.assertLess(out['roots'], 0.004, 'they still start where they grew')
         self.assertLess(out['far'], 0.02, 'and lie on the head')
 
+    def test_a_few_wavy_strands_over_straight_hair_are_combed(self):
+        with Sandbox() as d:
+            out = node('''
+const F = await import(%s);
+// 600 straight strands and 40 wavy ones that grow between them; and the same 40 beside hair as wavy as they are
+const strand = (k, wave) => { const x = (k %% 25) * 0.004, z = Math.floor(k / 25) * 0.004, p = []; for (let i = 0; i < 16; i++) p.push(x + wave * Math.sin(i * 1.3 + k), -i * 0.022, z + wave * Math.cos(i * 1.3 + k)); return {p: Float32Array.from(p)}; };
+const make = wave => [Array.from({length: 600}, (_, k) => strand(k, wave)), Array.from({length: 40}, (_, k) => strand(k * 13 + 0.5, 0.008))];
+const off = l => Math.max(...l.map(({p}) => { let m = 0; for (let i = 9; i < 48; i += 3) m = Math.max(m, Math.hypot(p[i] - p[0], p[i + 2] - p[2])); return m; }));
+const straight = make(0.0005), wavy = make(0.006), was = off(straight[1]), roots = straight[1].map(({p}) => p.slice(0, 3));
+const a = await F.comb(straight), b = await F.comb(wavy);
+console.log(JSON.stringify({a, b, was, now: off(straight[1]), moved: Math.max(...straight[1].map(({p}, i) => Math.hypot(p[0] - roots[i][0], p[1] - roots[i][1], p[2] - roots[i][2])))}));''' % url('viewer-fit.js'), cwd=d)
+        self.assertEqual([out['a'], out['b']], [40, 0])
+        self.assertLess(out['now'], out['was'] * 0.45)
+        self.assertEqual(out['moved'], 0)
+
     def test_brows_and_which_fabric(self):
         with Sandbox() as d:
             out = node('''

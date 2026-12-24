@@ -392,12 +392,67 @@ function finer(p, times) {
   return out;
 }
 
+// some straight styles have a few wavy strands laid over all the others: drawn as strong as those they make the whole head
+// look crimped. Such a group is combed: each of its strands goes most of the way to the straight one that grows beside it
+// and falls most like it. groups: the strands of each line object. Answers how many were combed
+export async function comb(groups, yieldFn = async () => {}) {
+  const bend = groups.map(l => {
+    let turn = 0, run = 0;
+    for (const {p} of l) for (let k = 3; k + 3 < p.length; k += 3) {
+      const ax = p[k] - p[k - 3], ay = p[k + 1] - p[k - 2], az = p[k + 2] - p[k - 1], bx = p[k + 3] - p[k], by = p[k + 4] - p[k + 1], bz = p[k + 5] - p[k + 2], a = Math.hypot(ax, ay, az), b = Math.hypot(bx, by, bz);
+      if (a * b > 1e-12) { turn += Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by + az * bz) / (a * b)))); run += b; }
+    }
+    return run ? turn / run : 0;
+  });
+  const total = groups.reduce((a, l) => a + l.length, 0);
+  let n = 0;
+  for (let i = 0; i < groups.length; i++) {
+    const l = groups[i], rest = groups.map((x, k) => [x, bend[k]]).filter(([x, b], k) => k !== i && x.length && b * COMB.over < bend[i]), all = rest.reduce((a, [x]) => a + x.length, 0);
+    if (!l.length || l.length > total * COMB.share || all < total * 0.6 || rest.reduce((a, [x, b]) => a + x.length * b, 0) / all > COMB.straight) continue;
+    // the straight ones by where they grow
+    const roots = new Map(), lines = new Map(), at = s => { let q = lines.get(s); if (!q) lines.set(s, q = spaced(s.p)); return q; };
+    const cell = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) | 0, C = COMB.cell;
+    for (const [x] of rest) for (const s of x) { const k = cell(Math.floor(s.p[0] / C), Math.floor(s.p[1] / C), Math.floor(s.p[2] / C)), q = roots.get(k); if (q) q.push(s); else roots.set(k, [s]); }
+    for (const s of l) {
+      const {p} = s, near = [], [cx, cy, cz] = [0, 1, 2].map(e => Math.floor(p[e] / C)), own = spaced(p);
+      for (let r = 0; r < 4 && near.length < COMB.near; r++) for (let x = -r; x <= r; x++) for (let y = -r; y <= r; y++) for (let z = -r; z <= r; z++) {
+        if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) !== r) continue;
+        for (const g of roots.get(cell(cx + x, cy + y, cz + z)) || []) near.push([(g.p[0] - p[0]) ** 2 + (g.p[1] - p[1]) ** 2 + (g.p[2] - p[2]) ** 2, g]);
+      }
+      if (near.length > COMB.near) { near.sort((a, b) => a[0] - b[0]); near.length = COMB.near; }
+      let best = null, least = Infinity;
+      for (const [, g] of near) { const q = at(g); let d = 0; for (const k of [4, 8, 12, 16]) d += Math.hypot(q[k * 3] - own[k * 3], q[k * 3 + 1] - own[k * 3 + 1], q[k * 3 + 2] - own[k * 3 + 2]); if (d < least) { least = d; best = q; } }
+      if (!best) continue;
+      const m = p.length / 3 - 1, o = [p[0] - best[0], p[1] - best[1], p[2] - best[2]];
+      for (let k = 1; k <= m; k++) {
+        const t = k / m * 16, h = Math.min(15, Math.floor(t)), f = t - h, go = (1 - COMB.keep) * smooth(k / m * 5);
+        for (let e = 0; e < 3; e++) { const x = best[h * 3 + e] + (best[h * 3 + 3 + e] - best[h * 3 + e]) * f + o[e]; p[k * 3 + e] += (x - p[k * 3 + e]) * go; }
+      }
+      if ((++n & 255) === 0) await yieldFn();
+    }
+  }
+  return n;
+}
+const COMB = Object.freeze({over: 1.7, share: 0.15, straight: 13, cell: 0.004, near: 8, keep: 0.22});      // how much wavier than the rest (which turns less than `straight` radians a metre), at most what share, and how much of its waves stays
+// seventeen points along a strand, evenly spread
+function spaced(p) {
+  const n = p.length / 3, run = new Float32Array(n), out = new Float32Array(51);
+  for (let i = 1; i < n; i++) run[i] = run[i - 1] + Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2], p[i * 3 + 2] - p[i * 3 - 1]);
+  for (let k = 0, i = 0; k <= 16; k++) {
+    const d = run[n - 1] * k / 16;
+    while (i < n - 2 && run[i + 1] < d) i++;
+    const f = run[i + 1] > run[i] ? Math.min(1, (d - run[i]) / (run[i + 1] - run[i])) : 0;
+    for (let e = 0; e < 3; e++) out[k * 3 + e] = p[i * 3 + e] + (p[i * 3 + 3 + e] - p[i * 3 + e]) * f;
+  }
+  return out;
+}
+
 // the same for a file's strands, before they are built (viewer-hair.js buildAll): lines, its line objects of scalp hair under
 // root; index(line) their segments. The points move in the space all files share, in slices. A strand with few points gets more
 // between them (FIT.long): five centimetres in one piece cut through the curve of a head
 export async function settleLines(THREE, root, lines, head, index, yieldFn = async () => {}) {
   root.updateMatrixWorld(true);
-  const v = new THREE.Vector3(), back = new THREE.Matrix4(), out = {in: 0, fell: 0, points: 0}, all = [], done = [];
+  const v = new THREE.Vector3(), back = new THREE.Matrix4(), out = {in: 0, fell: 0, points: 0, combed: 0}, all = [], done = [];
   for (const o of lines) {
     const pos = o.geometry?.getAttribute('position'), idx = pos && index(o), segs = idx ? idx.length >> 1 : 0, mine = [];
     if (!segs) continue;
@@ -418,6 +473,8 @@ export async function settleLines(THREE, root, lines, head, index, yieldFn = asy
     done.push([o, mine, times]);
     await yieldFn();
   }
+  out.combed = await comb(done.map(d => d[1]), yieldFn);
+  await yieldFn();
   // which strands float is a question for the whole style; the rest goes strand by strand
   out.fell = letDown(all, head);
   for (let i = 0; i < all.length; i += 1500) { out.in += settleHair(all.slice(i, i + 1500), head, {fall: false}).in; await yieldFn(); }

@@ -172,8 +172,8 @@ const CLOTH_COLOUR = `
       // the hip, the edge of every seam; there the white shows. The threads down the leg are never of one thickness
       vec3 a = vSgAt; float worn = min( sgWeave.w, 1.0 );
       if ( sgWeave.w > 1.5 ) {                                                 // (bleached: pale all over, darker in veins)
-        float marble = sgNoise( a * vec3( 120.0, 90.0, 120.0 ) ) * 0.34 + sgNoise( a * 290.0 + 5.0 ) * 0.36 + sgNoise( a * 700.0 ) * 0.3; worn = 0.35;
-        diffuseColor.rgb = mix( pow( diffuseColor.rgb, vec3( 0.86 ) ), pow( diffuseColor.rgb, vec3( 0.61 ) ), smoothstep( 0.3, 0.72, marble ) ) * vec3( 1.03, 1.0, 0.94 );
+        float marble = sgNoise( a * vec3( 120.0, 90.0, 120.0 ) ) * 0.24 + sgNoise( a * 290.0 + 5.0 ) * 0.34 + sgNoise( a * 700.0 ) * 0.42; worn = 0.35;
+        diffuseColor.rgb = mix( pow( diffuseColor.rgb, vec3( 0.83 ) ), pow( diffuseColor.rgb, vec3( 0.66 ) ), smoothstep( 0.26, 0.76, marble ) ) * vec3( 1.03, 1.0, 0.94 );
       }
       vec3 blue = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * vec3( 0.93, 1.0, 1.1 ), 0.38 ) * 0.88 + 0.006; float cloud = sgNoise( a * vec3( 9.0, 5.0, 9.0 ) ) * 0.6 + sgNoise( a * vec3( 31.0, 17.0, 31.0 ) + 3.0 ) * 0.4;
       float front = smoothstep( 0.0, 0.075, a.z ), leg = ( abs( a.x ) - 0.1 ) / 0.056, oval = exp( - leg * leg ), y = a.y + ( cloud - 0.5 ) * 0.05;
@@ -202,7 +202,8 @@ const CLOTH_COLOUR = `
       float thin = dot( turn, vec2( texture2D( normalMap, q + vec2( t.x, 0.0 ) ).x - texture2D( normalMap, q - vec2( t.x, 0.0 ) ).x, texture2D( normalMap, q + vec2( 0.0, t.y ) ).y - texture2D( normalMap, q - vec2( 0.0, t.y ) ).y ) );
       float broad = dot( turn, vec2( textureLod( normalMap, q + vec2( T.x, 0.0 ), l ).x - textureLod( normalMap, q - vec2( T.x, 0.0 ), l ).x, textureLod( normalMap, q + vec2( 0.0, T.y ), l ).y - textureLod( normalMap, q - vec2( 0.0, T.y ), l ).y ) );
       float up = clamp( thin * 1.6 + broad * 0.9, -1.0, 1.0 ) * smoothstep( 0.25, 0.7, sgFeel.y ), light = saturate( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) );
-      diffuseColor.rgb = up > 0.0 ? mix( diffuseColor.rgb, diffuseColor.rgb * 1.45 + 0.03, up * ( 1.0 - light ) ) : diffuseColor.rgb * ( 1.0 + up * mix( 0.72, 0.4, light ) );
+      // (denim and work cloth wear pale along an edge; soft cotton hardly does, or a black shirt has folds of satin)
+      diffuseColor.rgb = up > 0.0 ? mix( diffuseColor.rgb, diffuseColor.rgb * 1.45 + 0.03, up * ( 1.0 - light ) * SG_WORN ) : diffuseColor.rgb * ( 1.0 + up * mix( 0.72, 0.4, light ) );
       float old = sgNoise( vSgAt * 26.0 ) * 0.5 + sgNoise( vSgAt * 71.0 ) * 0.3 + sgNoise( vSgAt * 190.0 ) * 0.2;
       diffuseColor.rgb *= 1.0 + ( old - 0.5 ) * 0.3 * smoothstep( 0.45, 0.9, sgFeel.y ) * ( 1.0 - 0.6 * light );
     }
@@ -348,6 +349,7 @@ export function eyeballs(THREE, o) {
   });
 }
 
+const WORN = new Set(['canvas', 'leather', 'suede', 'cord']);          // cloth that goes pale along its edges, beside denim
 // lamps: the lamps' uniforms (viewer-lamps.js U) and its shader text: {U, PARS, LOOP, AFTER}; gaze: how far each eye has
 // turned (viewer-live.js), in millimetres at its front
 export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, gaze = {value: [new THREE.Vector2(), new THREE.Vector2()]}}) {
@@ -368,7 +370,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       weave.value.set(Math.max(1, Math.round(per / step / f.size)) * step, f.bump, f.tone, f.wash); feel.value.set(f.fuzz, f.rough, f.spec, f.wash ? 0.16 : 0.05);
       tile.value = tiles.get(f.of || name, t => { tile.value = t; redraw?.(); });
     }
-    const scalp = skin && !!U.sgScalpCol, wash = !!f?.wash, own = !m.roughnessMap;
+    const scalp = skin && !!U.sgScalpCol, wash = !!f?.wash, worn = wash || WORN.has(name), own = !m.roughnessMap;
     if (!base && !f && !m.metalnessMap && !m.metalness && m.color && cloth.isMetal(item, m.color)) { m.metalness = 1; m.roughness = 0.24; if ('envMapIntensity' in m) m.envMapIntensity = 1.7; }
     // (the files let the head shine more than the body: on one skin that is a line round the neck)
     if (skin) { if ('envMapIntensity' in m) m.envMapIntensity = 0.65; if ('specularIntensity' in m) m.specularIntensity = 1; }
@@ -377,7 +379,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
     const balls = eye ? {value: eyeballs(THREE, o)} : null;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, lamps.U, {sgFade: U.sgFade, sgFadeSide: U.sgFadeSide, sgRim: U.sgRim, sgTick: tick, sgInset: inset, sgInsetAll: all, sgTile: tile, sgWeave: weave, sgFeel: feel});
-      const def = `${skin ? '#define SG_SKIN\n' : ''}${eye ? '#define SG_EYE\n' : ''}${scalp ? '#define SG_SCALP\n' : ''}${wash ? '#define SG_WASH\n' : ''}`;
+      const def = `${skin ? '#define SG_SKIN\n' : ''}${eye ? '#define SG_EYE\n' : ''}${scalp ? '#define SG_SCALP\n' : ''}${wash ? '#define SG_WASH\n' : ''}#define SG_WORN ${worn ? '1.0' : '0.28'}\n`;
       sh.vertexShader = def + sh.vertexShader.replace('void main() {', `${VERT_HEAD}void main() {`).replace('#include <project_vertex>', VERT_BODY);
       let t = sh.fragmentShader;
       const put = (a, b) => { if (!t.includes(a)) throw new Error('missing ' + a); t = t.replace(a, b); };
@@ -417,7 +419,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       put('#include <opaque_fragment>', 'outgoingLight += sgRim * pow( 1.0 - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) ), 2.5 );\n  #include <opaque_fragment>\n  #ifdef OPAQUE\n  gl_FragColor.a = 1.0 + vSgPush * 8.0;\n  #endif');      // (how far it was pushed back: viewer-film.js real)
       sh.fragmentShader = def + t;
     };
-    m.customProgramCacheKey = () => `vvcoat-${kind}${scalp ? 's' : ''}${wash ? 'w' : ''}${own ? 'o' : ''}`;
+    m.customProgramCacheKey = () => `vvcoat-${kind}${scalp ? 's' : ''}${wash ? 'w' : ''}${worn ? 'e' : ''}${own ? 'o' : ''}`;
     m.needsUpdate = true;
     return m;
   }
