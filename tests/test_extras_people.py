@@ -154,6 +154,18 @@ console.log(JSON.stringify({was, now: deep(strands), roots: Math.max(...strands.
         self.assertLess(out['roots'], 0.004, 'they still start where they grew')
         self.assertLess(out['far'], 0.02, 'and lie on the head')
 
+    def test_a_broken_strand_does_not_take_the_others_with_it(self):
+        with Sandbox() as d:
+            out = node(self.HEAD + '''
+// thirty strands down the back of the head in one line object; two of them get broken numbers on the way
+const P = [], I = []; for (let k = 0; k < 30; k++) for (let i = 0; i <= 8; i++) { const t = 0.3 + i / 8, a = Math.PI + (k - 15) * 0.05; if (i) I.push(P.length / 3 - 1, P.length / 3); P.push(0.101 * Math.sin(t) * Math.sin(a), 0.6 + 0.101 * Math.cos(t), 0.101 * Math.sin(t) * Math.cos(a)); }
+const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+const o = new THREE.LineSegments(g, new THREE.LineBasicMaterial()), file = new THREE.Group(); file.add(o);
+let seen = 0; await F.settleLines(THREE, file, [o], head, x => x.geometry.index.array, undefined, {wear: groups => { seen = groups[0].length; groups[0][4].p.fill(NaN, 3); groups[0][9].p[7] = Infinity; return {}; }});
+const p = o.geometry.getAttribute('position').array, idx = o.geometry.index.array; let n = 0; for (let s = 0; s < idx.length; s += 2) if (!s || idx[s] !== idx[s - 1]) n++;
+console.log(JSON.stringify({seen, n, whole: p.every(Number.isFinite), ends: Math.max(...idx) < p.length / 3}));''', cwd=d)
+        self.assertEqual(out, {'seen': 30, 'n': 28, 'whole': True, 'ends': True})
+
     def test_a_few_wavy_strands_over_straight_hair_are_combed(self):
         with Sandbox() as d:
             out = node('''
@@ -361,6 +373,16 @@ console.log(JSON.stringify({a, low: Math.min(...mid), high: Math.max(...mid), ga
         self.assertLess(out['high'], 0.055)
         self.assertGreater(out['gap'], 0.03, 'it ends in points, with the forehead between them')
         self.assertTrue(out['same'], 'what is braided stays as the file has it')
+
+    def test_a_hair_that_grows_under_the_end_of_a_fringe_stays_whole(self):
+        out = node(WORN + '''
+// a fringe, and three short hairs under it: they start lower than where the fringe ends
+const bangs = []; for (let i = 0; i < 80; i++) bangs.push(hair(-0.6 + 1.2 * i / 79, 0.9, 0.1));
+const low = [-0.3, 0.1, 0.25].map(a => hair(a, 0.06, 0.03)), was = low.map(s => [...s.p]), a = await Hs.styled([[...bangs, ...low]], head, {eye, look: {...Hs.STYLE, down: 0, full: 0, wave: [0, 1], lock: 0}});
+console.log(JSON.stringify({cut: a.cut, broken: [...bangs, ...low].filter(s => ![...s.p].every(Number.isFinite)).length, high: low.map(s => s.p[1] - eye[1]), moved: Math.max(...low.flatMap((s, i) => [...s.p].map((x, k) => Math.abs(x - was[i][k]))))}));''')
+        self.assertEqual(out['cut'], 83, 'they hang in front of the face as the fringe does')
+        self.assertLess(max(out['high']), 0.012)
+        self.assertEqual([out['broken'], out['moved']], [0, 0], 'nothing would be left of them')
 
     def test_single_hairs_over_the_forehead_are_left_out_a_fringe_is_not(self):
         out = node(WORN + '''

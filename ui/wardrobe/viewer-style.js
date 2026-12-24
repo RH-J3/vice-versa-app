@@ -267,8 +267,9 @@ function fringe(s, mean, eye, zc, look) {
   if (end < top) {
     let k = n - 1;
     while (k > 1 && p[k * 3 - 2] < top) k--;
-    const f = (p[k * 3 - 2] - top) / Math.max(1e-6, p[k * 3 - 2] - p[k * 3 + 1]);
-    resample(s, l[k - 1] + (l[k] - l[k - 1]) * Math.max(0, Math.min(1, f)));
+    const f = (p[k * 3 - 2] - top) / Math.max(1e-6, p[k * 3 - 2] - p[k * 3 + 1]), whole = l[k - 1] + (l[k] - l[k - 1]) * Math.max(0, Math.min(1, f));
+    if (!(whole > 0)) return;                              // (it grows at the temple, under where the fringe ends: nothing would be left of it)
+    resample(s, whole);
   }
   const q = p.slice(), w = l[n - 1];
   for (let k = 1; k < n; k++) {

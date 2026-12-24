@@ -732,8 +732,10 @@ function finer(p, times) {
 }
 
 // the strands of a line object, moved: [{at: the file's points of it, p: where they are now, in `times` as many pieces}]; back: into
-// the object's own space. It gets a geometry of its own: other lines of the file may share the old one
-function write(THREE, o, mine, times, back) {
+// the object's own space. It gets a geometry of its own: other lines of the file may share the old one. A strand with a broken
+// number in it is left out: the size and the pieces of all the others are worked out from every one of them
+function write(THREE, o, every, times, back) {
+  const mine = every.filter(({p}) => { let sum = 0; for (let i = 0; i < p.length; i++) sum += p[i]; return Number.isFinite(sum); });
   const g = o.geometry, col = g.getAttribute('color'), size = col?.itemSize || 0, n = mine.reduce((a, s) => a + s.p.length / 3, 0), v = new THREE.Vector3();
   const a = new Float32Array(n * 3), c = size ? new Float32Array(n * size) : null, ix = new Uint32Array((n - mine.length) * 2);
   let i = 0, q = 0;
