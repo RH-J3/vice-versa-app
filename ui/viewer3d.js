@@ -404,9 +404,10 @@ export class Viewer {
   // quality: 'hd' (full pixel ratio, sharper shadows) or 'web' (phones). spin: turn slowly on its own (a turntable)
   // backdrop: 'wardrobe', 'garage' or null, the game room drawn around the subject (BACKDROPS below); a viewer with a
   // floor gets the wardrobe unless it says otherwise
-  constructor(host, {onChange, view = [0.55, 0.28, 1], quality, spin = false, lights = 'studio', floor = true, backdrop, hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true, maxRatio = 0, maxTexture = 0} = {}) {
+  constructor(host, {onChange, view = [0.55, 0.28, 1], quality, spin = false, lights = 'studio', floor = true, backdrop, hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true, maxRatio = 0, maxTexture = 0, msaa = true} = {}) {
     this.host = host;
-    // EXTRAS: a view with its own limits (the character views): the most pixels per CSS pixel, the largest picture a side
+    // EXTRAS: a view with its own limits (the character views): the most pixels per CSS pixel, the largest picture a side;
+    // msaa false: it smooths its own edges (wardrobe/viewer-film.js)
     this.maxRatio = Number(maxRatio) || 0;
     this.maxTexture = Number(maxTexture) || 0;
     this.hairMaker = typeof hair === 'function' ? hair : null;
@@ -424,7 +425,7 @@ export class Viewer {
     this.quality = quality === 'simple' || quality === 'web' ? quality : quality !== 'hd' && lowEnd() ? 'web' : 'hd';
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({antialias: this.quality !== 'simple', alpha: true, powerPreference: this.quality === 'hd' ? 'default' : 'low-power'});
+      renderer = new THREE.WebGLRenderer({antialias: msaa && this.quality !== 'simple', alpha: true, powerPreference: this.quality === 'hd' ? 'default' : 'low-power'});
     } catch (e) { throw new ModelError('webgl', String(e?.message || e)); }
     if (!renderer.getContext()) throw new ModelError('webgl');
     // a driver that draws in software: Simple, unless the player picked a quality themselves

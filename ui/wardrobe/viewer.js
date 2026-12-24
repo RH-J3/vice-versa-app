@@ -76,6 +76,7 @@ export function create(ctx = {}) {
   let M = null;                                  // {V, THREE, S, H, L, C}
   let el = null, dom = {};                       // the stage region and its elements
   let view = null, hairShared = null, hairLod = null, cache = null, queue = null, slicer = null;
+  let live = null;                               // EXTRAS: the soft lamps, real skin and fabric, and the picture made of many frames (viewer-live.js)
   let who = '', shape = '', quality = 'web', framed = false, built = 0, stage = null, disposed = false;
   let C = null;                                  // the character's manifest entry
   const slots = new Map();                       // slot key -> {id, key (cache), tier, uniforms, hidden, item, part, src}
@@ -116,11 +117,12 @@ export function create(ctx = {}) {
   async function parts() {
     if (M) return M;
     const v = q();
-    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
+    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
       import(`./viewer-look.js${v}`), import(`./viewer-camera.js${v}`), import(`./viewer-stances.js${v}`), import(`./viewer-still.js${v}`),
-      import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`), import(`./viewer-tattoo.js${v}`)]);
+      import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`), import(`./viewer-tattoo.js${v}`),
+      import(`./viewer-live.js${v}`), import(`./viewer-lamps.js${v}`), import(`./viewer-film.js${v}`), import(`./viewer-cloth.js${v}`), import(`./viewer-coat.js${v}`)]);         // EXTRAS (viewer-live.js)
     const THREE = await import('three');
-    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt};
+    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co};
     return M;
   }
   const chars = () => host.models3d?.()?.manifest || null;
@@ -141,6 +143,8 @@ export function create(ctx = {}) {
     return g ? {id, part: g.slot || '', slot: null, m3d: {web: g.src?.web || null, hd: g.src?.hd || null, hdp: g.src?.hdp || null, tint: g.tint ?? null, rgb: g.rgb ?? null,
       layer: g.layer || '', hides: g.hides || [], hair: !!g.hair}, name: null} : null;
   }
+  // EXTRAS: what a piece is made of is told by its name and its kind (viewer-cloth.js fabricOf)
+  const clothOf = it => { const x = it && ctx.data?.item?.(it.id, who), g = it && chars()?.items?.[who]?.[it.id]; return it ? {name: x?.name || it.name || g?.n || '', cat: x?.cat || '', sub: x?.sub || '', part: it.part || g?.slot || ''} : null; };
   const srcOf = m3d => (m3d ? {web: m3d.web, hd: m3d.hd, hdp: m3d.hdp} : null);
   // 1.61.0 (wdx3d): the NPC a character is dressed as (host.npcLook, NPC swap's look picked or in the save) is drawn
   // with that look's own body, head and hair when the assets have it (viewer-npc.js, <assets>/npc/index.json, read
@@ -305,10 +309,11 @@ export function create(ctx = {}) {
     const P = await parts();
     if (view?.renderer || disposed) return view;
     quality = normQ(host.quality?.() || quality);
+    const pref = ctx.prefs?.get?.('still', null);
     let v;
     try {
       v = new P.V.Viewer(dom.canvas, {view: [0.62, 0.1, 1], quality: quality === 'hdp' ? 'hd' : quality, floor: true, maxRatio: phone() ? 2.5 : 2, maxTexture: phone() ? 1024 : 0, backdrop: 'wardrobe', backdropButton: false, backdropAuto: false, onDemand: true,
-        hair: () => false, onTick: tick, onChange: drawn});
+        msaa: pref === false || quality === 'simple', hair: () => false, onTick: tick, onChange: drawn});
     } catch (e) {
       note(t(e?.code === 'webgl' ? 'This browser can’t show 3D models (WebGL is off or not supported).' : 'The 3D viewer couldn’t start in this browser.'));
       emit('error', {module: NAME, code: 'webgl', detail: String(e?.message || e)});
@@ -320,6 +325,8 @@ export function create(ctx = {}) {
     built++;
     const {THREE, S, H} = P;
     hairShared = H.sharedUniforms(THREE);
+    try { if (P.Lv.canLive(v, pref)) live = P.Lv.createLive(THREE, v, P, {phone: phone(), shared: hairShared, stage: () => stage, redraw: () => view === v && v.render()}); }
+    catch (e) { live = null; emit('error', {module: NAME, code: 'live', detail: String(e?.message || e)}); }
     // pictures made out of sight (ctx.rush, closet-stage.js) take their next slice at once instead of on the next frame
     const lane = new MessageChannel(), turns = [];
     lane.port1.onmessage = () => turns.shift()?.();
@@ -335,7 +342,7 @@ export function create(ctx = {}) {
     c.addEventListener('start', () => { cam.active = true; cam.moved = true; cam.tween = null; view.wake?.(); });
     c.addEventListener('end', () => { cam.active = false; view.wake?.(); });
     view.scene.background = null;
-    view.drawHook = stillDraw;
+    view.drawHook = live ? (r, sc, c) => (base ? live.draw(sc, c, {posed: idle.active && idle.amp > 0, fading: fades.size > 0, want: phone() ? 13 : 11}) : null) : stillDraw;
     makeContact();
     try { stage?.apply?.(three()); } catch (e) { emit('error', {module: NAME, code: 'stage', detail: String(e?.message || e)}); }
     return view;
@@ -365,6 +372,13 @@ export function create(ctx = {}) {
     if (quiet < M.Sl.DELAY_MS) return true;                 // keep ticking until the view has been still long enough
     if (still.obj?.done) return false;
     still.go = true; view.dirty = true;
+    return true;
+  }
+  // EXTRAS (viewer-live.js): frames are added up until the picture is as good as it gets, then none are drawn. While the
+  // character breathes the idle animation sets the pace
+  function liveTick(now) {
+    if (!base || (idle.active && idle.amp > 0 && now - idle.quietAt >= M.I.IDLE.resumeMs) || !live.better()) return false;
+    view.dirty = true;
     return true;
   }
   // ---- soft contact shadows under the feet and the body (the floor's own shadow is the key light's)
@@ -440,7 +454,7 @@ export function create(ctx = {}) {
     // the idle animation: held while the camera is moved by hand or eased (not by the turntable)
     if (idleTick(now, cam.active || tween || (damped && !cam.turntable))) more = true;
     const moving = more || inflight.size > 0 || loading.size > 0 || coverBusy || idle.active;
-    if (stillTick(now, moving)) more = true;
+    if (live ? liveTick(now) : stillTick(now, moving)) more = true;
     return more;
   }
   // ---- the idle animation (viewer-idle.js)
@@ -454,8 +468,8 @@ export function create(ctx = {}) {
   }
   // the time between idle frames: the frame rate's, or longer where a frame costs much (a quarter of the time at most)
   function idleGap() {
-    const base = 1000 / idle.fps;
-    return idle.fixed > 0 ? base : Math.max(base, idle.cost * M.I.IDLE.duty);
+    const ms = live?.idleMs || 0, base = 1000 / (ms > 0 && ms < 4.5 && !phone() ? idle.fps * 2 : idle.fps);      // EXTRAS: a quick card breathes twice as smoothly
+    return idle.fixed > 0 ? base : Math.max(base, live ? ms * 2.2 : 0, idle.cost * M.I.IDLE.duty);
   }
   // the rig on the body as it stands now: bound again after a change of pose, of pieces or of the body
   function idleBind() {
@@ -543,6 +557,7 @@ export function create(ctx = {}) {
     hairShared.sgRes.value.copy(s);
     const e = view.scene.environment ? (view.scene.environmentIntensity ?? 1) : 0;
     hairShared.sgAmbient.value.setScalar(0.05 + 0.3 * e);
+    hairShared.sgSky.value.setRGB(0.1 + 0.42 * e, 0.11 + 0.44 * e, 0.13 + 0.48 * e);
   }
   function keepAboveFloor() {
     const floor = view?.ground?.visible ? view.ground.position.y + 0.04 : null;
@@ -561,7 +576,7 @@ export function create(ctx = {}) {
 
   // ---- reading models: fetch (queue), parse (sliced), strand hair, normals, seams, pictures, then kept (cache)
   const inflight = new Map();
-  function template(src, tier, {signal, priority = 0, kind = 'garment'} = {}) {
+  function template(src, tier, {signal, priority = 0, kind = 'garment', item = null} = {}) {
     const key = `${src.url}|${quality === 'simple' ? 's' : 'f'}`;
     const hit = cache.get(key);
     if (hit) return Promise.resolve({...hit, key});
@@ -577,7 +592,7 @@ export function create(ctx = {}) {
         const {THREE, S, H, L, V} = M;
         L.fixNormals(obj, S.greenUp(src.url));
         const segs = H.countSegments(obj);
-        if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: v.quality !== 'simple', tier, phone: phone(), yieldFn: () => slicer.yield()});
+        if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, phone: phone(), yieldFn: () => slicer.yield()});
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); }
         const tones = kind === 'base' ? tonesOf(obj) : null;
         // where this file's scalp hair starts, in the space every file shares (scalpShade below)
@@ -600,7 +615,7 @@ export function create(ctx = {}) {
         }
         V.shareTree(obj);
         await L.uploadTextures(v.renderer, obj, slicer);
-        try { if (v.renderer && v === view) await Promise.race([v.renderer.compileAsync(obj, v.camera, v.scene), new Promise(r => setTimeout(r, 1500))]); } catch { /* compiled when drawn */ }
+        try { if (v.renderer && v === view) await Promise.race([live ? live.ready(obj, v.camera, v.scene, {base: kind === 'base', item}) : v.renderer.compileAsync(obj, v.camera, v.scene), new Promise(r => setTimeout(r, live ? 4000 : 1500))]); } catch { /* compiled when drawn */ }
         const bytes = S.estimateBytes(obj);
         const entry = {root: obj, bytes, tier, segs, roots, url: src.url, tones};
         if (v !== view) { freeTemplate(entry); throw abortErr(); }
@@ -695,7 +710,7 @@ export function create(ctx = {}) {
   // the character's tattoos whose picture and place are known, read before the body is made
   let inked = null, inkKey = '';
   const inkNow = w => { try { return M?.Tt ? M.Tt.known(w, host.tattoos?.(w)).join() : ''; } catch { return ''; } };
-  function instance(entry, U, {base: isBase = false} = {}) {
+  function instance(entry, U, {base: isBase = false, item = null, whole = false} = {}) {
     const {V, L, THREE, H} = M, c = V.copyScene(entry.root);
     V.shareGeometry(c);
     c.traverse(o => {
@@ -707,7 +722,8 @@ export function create(ctx = {}) {
       }
     });
     if (isBase && !C?.npc) M.Tt.ink(THREE, c, bodyLayer, who, inked);
-    L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE))});
+    L.patchTree(THREE, c, U, {base: isBase, shared: live ? {...hairShared, ...live.lamps.U} : hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE)),
+      paint: live && ((o, m) => live.paint(o, m, U, {base: isBase, item, whole}))});
     // the clothes' masks are drawn for the player's own body: on another upper body they'd cut the skin beside the clothes
     if (isBase) c.traverse(o => { if (o.isMesh && M.N.OTHER_BODY.test(o.name)) o.userData.sgNoMask = true; });
     c.userData.sgU = U;
@@ -1062,9 +1078,9 @@ export function create(ctx = {}) {
   async function putOn(p, i, signal) {
     const v = view, {THREE, S, L} = M;
     try {
-      const e = await template(S.tiersFor(srcOf(p.item.m3d), 'web')[0].src, 'web', {signal, priority: i});
+      const e = await template(S.tiersFor(srcOf(p.item.m3d), 'web')[0].src, 'web', {signal, priority: i, item: clothOf(p.item)});
         if (signal.aborted || v !== view || !want.some(x => x.id === p.id) || slots.has(p.id)) return;   // a stale load never lands
-      const U = L.pieceUniforms(THREE), obj = instance(e, U);
+      const U = L.pieceUniforms(THREE), obj = instance(e, U, {item: clothOf(p.item)});
       obj.userData.sgShoe = p.item.part === 'feet'; obj.userData.sgCloth = CLOTH.has(p.item.part);
       v.putSlot(p.id, obj, {tint: tintOf(p.item.m3d, obj), layer: p.item.m3d.layer || '', hides: hidesOf(p.item.m3d), defer: true});
       ctx.paint?.(p.id, obj, THREE);                       // the Fursuit part's own colours (ui/fursuit.js)
@@ -1638,13 +1654,13 @@ export function create(ctx = {}) {
     if (j.piece) {
       const s = [...slots.values()].find(x => x.id === j.id);
       if (!s) return;
-      const e = await template(j.src, 'hd', {signal, priority: 1});
+      const e = await template(j.src, 'hd', {signal, priority: 1, item: clothOf(s.item)});
       const now = slots.get(j.id);
       if (signal.aborted || v !== view || now !== s) { if (!signal.aborted && now !== s) return; throw abortErr(); }
       const U = L.pieceUniforms(THREE);
       U.sgFade.value = 0;
       const tmp = `${j.id}#hd`, m3d = s.item.m3d;
-      const made = instance(e, U);
+      const made = instance(e, U, {item: clothOf(s.item)});
       made.userData.sgShoe = s.part === 'feet'; made.userData.sgCloth = CLOTH.has(s.part);
       v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: hidesOf(m3d), defer: true});
       ctx.paint?.(j.id, made, THREE);
@@ -1734,7 +1750,7 @@ export function create(ctx = {}) {
       const {THREE, L: Lk} = M, U = Lk.pieceUniforms(THREE);
       U.sgFade.value = 0;
       const keys = ['look'];
-      v.putSlot('look', instance(e, U), {defer: true});
+      v.putSlot('look', instance(e, U, {whole: true}), {defer: true});
       if (h) { v.putSlot('look-hair', instance(h, U), {defer: true}); keys.push('look-hair'); }
       const hiddenBase = [];
       v.base.root.traverse(o => { if (o.isMesh && !v.isSlotMesh(o)) { hiddenBase.push([o, o.userData.sgHidden]); o.userData.sgHidden = true; } });
@@ -1767,12 +1783,12 @@ export function create(ctx = {}) {
     const it = itemOf(id), v = view;
     if (!it?.m3d?.web || !v?.renderer || !base) return;
     if ([...slots.values()].some(s => s.id === id)) { pv = {id, key: id, hidden: [], ctl, worn: true}; setRim(slots.get(id).uniforms, PREVIEW_RIM); pill(true); v.render(); return; }
-    const e = await template(M.S.tiersFor(srcOf(it.m3d), 'web')[0].src, 'web', {signal: ctl.signal, priority: -1});
+    const e = await template(M.S.tiersFor(srcOf(it.m3d), 'web')[0].src, 'web', {signal: ctl.signal, priority: -1, item: clothOf(it)});
     if (ctl.signal.aborted || v !== view || pv?.ctl !== ctl) return;
     const U = M.L.pieceUniforms(M.THREE);
     U.sgFade.value = 0;
     setRim(U, PREVIEW_RIM);
-    const shown = instance(e, U);
+    const shown = instance(e, U, {item: clothOf(it)});
     shown.userData.sgShoe = it.part === 'feet'; shown.userData.sgCloth = CLOTH.has(it.part);
       v.putSlot('preview', shown, {tint: tintOf(it.m3d, shown), layer: it.m3d.layer || '', hides: it.m3d.hides || [], defer: true});
     const parts = M.S.covers(it.part);
@@ -2023,7 +2039,7 @@ export function create(ctx = {}) {
       if (!e || slots.get(s.id) !== s) continue;
       const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
       const tmp = `${s.id}#hd`, m3d = s.item.m3d;
-      const made = instance(e, U);
+      const made = instance(e, U, {item: clothOf(s.item)});
       made.userData.sgShoe = s.part === 'feet'; made.userData.sgCloth = CLOTH.has(s.part);
       v.putSlot(tmp, made, {tint: tintOf(m3d, made), layer: m3d.layer || '', hides: hidesOf(m3d), defer: true});
       afterChange(); await crossFade([U], [s.uniforms]);
@@ -2052,6 +2068,7 @@ export function create(ctx = {}) {
     queue?.cancel();
     fades.clear(); cam.tween = null;
     still.obj?.dispose(); still.obj = null; still.go = false;
+    live?.dispose(); live = null;
     idle.rig?.forget(); idle.rig = null; idle.roots = []; idle.active = false; idle.amp = 0; idle.rebind = true;
     clearTimeout(scalpTimer); scalpKey = '';
     coverRun++; coverBusy = false; clearTimeout(coverTimer); coverTimer = 0; coverCache.clear();
@@ -2109,6 +2126,7 @@ export function create(ctx = {}) {
     let s = Math.max(1, Math.min(4, Number(scale) || 1));
     while (s > 1 && (w * s > max || h * s > max)) s = Math.max(1, s - 0.5);
     if (w * s > max || h * s > max) { const k = max / Math.max(w * s, h * s); w = Math.floor(w * k); h = Math.floor(h * k); }
+    if (live) return picture(w, h, {transparent});
     const W = Math.round(w * s), H = Math.round(h * s);
     const cam0 = v.camera, aspect0 = cam0.aspect, fov0 = cam0.fov, pr0 = r.getPixelRatio(), size0 = r.getSize(new M.THREE.Vector2());
     const bg0 = v.scene.background, clear0 = r.getClearAlpha(), res0 = hairShared.sgRes.value.clone();
@@ -2145,6 +2163,32 @@ export function create(ctx = {}) {
       v.render?.();
     }
   }
+  // EXTRAS: the same made of many frames (viewer-live.js), beside the view, which stays as it is
+  async function picture(w, h, {transparent = false} = {}) {
+    const v = view, cam = v.camera.clone(), a = w / h, aspect0 = v.camera.aspect;
+    if (a < aspect0) cam.fov = M.THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(M.THREE.MathUtils.degToRad(cam.fov) / 2) * aspect0 / a));
+    cam.aspect = a; cam.updateProjectionMatrix();
+    const bg = v.scene.background, around = f => {
+      if (!transparent) { f(); return; }
+      v.scene.background = null; if (stage?.override) stage.override.noRoom = true;
+      try { f(); } finally { v.scene.background = bg; if (stage?.override) stage.override.noRoom = false; }
+    };
+    try {
+      const shot = await live.picture(v.scene, cam, w, h, {around, alive: () => v === view && !disposed, passes: rush() ? 14 : undefined});
+      if (!shot) return null;
+      let out = shot;
+      if (!transparent) {
+        // the backdrop's colour under the picture (a plain backdrop is drawn behind the canvas, not in it)
+        out = document.createElement('canvas'); out.width = w; out.height = h;
+        const g = out.getContext('2d'), c = store?.get?.().lighting?.colour;
+        g.fillStyle = /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#16152b'; g.fillRect(0, 0, w, h); g.drawImage(shot, 0, 0);
+      }
+      return await new Promise(res => out.toBlob(b => res(b), 'image/png'));
+    } catch (e) {
+      emit('error', {module: NAME, code: 'picture', detail: String(e?.message || e)});
+      return null;
+    } finally { view?.render?.(); }
+  }
   function stats() {
     const f = view?.stats?.() || {ms: 0, calls: 0, triangles: 0};
     if (perf.bytesDirty && view && M) { perf.bytes = M.S.estimateBytes(view.scene); perf.bytesDirty = false; }
@@ -2152,7 +2196,7 @@ export function create(ctx = {}) {
     return {fps: perf.draws.filter(x => performance.now() - x < 1000).length, frameMs: f.ms || 0, drawCalls: f.calls || 0, triangles: f.triangles || 0,
       gpuBytes: view ? perf.bytes : 0, hd: {...hd}, tier: tiers.size > 1 ? 'mixed' : [...tiers][0] || 'web', quality, cache: cache ? {bytes: cache.bytes, entries: cache.size} : null,
       covering: culling || coverBusy || !!coverTimer, queue: queue?.stats() || null, slicer: slicer?.stats() || null, hdJobs: [...hdJobs.values()].map(j => `${j.key}:${j.tier}:${j.state}`),
-      still: still.obj ? {passes: still.obj.count, of: still.obj.max} : null, pose: armsOut ? 'bind' : stance.key || 'bind',
+      still: live ? {passes: live.film.count, of: live.film.max, ms: Math.round(live.film.watch.ms * 10) / 10, size: live.film.size, lamps: live.lamps.lamps.length, waiting: live.lamps.waiting, cloth: live.tiles.waiting()} : still.obj ? {passes: still.obj.count, of: still.obj.max} : null, pose: armsOut ? 'bind' : stance.key || 'bind',
       // 1.62.0: the idle animation (on: the switch; active: moving now; fps: its frame rate; holds: photos and pictures)
       idle: {on: idle.on && !calm(), active: idle.active, amp: Math.round(idle.amp * 100) / 100, fps: idle.fps, gap: M ? Math.round(view ? idleGap() : 0) : 0, cost: Math.round(idle.cost * 10) / 10, holds: idle.holds,
         wanted: !!M && idleWanted(), seen: idle.seen, shown: idle.shown, clock: Math.round(idle.clock * 10) / 10,
@@ -2180,5 +2224,5 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, dye, prefetch, files, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
+  return {get live() { return live; }, mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, dye, prefetch, files, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
 }

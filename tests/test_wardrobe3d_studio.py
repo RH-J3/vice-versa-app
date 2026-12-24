@@ -181,7 +181,7 @@ console.log(JSON.stringify({studio: R.studio, tone: R.tone, n: R.lights.length, 
         self.assertEqual((out['studio'], out['tone']), (True, 'neutral'))
         self.assertGreaterEqual(out['n'], 4)
         self.assertLess(out['keyAz'], 0, 'the key at the front left')
-        self.assertEqual(out['def'], 'gradient')
+        self.assertEqual(out['def'], 'den', 'the dressing room (den.js)')
         src = (UI / 'viewer3d.js').read_text('utf-8')
         for k in ('studioEnv()', 'setStance(', 'drawHook', 'sgCover', 'STUDIO_PANELS'):
             self.assertIn(k, src)

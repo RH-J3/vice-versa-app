@@ -27,7 +27,7 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 // spare: who => [a plain top, plain trousers], worn when what is asked for has none that can be drawn
 // rush: nobody is looking (the wall's pictures), so everything goes in at once with no fades and no waiting for frames
 // the code of all this, fetched before it is needed
-export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc', 'viewer-dress'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
+export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-live', 'viewer-lamps', 'viewer-film', 'viewer-cloth', 'viewer-coat', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc', 'viewer-dress'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
 export async function open(root, host, {who = 'lucia', light = 'body', spare = () => [], isTop = () => false, rush = false} = {}) {
   const v = query(), abort = new AbortController();
   const [Bus, Store, Viewer, Lighting] = await Promise.all(['bus', 'store', 'viewer', 'lighting'].map(n => import(`./wardrobe/${n}.js${v}`)));

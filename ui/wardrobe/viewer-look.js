@@ -176,7 +176,8 @@ export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.n
 // every material of a copy patched with its piece's uniforms; hair materials (ShaderMaterial) get the piece's and the
 // view's uniform objects (a material's copy has copies of its uniforms). base: the body (its skin is lit as skin);
 // raycast and lod: strand hair's pointer test and level of detail (a copy keeps neither)
-export function patchTree(THREE, root, U, {base = false, shared = null, raycast = null, lod = null} = {}) {
+// paint(o, m): another way to patch a mesh's material (EXTRAS: viewer-coat.js)
+export function patchTree(THREE, root, U, {base = false, shared = null, raycast = null, lod = null, paint = null} = {}) {
   root.traverse(o => {
     if (!o.material) return;
     if (raycast && o.userData?.sgHair && o.geometry?.userData?.sgLine) o.raycast = raycast;
@@ -184,7 +185,8 @@ export function patchTree(THREE, root, U, {base = false, shared = null, raycast 
     for (const m of [].concat(o.material)) {
       if (m.isShaderMaterial && m.userData?.sgHair) {
         Object.assign(m.uniforms, {sgFade: U.sgFade, sgFadeSide: U.sgFadeSide, sgRim: U.sgRim}, shared || {});
-      } else if (o.isMesh) patchMaterial(THREE, m, U, {skin: base && isSkin(m), base});
+      } else if (o.isMesh && paint) paint(o, m);
+      else if (o.isMesh) patchMaterial(THREE, m, U, {skin: base && isSkin(m), base});
     }
   });
 }

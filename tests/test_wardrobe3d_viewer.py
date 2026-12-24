@@ -20,6 +20,7 @@ UI = ROOT / 'ui'
 WD = UI / 'wardrobe'
 NODE = shutil.which('node')
 MINE = ['viewer.js', 'avatar-stream.js', 'viewer-hair.js', 'viewer-look.js', 'viewer-camera.js']
+OURS = ['viewer-live.js', 'viewer-lamps.js', 'viewer-film.js', 'viewer-cloth.js', 'viewer-coat.js']        # Vice Versa's own parts of the viewer
 EM = '—'
 
 
@@ -82,10 +83,10 @@ class Files(unittest.TestCase):
 
     def test_private_parts_are_loaded_by_the_module_only(self):
         js = (WD / 'viewer.js').read_text('utf-8')
-        for name in MINE[1:]:
+        for name in MINE[1:] + OURS:
             self.assertIn(f"import(`./{name}${{v}}`)", js)
         for f in WD.glob('*.js'):
-            if f.name in MINE:
+            if f.name in MINE + OURS:
                 continue
             src = f.read_text('utf-8')
             for name in MINE[1:]:
@@ -94,7 +95,7 @@ class Files(unittest.TestCase):
     def test_old_views_unchanged_by_default(self):
         """the Viewer's new options are off unless asked: the old Outfit editor and the Garage draw as before"""
         js = (UI / 'viewer3d.js').read_text('utf-8')
-        self.assertIn("hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true, maxRatio = 0, maxTexture = 0} = {}) {", js)
+        self.assertIn("hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true, maxRatio = 0, maxTexture = 0, msaa = true} = {}) {", js)
         # lane B owns the backdrop in the new editor: the room is there for it, without the view's own button
         wjs = (WD / 'viewer.js').read_text('utf-8')
         self.assertIn("backdrop: 'wardrobe', backdropButton: false, backdropAuto: false", wjs)

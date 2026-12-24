@@ -1,3 +1,4 @@
+// Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 // EXTRAS (Vice Versa only): the dressing room at night, where the character editor stands Lucia and Jason: an open
 // closet full of clothes, a lamp in the corner, the street's neon through the blinds. Built and lit by script
 // (tools/room/den.py), its light kept in three pictures, so a phone draws it as easily as a desktop.
@@ -8,13 +9,14 @@
 // IT IS DRAWN AS A PICTURE BEHIND THE CHARACTER, made again only when the camera moves: the room itself, then a lens
 // that is sharp where the character stands and soft further off (a face is taken with the closet melting behind it),
 // then the glow round the lamps.
-import {unzip, picture, parts} from '../room.js';
-
 const HERE = new URL('../dressing/', import.meta.url).href, X = [-4.4, 4.4], Z = [-2.6, 5.4];
 const files = {};
 export function load(THREE, small) {
-  const s = small ? '-s' : '', get = (n, a) => picture(THREE, HERE + n + '.webp', a);
-  return files[s] ||= Promise.all([unzip(HERE + 'room.gz'), get('floor', small ? 4 : 12), get('shell' + s, 8), get('props' + s, 8)]).catch(e => { delete files[s]; throw e; });
+  const s = small ? '-s' : '';
+  return files[s] ||= import('../room.js').then(R => {
+    const get = (n, a) => R.picture(THREE, HERE + n + '.webp', a);
+    return Promise.all([R.unzip(HERE + 'room.gz'), get('floor', small ? 4 : 12), get('shell' + s, 8), get('props' + s, 8), R.parts]);
+  }).catch(e => { delete files[s]; throw e; });
 }
 const VS = 'varying vec2 vU; varying float vZ; void main() { vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vZ = -p.z; gl_Position = projectionMatrix * p; }';
 const FULL = 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 1., 1.); }';
@@ -30,16 +32,17 @@ void main() {
   gl_FragColor = vec4(sum / n, 1.);
 }`;
 const HOT = 'uniform sampler2D src; varying vec2 vU; void main() { vec3 c = texture2D(src, vU).rgb; gl_FragColor = vec4(max(c - .8, 0.), 1.); }';
-const SHOW = `uniform sampler2D src, hot; uniform vec4 part; uniform vec2 hx; uniform float glow, dim; varying vec2 vU;
+const SHOW = `uniform sampler2D src, hot; uniform vec4 part; uniform vec2 hx; uniform float glow, dim; uniform vec2 calm; varying vec2 vU;
 vec3 soft(vec2 u, float l) { vec2 d = hx * exp2(l) * .5; return (textureLod(hot, u + d, l).rgb + textureLod(hot, u - d, l).rgb + textureLod(hot, u + vec2(d.x, -d.y), l).rgb + textureLod(hot, u + vec2(-d.x, d.y), l).rgb) * .25; }
 void main() {
   vec2 u = vU * part.zw + part.xy, q = u - .5;
   vec3 c = texture2D(src, u).rgb + (soft(u, 1.) * .5 + soft(u, 2.) * .45 + soft(u, 3.) * .4 + soft(u, 4.) * .35 + soft(u, 5.) * .3) * glow;
+  c = max(mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, calm.x), 0.) * calm.y;
   gl_FragColor = vec4(c * dim * (1. - .55 * dot(q, q)), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-export function make(THREE, renderer, [buf, floorT, shellT, propsT]) {
+export function make(THREE, renderer, [buf, floorT, shellT, propsT, parts]) {
   const P = parts(THREE, buf), scene = new THREE.Scene(), G = new THREE.Group(), k = {value: P.scale * 1.35}, lamps = {value: 0}, own = [];
   scene.add(G);
   const keep = o => (own.push(o), o);
@@ -72,9 +75,9 @@ export function make(THREE, renderer, [buf, floorT, shellT, propsT]) {
   const full = (fragmentShader, uniforms, more) => keep(new THREE.ShaderMaterial({uniforms, vertexShader: FULL, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, ...more}));
   const lens = full(LENS, {src: {value: room.texture}, px: {value: new THREE.Vector2()}, focus: {value: 4}, lens: {value: 0}, most: {value: 0}, step0: {value: 1}}, {toneMapped: false});
   const bright = full(HOT, {src: {value: soft.texture}}, {toneMapped: false});
-  const show = full(SHOW, {src: {value: soft.texture}, hot: {value: hot.texture}, part: {value: new THREE.Vector4(0, 0, 1, 1)}, hx: {value: new THREE.Vector2()}, glow: {value: 0.55}, dim: {value: 1}});
+  const show = full(SHOW, {src: {value: soft.texture}, hot: {value: hot.texture}, part: {value: new THREE.Vector4(0, 0, 1, 1)}, hx: {value: new THREE.Vector2()}, glow: {value: 0.55}, dim: {value: 1}, calm: {value: new THREE.Vector2(0.8, 0.82)}});
   const back = new THREE.Mesh(quad, show); back.name = 'dressing-room'; back.frustumCulled = false; back.renderOrder = -10000; back.castShadow = back.receiveShadow = false; back.raycast = () => {};
-  const was = {key: ''}, size = new THREE.Vector2(), spot = new THREE.Vector3(), look = new THREE.Vector3();
+  const was = {key: ''}, size = new THREE.Vector2(), spot = new THREE.Vector3(), look = new THREE.Vector3(), eye = new THREE.PerspectiveCamera(); eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = false;
   let small = false;
   // draws the room for this camera, if it moved. at: where the character stands; answers how far the room is turned
   function update(camera, at) {
@@ -85,7 +88,12 @@ export function make(THREE, renderer, [buf, floorT, shellT, propsT]) {
     if (target) size.set(target.width, target.height); else renderer.getDrawingBufferSize(size);
     let w = size.x, h = size.y, cam = camera;
     if (tile) { cam = camera.clone(); cam.clearViewOffset(); w = v.fullWidth; h = v.fullHeight; show.uniforms.part.value.set(v.offsetX / w, 1 - (v.offsetY + v.height) / h, v.width / w, v.height / h); }
-    else show.uniforms.part.value.set(0, 0, 1, 1);
+    else {
+      // (the view's camera, which may stand a part of a dot aside for a moment: the room is drawn from where it stands)
+      show.uniforms.part.value.set(0, 0, 1, 1);
+      eye.fov = camera.fov; eye.near = camera.near; eye.far = camera.far; eye.zoom = camera.zoom; eye.aspect = w / h; eye.updateProjectionMatrix();
+      camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale); eye.matrixWorld.copy(camera.matrixWorld); eye.matrixWorldInverse.copy(camera.matrixWorld).invert(); cam = eye;
+    }
     const cap = small ? 1100 : 1800, s = Math.min(1, cap / Math.max(w, h)); w = Math.max(2, Math.round(w * s)); h = Math.max(2, Math.round(h * s));
     const key = [w, h, ...cam.matrixWorld.elements, ...cam.projectionMatrix.elements, ...at.toArray()].map(x => x.toFixed(4)).join();
     if (key === was.key) return turn;

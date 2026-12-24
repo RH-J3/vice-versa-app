@@ -92,7 +92,7 @@ void main() {
   vec3 p = mix(a.xyz, b.xyz, s);
   vec3 T = b.xyz - a.xyz;
   T = length(T) > 1e-9 ? normalize(T) : vec3(0.0, 1.0, 0.0);
-  vec3 V = normalize(-p);
+  vec3 V = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(-p);   // (a lamp's own picture: castMaterial)
   vec3 side = cross(T, V);
   side = length(side) > 1e-6 ? normalize(side) : vec3(1.0, 0.0, 0.0);
   float t = mix(iW.z, iW.w, s);
@@ -217,22 +217,95 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// EXTRAS (Vice Versa only): the same strands under the soft lamps (viewer-lamps.js, whose shader text comes in as PARS)
+// - LIGHT ON A STRAND in its three parts (Karis, "Physically Based Hair Shading in Unreal", SIGGRAPH 2016, after
+//   Marschner): white off its surface, coloured straight through it (hair in front of a lamp glows), and coloured light
+//   that went in, turned at the back and came out again, a little higher up. Black hair keeps the last two for itself;
+// - HAIR IN ITS OWN SHADE: how deep a strand lies under the first ones a lamp meets, light fading with that depth;
+// - THIN STRANDS as an even share of them: each strand is there or not for a whole pass, another share every pass, so the
+//   running average (viewer-film.js) is each strand's true share of a dot. No dots, no sorting.
+const LAMPED = /* glsl */`
+#include <common>
+SG_PARS
+uniform vec3 sgAmbient; uniform vec3 sgSky; uniform vec3 sgRim; uniform float sgFade; uniform float sgFadeSide; uniform float sgSpec;
+uniform float sgTick; uniform float sgTone; uniform vec4 sgDye;
+varying vec3 vCol; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
+float sgHash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+float sgF(float x) { float k = 1.0 - x, q = k * k; return 0.0465 + 0.9535 * q * q * k; }
+float sgG(float b, float x) { return exp(-0.5 * x * x / (b * b)) / (2.5066 * b); }
+void main() {
+  float x = clamp(vSide, -1.0, 1.0);
+  float soft = (1.0 - smoothstep(0.8, 1.0, abs(x))) * (1.0 - 0.8 * smoothstep(0.72, 1.0, vT));
+  if (vT > 1.0 || vCov * soft < fract(vId * 977.13 + sgTick)) discard;
+  float h0 = fract(sgHash(gl_FragCoord.xy) + sgTick);
+  if (sgFadeSide < 0.5 ? h0 >= sgFade : h0 < sgFade) discard;
+  vec3 V = normalize(-vPos), T = normalize(vTan);
+  vec3 warm = vCol * SG_WARM;
+  float lum = dot(vCol, vec3(0.2126, 0.7152, 0.0722));
+  vec3 col = warm * (lum / max(1e-5, dot(warm, vec3(0.2126, 0.7152, 0.0722))));
+  if (sgDye.a > 0.0) col = sgDye.rgb * clamp(lum / sgDye.a, 0.45, 2.2);
+  col = max(col * sgTone, vec3(0.0004));
+  float ink = dot(col, vec3(0.2126, 0.7152, 0.0722)), root = mix(0.62, 1.0, smoothstep(0.0, 0.35, vT)), occ = vOcc;
+  float sV = dot(T, V), cV = sqrt(max(1.0 - sV * sV, 1e-4)), thru = mix(0.08, 0.6, smoothstep(0.02, 0.3, ink));
+  vec3 n = normalize(V - T * sV), Vp = V - sV * T, root3 = sqrt(col), out3 = vec3(0.0);
+  // (every strand's own shine: neighbours sit a little up or down)
+  float tilt = 0.035 + (fract(vId * 53.7) - 0.5) * 0.05, wide = 0.27 + 0.1 * fract(vId * 17.3), w2 = wide * wide;
+  for (int i = 0; i < SG_LAMPS; i++) {
+    if (i >= sgLampN) break;
+    vec3 L = sgLampDir[i].xyz, C = sgLampCol[i].rgb;
+    vec2 lit = sgLampLit(i, vPos);
+    float deep = max(0.0, lit.y - 0.0015), pass = exp(-deep / mix(0.007, 0.02, smoothstep(0.02, 0.35, ink)));   // blond hair lets more through
+    if (pass < 0.004) continue;
+    float w = sgLampDir[i].w, sL = dot(T, L), h = sL + sV, cosD = cos(0.5 * abs(asin(clamp(sV, -1.0, 1.0)) - asin(clamp(sL, -1.0, 1.0))));
+    vec3 Lp = L - sL * T;
+    float cp = dot(Lp, Vp) * inversesqrt(dot(Lp, Lp) * dot(Vp, Vp) + 1e-4), ch = sqrt(clamp(0.5 + 0.5 * cp, 0.0, 1.0));
+    float bR = w2 + w * 0.4, bT = 0.5 * w2 + w * 0.4, bB = 2.0 * w2 + w * 0.4;
+    vec3 S = vec3(0.25 * ch * sgF(sqrt(clamp(0.5 + 0.5 * dot(L, V), 0.0, 1.0))) * sgG(bR, h + 2.0 * tilt)) * 0.9 * sgSpec;
+    float a = 1.0 / (1.19 / cosD + 0.36 * cosD), hh = ch * (1.0 + a * (0.6 - 0.8 * cp)), f = sgF(cosD * sqrt(clamp(1.0 - hh * hh, 0.0, 1.0)));
+    S += pow(col, vec3(0.5 * sqrt(max(0.0, 1.0 - hh * hh * a * a)) / cosD)) * (1.0 - f) * (1.0 - f) * exp(-3.65 * cp - 3.98) * sgG(bT, h - tilt) * thru;
+    f = sgF(cosD * 0.5);
+    S += pow(col, vec3(0.8 / cosD)) * (1.0 - f) * (1.0 - f) * f * exp(17.0 * cp - 16.78) * sgG(bB, h - 4.0 * tilt) * 1.4 * sgSpec;
+    // the light that bounces about between the strands: soft, and in the hair's colour the deeper it goes
+    S += root3 * (dot(n, L) + 1.0) * 0.0796 * pow(col / ink, vec3(1.0 - pass)) * 0.55;
+    out3 += C * S * pass * mix(1.0, occ, 0.35);
+  }
+  vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  out3 += mix(sgAmbient, sgSky, 0.5 + 0.5 * dot(n, up)) * root3 * 0.16 * occ;
+  out3 *= root;
+  out3 += sgRim * pow(1.0 - abs(dot(n, V)), 2.0);
+  gl_FragColor = vec4(out3, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+// the strands as a lamp's picture sees them: one in a few, each as much wider, only how far off they are
+const casts = new WeakMap();
+export function castMaterial(THREE, o, {deep, res, end, cap = 36000}) {
+  const L = o.geometry?.userData?.sgLod, by = casts.get(deep) || casts.set(deep, new Map()).get(deep);      // (one set for each view's lamps)
+  if (!L || o.userData.sgHair === 'lashes' || (o.userData.sgHair === 'brows' && L.strands < LOD.strands)) return null;
+  if (!by.has(L.K)) by.set(L.K, new THREE.ShaderMaterial({vertexShader: VERT, side: THREE.DoubleSide, blending: THREE.NoBlending, toneMapped: false, defines: {SG_CLONES: L.K},
+    fragmentShader: `uniform float sgDeep; varying vec3 vPos; varying float vT; void main() { if (vT > 1.0) discard; float vD = -vPos.z / sgDeep; ${end} }`,
+    uniforms: {sgRes: {value: res}, sgMinPx: {value: 1}, sgWidth: {value: 1}, sgTaper: {value: 0.6}, sgHasOcc: {value: 0}, sgLodWidth: {value: 1}, sgLift: {value: 0}, sgDeep: deep, sgCap: {value: cap}}}));
+  return by.get(L.K);
+}
+
 // shared uniforms of every hair material in one view (the view keeps them current: size, ambient)
 export function sharedUniforms(THREE) {
-  return {sgRes: {value: new THREE.Vector2(800, 600)}, sgAmbient: {value: new THREE.Color(0.16, 0.16, 0.17)}, sgMinPx: {value: 1}};
+  return {sgRes: {value: new THREE.Vector2(800, 600)}, sgAmbient: {value: new THREE.Color(0.16, 0.16, 0.17)}, sgMinPx: {value: 1},
+    sgSky: {value: new THREE.Color(0.16, 0.16, 0.17)}, sgTick: {value: 0}, sgLive: {value: 1}};   // EXTRAS: the light from above, the pass's number, the share of strands a slow card draws
 }
 
 // the material: msaa: the view (or picture) is drawn smoothed, so coverage goes through alpha to coverage; otherwise a
 // hashed alpha test. The colour of each covered sample replaces what was there; alpha is blended so hair over the body
 // stays opaque and hair over an empty background keeps soft edges in a transparent picture
-export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.35, spec = 1, clones = 1} = {}) {
+export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.35, spec = 1, clones = 1, lamps = null} = {}) {
   const U = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
     sgWidth: {value: width}, sgTaper: {value: taper}, sgSpec: {value: spec}, sgRim: {value: new THREE.Color(0, 0, 0)},
     sgFade: {value: 1}, sgFadeSide: {value: 0}, sgStochastic: {value: 0}, sgSeed: {value: 0}, sgHasOcc: {value: 0}, sgLodWidth: {value: 1},
     sgLift: {value: 0}, sgTone: {value: 1}, sgDye: {value: new THREE.Vector4(0, 0, 0, 0)}}]);
   Object.assign(U, shared);
-  const m = new THREE.ShaderMaterial({uniforms: U, vertexShader: VERT, fragmentShader: FRAG, lights: true, side: THREE.DoubleSide,
-    transparent: false, depthWrite: true, alphaToCoverage: !!msaa, defines: {SG_CLONES: Math.max(1, clones | 0), SG_WARM: 'vec3(1.0, 0.84, 0.7)', ...(msaa ? {} : {SG_HASHED: 1})}});
+  if (lamps) Object.assign(U, lamps.U);         // EXTRAS
+  const m = new THREE.ShaderMaterial({uniforms: U, vertexShader: VERT, fragmentShader: lamps ? LAMPED.replace('SG_PARS', lamps.PARS) : FRAG, lights: !lamps, side: THREE.DoubleSide,
+    transparent: false, depthWrite: true, alphaToCoverage: !!msaa && !lamps, defines: {SG_CLONES: Math.max(1, clones | 0), SG_WARM: 'vec3(1.0, 0.84, 0.7)', ...(msaa ? {} : {SG_HASHED: 1})}});
   m.blending = THREE.CustomBlending;
   m.blendSrc = THREE.OneFactor; m.blendDst = THREE.ZeroFactor;
   m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
@@ -244,7 +317,7 @@ export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.3
 // a line object's strands as one instanced ribbon mesh (async: long hair is built in slices, yieldFn between them).
 // tier: 'web' | 'hd' | 'hdp' (the default widths); answers the mesh, or null for an empty line
 // fileSegs: the segments of the whole file (buildAll), so the budget is the file's, not one strand object's
-export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', phone = false, fileSegs = 0, occ = null, yieldFn = async () => {}, chunk = 40000} = {}) {
+export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', phone = false, fileSegs = 0, occ = null, lamps = null, yieldFn = async () => {}, chunk = 40000} = {}) {
   const g = o.geometry, pos = g?.getAttribute('position'), col = g?.getAttribute('color');
   if (!pos || pos.count < 2) return null;
   let idx = g.index ? g.index.array : null;
@@ -333,7 +406,7 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   // thinned at all, and the share it may draw while the view moves (LIVE_SEGS over the whole file's segments)
   const on = slot !== 'lashes' && ns >= LOD.strands, all = Math.max(segs, fileSegs || 0) * K;
   geo.userData.sgLod = {strands: ns, cum, w: wSum / Math.max(1, segs * 2), K, on, cap: on ? Math.min(1, liveSegs(phone) / all) : 1};
-  const mesh = new THREE.Mesh(geo, hairMaterial(THREE, shared, {msaa, clones: K}));
+  const mesh = new THREE.Mesh(geo, hairMaterial(THREE, shared, {msaa, clones: K, lamps}));
   mesh.material.uniforms.sgHasOcc.value = O ? 1 : 0;
   if (slot === 'beard') mesh.material.uniforms.sgWidth.value *= 0.32;   // stubble, not bristles: close up the full width reads as dashes
   if (slot === 'lashes') { mesh.material.uniforms.sgTone.value = 0.3; mesh.material.uniforms.sgLift.value = 0.0012; }
@@ -375,7 +448,9 @@ export function hairLod(THREE) {
       share = lodShare(L.w * (U.sgWidth?.value ?? 1) * ppm);
     }
     // while the view moves, a big style draws at most its share of LIVE_SEGS; the still picture draws it all
-    if (!(U.sgStochastic?.value > 0.5)) share = Math.min(share, L.cap ?? 1);
+    if (U.sgCap) { share = Math.min(share, U.sgCap.value / Math.max(1, L.cum[L.strands] * L.K)); material.uniformsNeedUpdate = true; }     // EXTRAS: a lamp's picture (castMaterial)
+    else if (U.sgLampN) share = Math.min(share, Math.max(L.cap ?? 1, U.sgLive?.value ?? 1));           // EXTRAS: all of them, unless the card is slow
+    else if (!(U.sgStochastic?.value > 0.5)) share = Math.min(share, L.cap ?? 1);
     const n = Math.max(1, Math.min(L.strands, Math.round(share * L.strands)));
     geometry.instanceCount = L.cum[n] * L.K;
     U.sgLodWidth.value = L.strands / n;

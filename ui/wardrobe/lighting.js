@@ -47,7 +47,11 @@ export const RIGS = Object.freeze({
   // the street's neon from the window, the corner lamp opposite
   den: {lights: [{c: '#ffe6cd', i: 3.1, az: -34, el: 36, spot: {angle: 0.34, penumbra: 1}}, {c: '#ffc48a', i: 0.55, az: 62, el: 8}, {c: '#ffb878', i: 2.3, az: 158, el: 38},
     {c: '#ffb878', i: 1.5, az: -160, el: 42}, {c: '#ff3f98', i: 1.5, az: -104, el: 12}],
-    hemi: null, env: 0.85, exposure: 1, ground: 0.6, tint: '#2b1d1a', studio: true},
+    hemi: null, env: 0.85, exposure: 1, ground: 0.6, tint: '#2b1d1a', studio: true, look: [1.05, 0.94, 0.012, 0.05],
+    // the same room as soft lamps (viewer-lamps.js): the big lamp over the mirror, the pale ceiling, light off the floor
+    // and off the wall in front, the window behind on one side and the closet's strips on the other
+    lobes: [{c: '#fff1e4', e: 1.9, az: -34, el: 34, r: 15, n: 4, blur: 0.006, big: true}, {c: '#e9eefb', e: 0.95, az: 20, el: 84, r: 62, n: 4, blur: 0.03}, {c: '#ffeedd', e: 0.5, az: 22, el: 10, r: 40, n: 2, blur: 0.024},
+      {c: '#cfe0ff', e: 1.25, az: 146, el: 24, r: 12, n: 2, blur: 0.012}, {c: '#ffc48a', e: 0.9, az: -148, el: 28, r: 10, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.16, az: 0, el: -62, r: 30, n: 1, blur: 0.03}]},
   // the studio (1.57 studio pass): a large key (a touch warm) at the front left, a soft fill at the right, a cool and a warm rim
   // behind, a little top light; the viewer's studio environment (the same lamps as reflections) and Neutral tone mapping
   // (1.58: white balanced on the front and exposed so a front-lit fabric shows its own colour: a light gray T-shirt of
@@ -80,6 +84,15 @@ export const LIGHT_PRESETS = Object.freeze({
   fill: Object.freeze({colour: '#ffe9d6', intensity: 2, angle: -55, height: 0.1}),
   light: Object.freeze({colour: '#ffffff', intensity: 3, angle: 45, height: 0.3}),
 });
+// EXTRAS (Vice Versa only): a mood's lights as lamps with a size (viewer-lamps.js; not on Simple quality): its key a large
+// soft one, the others smaller, the sky a wide ceiling and its light off the ground. A rig may name its own (lobes)
+export function lobesOf(R, extra = []) {
+  const own = R.lobes || [...R.lights.map((l, i) => ({c: l.c, e: l.i, az: l.az, el: l.el, ...(i ? {r: 11, n: l.i >= 1.4 ? 2 : 1, blur: 0.012} : {r: l.spot ? 8 : 12, n: 4, blur: 0.007, big: true})})),
+    ...(R.hemi ? [{c: R.hemi[0], e: R.hemi[2] * 0.85, az: 0, el: 88, r: 64, n: 3, blur: 0.03}, {c: R.hemi[1], e: R.hemi[2] * 0.4, az: 0, el: -70, r: 30, n: 1, blur: 0.03}] : [])];
+  return [...own, ...extra.map(l => ({c: l.c, e: l.i, az: l.az, el: l.el, r: 7, n: 1, blur: 0.009}))];
+}
+// how the picture is developed (viewer-film.js): [contrast, saturation, how far black is lifted, bloom]
+const LOOK = Object.freeze([1.04, 1, 0.006, 0.04]);
 const SHADOW = {hd: 2048, web: 1024, simple: 512};
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -217,8 +230,9 @@ export function create(ctx = {}) {
   }
   function build() {
     if (!rig) return;
-    const {THREE, group} = rig, s = cur(), R = rigOf(s);
+    const {THREE, group} = rig, s = cur(), R = rigOf(s), soft = rig.viewer?.vvLamps;
     clearLights();
+    if (soft) { soft.set(lobesOf(R, s.lights.map(rigLight))); rig.dirty = true; return; }
     const shadows = !!rig.renderer?.shadowMap?.enabled, q = rig.viewer?.quality, sm = (photoOpen ? 2 : 1) * (SHADOW[q] || 1024);
     [...R.lights, ...s.lights.map(rigLight)].forEach((d, n) => {
       const L = d.spot ? new THREE.SpotLight(d.c, d.i, 0, d.spot.angle, d.spot.penumbra, 0) : new THREE.DirectionalLight(d.c, d.i);
@@ -250,15 +264,17 @@ export function create(ctx = {}) {
   }
   // put every light around the character and fit the key's shadow to it
   function fit() {
+    if (rig.viewer?.vvLamps) { place(); return; }
     const {THREE} = rig, box = subjectBox(), size = box.getSize(new THREE.Vector3());
     rig.around = {c: box.getCenter(new THREE.Vector3()), ext: Math.max(size.x, size.y, size.z, 0.2) * 0.75};
     place();
   }
   // turn: how far the dressing room has turned with the view, its lamps with it (0 for every other backdrop)
   function place(turn = rig.turn || 0) {
+    rig.turn = turn;
+    if (rig.viewer?.vvLamps) { rig.viewer.vvLamps.turn(turn); return; }
     if (!rig.around) return;
     const {c, ext} = rig.around, cs = Math.cos(turn), sn = Math.sin(turn);
-    rig.turn = turn;
     for (const L of rig.lights) {
       const [x, y, z] = L.userData.wdx.dir;
       L.position.set(c.x + (x * cs + z * sn) * ext * 4, c.y + y * ext * 4, c.z + (z * cs - x * sn) * ext * 4);
@@ -331,6 +347,9 @@ export function create(ctx = {}) {
     // for photo.js: the key light (soft shadows) and the room switch while a sample draws
     get key() { return rig?.key || null; },
     override,
+    // EXTRAS (viewer-live.js): the mood put in force for this camera before a frame is made, and how it is developed
+    ready(r, cam) { enforce(r, cam); },
+    film() { const R = rigOf(cur()); return {exposure: R.exposure, mode: R.tone === 'neutral' ? 2 : 3, look: R.look || LOOK}; },
   };
 
   // ---- what is drawn: the rig, the element behind the canvas, the controls
@@ -342,7 +361,8 @@ export function create(ctx = {}) {
       if (rig.built !== want) { rig.built = want; build(); }
       else {
         const extra = rig.lights.slice(R.lights.length);
-        s.lights.map(rigLight).forEach((d, i) => {
+        if (rig.viewer?.vvLamps) build();
+        else s.lights.map(rigLight).forEach((d, i) => {
           const L = extra[i];
           if (!L) return;
           L.color.set(d.c); L.intensity = d.i; L.userData.wdx.dir = direction(d.az, d.el);

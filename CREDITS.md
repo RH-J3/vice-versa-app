@@ -99,6 +99,10 @@ In detail:
 - [GTA VI Save Library](https://github.com/whiteshark-1975/gta-vi-save-library) by whiteshark-1975 (GPL-3.0): the fifth medal code, and the names of the race challenges.
 - [zemabinks](https://github.com/zemabinks): the download proxy helper in `engine/extras_models.py` (GPL-3.0, from the Save Garage development fork).
 - [three.js](https://github.com/mrdoob/three.js), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT), and [Poly Haven](https://polyhaven.com) (CC0): Vice Studio.
+- [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com) (CC0): the furniture, tools and surfaces in the night workshop (`ui/workshop`) and the dressing room (`ui/dressing`), whose light is baked by `tools/room`, and the fabric scans behind the threads of the clothes (`ui/cloth`, made by `tools/cloth`).
+- The signs in both rooms are set in Bebas Neue, Bungee, Alfa Slab One and Bowlby One (SIL Open Font License 1.1).
+- Light on strand hair (`ui/wardrobe/viewer-hair.js`): Brian Karis, "Physically Based Hair Shading in Unreal" (SIGGRAPH 2016), written after its version in [frostbitten-hair-webgpu](https://github.com/Scthe/frostbitten-hair-webgpu) by Marcin Matuszczyk (MIT).
+- Soft shadows (`ui/wardrobe/viewer-lamps.js`): the method of layered exponential variance shadow maps by Andrew Lauritzen and Michael McCool (2008).
 
 ## Contributors
 
