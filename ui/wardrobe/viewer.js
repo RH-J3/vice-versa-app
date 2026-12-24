@@ -1190,8 +1190,8 @@ export function create(ctx = {}) {
   async function shellOf(list, Rinv) {
     const {THREE} = M, at = list.map(m => m.geometry.getAttribute('position')), mats = list.map(m => new THREE.Matrix4().multiplyMatrices(Rinv, m.matrixWorld));
     if (at.some(a => !a)) throw abortErr();          // let go while the pieces were being compared: the next round has it
-    const key = at.map((a, k) => `${aid(a)}:${mats[k].elements.map(x => x.toFixed(5)).join(',')}`).join('|');
-    if (at[0].sgShell?.key === key) return at[0].sgShell;
+    const key = at.map((a, k) => `${aid(a)}:${mats[k].elements.map(x => x.toFixed(5)).join(',')}`).join('|'), made = at[0].sgShell ||= new Map();
+    if (made.has(key)) return made.get(key);
     const n = at.reduce((k, a) => k + a.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), id = new Int32Array(n), side = new Uint8Array(n), edge = new Uint8Array(n), ix = [];
     const p = new THREE.Vector3(), q = new THREE.Vector3(), weld = new Map(), edges = new Map(), cells = new Map(), tris = new Map(), C = COVER.cell, D = SEEN.cell;
     for (let k = 0, from = 0; k < list.length; from += at[k].count, k++) {
@@ -1222,7 +1222,10 @@ export function create(ctx = {}) {
     const open = new Uint8Array(weld.size);
     for (const [k, c] of edges) if (c === 1) { open[Math.floor(k / 4194304)] = 1; open[k % 4194304] = 1; }
     for (let i = 0; i < n; i++) edge[i] = open[id[i]];
-    return (at[0].sgShell = {key, P, N, side, edge, cells, tris, ix: Uint32Array.from(ix), mark: new Int32Array(ix.length / 3).fill(-1), ray: 0});
+    const S = {key, P, N, side, edge, id, cells, tris, ix: Uint32Array.from(ix), mark: new Int32Array(ix.length / 3).fill(-1), ray: 0};
+    if (made.size > 2) made.clear();
+    made.set(key, S);
+    return S;
   }
   let byEdge = false;                                // the point covered() looked at last has an outer piece's edge near it
   function covered(S, x, y, z, nx, ny, nz) {
@@ -1257,9 +1260,9 @@ export function create(ctx = {}) {
   // a loose sleeve under a slim one: folds that stand out further than covered() looks come through as patches. Vertices
   // left over (cov 0) that hang together and are shut in by covered ones, away from the outer piece's edges (2), are
   // covered as well. Ends with 0 and 1 only
-  function closePatches(g, cov, beside) {
-    const n = cov.length, pos = g.getAttribute('position'), ix = g.userData.sgAll || g.index.array, up = new Int32Array(n), weld = new Map();
-    for (let i = 0; i < n; i++) { const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`, w = weld.get(k); if (w == null) weld.set(k, i); up[i] = w ?? i; }
+  function closePatches({id, ix}, cov, beside) {
+    const n = cov.length, up = new Int32Array(n), weld = new Int32Array(n).fill(-1);
+    for (let i = 0; i < n; i++) { if (weld[id[i]] < 0) weld[id[i]] = i; up[i] = weld[id[i]]; }
     const at = up.slice();                       // the vertices at one point are one
     const top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
     // narrow necks first: a vertex with most of its neighbours covered goes with them
@@ -1282,7 +1285,7 @@ export function create(ctx = {}) {
   // whether a point is seen past the outer pieces: rays straight out of the surface and slanted up to SEEN.wide off it, as
   // far as SEEN.far. A point that stands out through an outer piece (a fold of a loose shirt under a slim jacket: its face
   // lies behind the point, at most SEEN.out away) is not seen: that piece is meant to cover it
-  const SEEN = Object.freeze({cell: 0.02, far: 0.3, wide: 62, mid: 34, out: 0.07, points: 4});
+  const SEEN = Object.freeze({cell: 0.02, far: 0.3, wide: 62, mid: 34, out: 0.07, points: 4, strip: 0.04});
   const CONE = (() => {
     const out = [[0, 0, 1]], ring = (deg, n, turn) => { const a = deg * Math.PI / 180; for (let i = 0; i < n; i++) { const b = (i + turn) / n * 2 * Math.PI; out.push([Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)]); } };
     ring(SEEN.wide, 8, 0); ring(SEEN.mid, 6, 0.5);
@@ -1328,19 +1331,20 @@ export function create(ctx = {}) {
   }
   // from the edge of what is hidden inwards, and near the outer pieces' own edges (near, per vertex): a triangle that can be
   // seen past them (under a hem that stands off, through a gap or an open back, or where the game's masks hide more than
-  // the piece covers: hide, by region) is drawn after all, then the ones beside it are looked at. show: the vertices of
-  // what is drawn whatever the masks say. kept: the ones a sleeve hides for good
-  async function openSeen(g, cov, hide, show, near, at, shells, stop, kept = null) {
-    const ix = g.userData.sgAll || g.index.array, n = ix.length / 3 | 0, pos = g.getAttribute('position'), nt = pos.count, first = new Int32Array(nt + 1), weld = new Map(), id = new Int32Array(nt);
-    for (let i = 0; i < nt; i++) { const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`; let w = weld.get(k); if (w == null) weld.set(k, w = i); id[i] = w; }
+  // the piece covers: gone) is drawn after all, then the ones beside it are looked at. show: the vertices of
+  // what is drawn whatever the masks say. kept: the ones a sleeve hides for good. All this is looked at with the arms held
+  // out: when they come down an armhole moves over what lies under it, so SEEN.strip more of what the masks leave is drawn
+  async function openSeen({P, N: Q, id: point, ix}, cov, gone, show, near, shells, stop, kept, strip = 0) {
+    const n = ix.length / 3 | 0, nt = cov.length, first = new Int32Array(nt + 1), weld = new Int32Array(nt).fill(-1), id = new Int32Array(nt);
+    for (let i = 0; i < nt; i++) { if (weld[point[i]] < 0) weld[point[i]] = i; id[i] = weld[point[i]]; }
     for (let t = 0; t < n * 3; t++) first[id[ix[t]] + 1]++;
     for (let i = 0; i < nt; i++) first[i + 1] += first[i];
     const list = new Int32Array(n * 3), fill = first.slice();
     for (let t = 0; t < n * 3; t++) list[fill[id[ix[t]]]++] = t / 3 | 0;
     const twins = new Map();
     for (let i = 0; i < nt; i++) if (id[i] !== i) { const l = twins.get(id[i]); if (l) l.push(i); else twins.set(id[i], [i]); }
-    const reg = hide && g.getAttribute('color_1'), off = reg ? i => hide[Math.round(reg.getX(i) * 255)] : () => 0;
-    const hid = t => { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2]; return !(show[a] && show[b] && show[c]) && ((cov[a] === 1 && cov[b] === 1 && cov[c] === 1) || !!(reg && off(a) && off(b) && off(c))); };
+    const cut = t => gone[ix[t * 3]] && gone[ix[t * 3 + 1]] && gone[ix[t * 3 + 2]];
+    const hid = t => { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2]; return !(show[a] && show[b] && show[c]) && ((cov[a] === 1 && cov[b] === 1 && cov[c] === 1) || cut(t)); };
     const done = new Uint8Array(n), queue = [], push = i => { for (let k = first[id[i]]; k < first[id[i] + 1]; k++) { const t = list[k]; if (!done[t] && hid(t)) { done[t] = 1; queue.push(t); } } };
     for (let t = 0; t < n; t++) {
       if (!hid(t)) { push(ix[t * 3]); push(ix[t * 3 + 1]); push(ix[t * 3 + 2]); }
@@ -1350,16 +1354,42 @@ export function create(ctx = {}) {
     let work = 0, open = 0;
     while (queue.length) {
       const t = queue.pop();
-      if (!hid(t) || (kept && kept[ix[t * 3]] && kept[ix[t * 3 + 1]] && kept[ix[t * 3 + 2]])) continue;
-      for (let e = 0; e < 3; e++) { const r = at(ix[t * 3 + e]); A[e] = r.slice(0, 3); N[e] = r.slice(3); }
+      if (!hid(t) || (kept[ix[t * 3]] && kept[ix[t * 3 + 1]] && kept[ix[t * 3 + 2]])) continue;
+      for (let e = 0; e < 3; e++) { const i = ix[t * 3 + e] * 3; A[e] = [P[i], P[i + 1], P[i + 2]]; N[e] = [Q[i], Q[i + 1], Q[i + 2]]; }
       let see = false;
       for (let q = 0; q < SEEN.points && !see; q++) {
         const w = q ? [0.15, 0.15, 0.15] : [1 / 3, 1 / 3, 1 / 3]; if (q) w[q - 1] = 0.7;
         const p = [0, 1, 2].map(k => A[0][k] * w[0] + A[1][k] * w[1] + A[2][k] * w[2]), m = [0, 1, 2].map(k => N[0][k] * w[0] + N[1][k] * w[1] + N[2][k] * w[2]), l = Math.hypot(...m) || 1;
         see = seenPast(shells, p[0], p[1], p[2], m[0] / l, m[1] / l, m[2] / l);
       }
-      if (see) { open++; for (let e = 0; e < 3; e++) { const i = id[ix[t * 3 + e]]; if (kept?.[i]) continue; cov[i] = 0; show[i] = 1; for (const j of twins.get(i) || []) { cov[j] = 0; show[j] = 1; } } for (let e = 0; e < 3; e++) push(ix[t * 3 + e]); }
+      if (see) { open++; for (let e = 0; e < 3; e++) { const i = id[ix[t * 3 + e]]; if (kept[i]) continue; cov[i] = 0; show[i] = 1; for (const j of twins.get(i) || []) { cov[j] = 0; show[j] = 1; } } for (let e = 0; e < 3; e++) push(ix[t * 3 + e]); }
       if ((++work & 63) === 0 && await stop()) return -1;
+    }
+    if (!strip) return open;
+    const far = new Float32Array(nt).fill(Infinity), out = new Int8Array(nt), next = [];
+    // (what stands out through an outer piece stays hidden)
+    const through = i => { if (!out[i]) { const k = i * 3; out[i] = shells.some(S => hits(S, P[k], P[k + 1], P[k + 2], -Q[k], -Q[k + 1], -Q[k + 2], SEEN.out, true)) ? 1 : -1; } return out[i] > 0; };
+    for (let t = 0; t < n; t++) if (!hid(t)) for (let e = 0; e < 3; e++) { const i = id[ix[t * 3 + e]]; if (far[i]) { far[i] = 0; next.push(i); } }
+    const grown = new Uint8Array(n);
+    for (let h = 0; h < next.length; h++) {
+      const i = next[h];
+      for (let k = first[i]; k < first[i + 1]; k++) {
+        const t = list[k], v = [ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2]];
+        if ((!grown[t] && !hid(t)) || cut(t) || v.some(j => kept[j] || through(j))) continue;
+        grown[t] = 1;
+        for (const j of v) {
+          const w = id[j], d = far[i] + Math.hypot(P[j * 3] - P[i * 3], P[j * 3 + 1] - P[i * 3 + 1], P[j * 3 + 2] - P[i * 3 + 2]);
+          if (d < far[w] - 1e-6) { far[w] = d; if (d < strip) next.push(w); }
+        }
+      }
+      if ((h & 255) === 255 && await stop()) return -1;
+    }
+    // (a triangle is drawn with its first uncovered corner: none at the strip's own end)
+    for (let t = 0; t < n; t++) if (grown[t]) for (let e = 0; e < 3; e++) {
+      const i = id[ix[t * 3 + e]];
+      if (!cov[i] || list.subarray(first[i], first[i + 1]).some(q => !grown[q] && hid(q))) continue;
+      cov[i] = 0;
+      for (const j of twins.get(i) || []) cov[j] = 0;
     }
     return open;
   }
@@ -1442,54 +1472,52 @@ export function create(ctx = {}) {
     v.base.root.updateMatrixWorld(true);
     const Rinv = v.base.root.matrixWorld.clone().invert();
     const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({slot: x, layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), meshes: meshesUnder(x.root, roots)}));
-    const inner = [...pieces.flatMap(pc => pc.meshes.map(m => ({m, layer: pc.layer, self: pc}))), ...meshesUnder(v.base.root, roots).map(m => ({m, layer: m.userData.sgLayer, self: null, body: true}))];
-    const p = new THREE.Vector3(), mm = new THREE.Matrix4(), arms = armsOf(v.base), rounds = new Map();
+    const inner = [...pieces.map(pc => ({list: pc.meshes, layer: pc.layer, self: pc})), ...meshesUnder(v.base.root, roots).map(m => ({list: [m], layer: m.userData.sgLayer, self: null, body: true}))];
+    const arms = armsOf(v.base), rounds = new Map();
     let changed = false;
     const put = (m, c, s = null) => { if (m.userData.sgCover !== c || (m.userData.sgShow || null) !== s) { m.userData.sgCover = c; m.userData.sgShow = s; changed = true; } };
     for (const it of inner) {
       const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer) && !(it.self && M.V.underLeg?.(pc.slot, it.self.slot, it.layer))).map(pc => pc.meshes.filter(m => m.visible !== false && !seeThrough(m))).filter(l => l.length) : [];
-      if (!outers.length) { put(it.m, null); continue; }
-      const g = it.m.geometry, hide = it.m.userData.sgHide || null, key = `${aid(g.getAttribute('position'))}|${it.body ? 'b' : ''}|${outers.flat().map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}|${hide ? hide.join('') : ''}`;
-      let [cov, show] = coverCache.get(key) || [];
-      if (!cov) {
+      if (!outers.length || it.list.some(m => !m.geometry.getAttribute('normal'))) { for (const m of it.list) put(m, null); continue; }
+      const key = `${it.list.map(m => `${aid(m.geometry.getAttribute('position'))}/${(m.userData.sgHide || []).join('')}`).join()}|${it.body ? 'b' : ''}|${outers.flat().map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}`;
+      let done = coverCache.get(key);
+      if (!done) {
         const shells = [];
         for (const l of outers) { shells.push(await shellOf(l, Rinv)); if (run !== coverRun || v !== view) return; }
-        const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), ins = it.body ? g.getAttribute('sginset') : null;
-        cov = new Uint8Array(pos.count);
-        show = new Uint8Array(pos.count);
-        const near = new Uint8Array(pos.count), kept = new Uint8Array(pos.count), mine = arms && !it.body && armSide(it.m), over = shells.map(S => S.key).join();
-        if (!nor) { put(it.m, null); continue; }
+        // (all the meshes a piece comes in as one: a seam between two of them is no end of it)
+        const G = await shellOf(it.list, Rinv), {P, N, ix} = G, n = P.length / 3, ins = it.body ? it.list[0].geometry.getAttribute('sginset') : null;
+        if (run !== coverRun || v !== view) return;
+        const cov = new Uint8Array(n), show = new Uint8Array(n), gone = new Uint8Array(n), near = new Uint8Array(n), kept = new Uint8Array(n), mine = arms && !it.body && G.side, over = shells.map(S => S.key).join();
+        let from = 0;
+        for (const m of it.list) { const hide = m.userData.sgHide, reg = hide && m.geometry.getAttribute('color_1'), k = m.geometry.getAttribute('position').count; if (reg) for (let i = 0; i < k; i++) gone[from + i] = hide[Math.round(reg.getX(i) * 255)]; from += k; }
         if (mine && !rounds.has(over)) rounds.set(over, sleeves(shells, arms));
         const on = mine && rounds.get(over);
-        mm.multiplyMatrices(Rinv, it.m.matrixWorld);
-        const nm = new THREE.Matrix3().getNormalMatrix(mm), nv = new THREE.Vector3();
-        for (let i = 0; i < pos.count; i++) {
+        for (let i = 0; i < n; i++) {
           if (ins && ins.getX(i) < 0.5) continue;
-          p.fromBufferAttribute(pos, i).applyMatrix4(mm);
-          if (mine?.[i]) { const [d] = downArm(arms[mine[i] - 1], p.x, p.y, p.z), [from, to] = on[mine[i]]; if (d >= from && d < to) { cov[i] = kept[i] = 1; continue; } }
-          nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-          for (const S of shells) { const c = covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z); if (byEdge) near[i] = 1; if (c === 1) { cov[i] = 1; break; } if (c) cov[i] = c; }
+          const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+          if (mine?.[i]) { const [d] = downArm(arms[mine[i] - 1], x, y, z), [a, b] = on[mine[i]]; if (d >= a && d < b) { cov[i] = kept[i] = 1; continue; } }
+          for (const S of shells) { const c = covered(S, x, y, z, N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); if (byEdge) near[i] = 1; if (c === 1) { cov[i] = 1; break; } if (c) cov[i] = c; }
           if (cov[i] !== 1) near[i] = 1;
           if ((i & 2047) === 2047) { await slicer.yield(); if (run !== coverRun || v !== view) return; }
         }
         if (ins) for (let i = 0; i < cov.length; i++) if (ins.getX(i) < 0.5) cov[i] = 2;     // hands and face stay
-        closePatches(g, cov, (i, small) => { p.fromBufferAttribute(pos, i).applyMatrix4(mm); return shells.some(S => besideShell(S, p.x, p.y, p.z, it.body && !small ? PATCH.skin : PATCH.side)); });
+        closePatches(G, cov, (i, small) => shells.some(S => besideShell(S, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], it.body && !small ? PATCH.skin : PATCH.side)));
         // what shows past a hem that stands off, or under a patch closed too far, is drawn after all
-        const at = i => { p.fromBufferAttribute(pos, i).applyMatrix4(mm); nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); return [p.x, p.y, p.z, nv.x, nv.y, nv.z]; };
-        if (await openSeen(g, cov, hide, show, near, at, shells, async () => { await slicer.yield(); return run !== coverRun || v !== view; }, kept) < 0) return;
+        if (await openSeen(G, cov, gone, show, near, shells, async () => { await slicer.yield(); return run !== coverRun || v !== view; }, kept, it.body ? 0 : SEEN.strip) < 0) return;
         // skin beside bare skin stays: a corset's rim is folded over, so the vertex under it looks covered from inside
         if (it.body) {
-          const ix = g.userData.sgAll || g.index.array;
-          for (let n = 0; n < 2; n++) {
+          for (let k = 0; k < 2; k++) {
             const rim = new Set();
             for (let t = 0; t < ix.length; t += 3) { const [a, b, c] = [ix[t], ix[t + 1], ix[t + 2]]; if (!cov[a] || !cov[b] || !cov[c]) rim.add(a).add(b).add(c); }
             for (const i of rim) cov[i] = 0;
           }
         }
         if (coverCache.size > 64) coverCache.delete(coverCache.keys().next().value);
-        coverCache.set(key, [cov, show]);
+        from = 0;
+        done = it.list.map(m => { const k = m.geometry.getAttribute('position').count; from += k; return [cov.subarray(from - k, from), show.subarray(from - k, from)]; });
+        coverCache.set(key, done);
       }
-      put(it.m, cov, show);
+      it.list.forEach((m, k) => put(m, ...done[k]));
     }
     if (run !== coverRun || v !== view) return;
     coverBusy = false;
