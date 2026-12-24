@@ -423,9 +423,10 @@ export async function comb(groups, yieldFn = async () => {}) {
       let best = null, least = Infinity;
       for (const [, g] of near) { const q = at(g); let d = 0; for (const k of [4, 8, 12, 16]) d += Math.hypot(q[k * 3] - own[k * 3], q[k * 3 + 1] - own[k * 3 + 1], q[k * 3 + 2] - own[k * 3 + 2]); if (d < least) { least = d; best = q; } }
       if (!best) continue;
-      const m = p.length / 3 - 1, o = [p[0] - best[0], p[1] - best[1], p[2] - best[2]];
+      // (as far along it as its own length goes: a short hair stays short)
+      const m = p.length / 3 - 1, o = [p[0] - best[0], p[1] - best[1], p[2] - best[2]], far = Math.min(1, stretch(p) / (stretch(best) || 1));
       for (let k = 1; k <= m; k++) {
-        const t = k / m * 16, h = Math.min(15, Math.floor(t)), f = t - h, go = (1 - COMB.keep) * smooth(k / m * 5);
+        const t = k / m * 16 * far, h = Math.min(15, Math.floor(t)), f = t - h, go = (1 - COMB.keep) * smooth(k / m * 5);
         for (let e = 0; e < 3; e++) { const x = best[h * 3 + e] + (best[h * 3 + 3 + e] - best[h * 3 + e]) * f + o[e]; p[k * 3 + e] += (x - p[k * 3 + e]) * go; }
       }
       if ((++n & 255) === 0) await yieldFn();
@@ -434,6 +435,8 @@ export async function comb(groups, yieldFn = async () => {}) {
   return n;
 }
 const COMB = Object.freeze({over: 1.7, share: 0.15, straight: 13, cell: 0.004, near: 8, keep: 0.22});      // how much wavier than the rest (which turns less than `straight` radians a metre), at most what share, and how much of its waves stays
+// how far a strand reaches from its root
+const stretch = p => { const n = p.length; return Math.hypot(p[n - 3] - p[0], p[n - 2] - p[1], p[n - 1] - p[2]); };
 // seventeen points along a strand, evenly spread
 function spaced(p) {
   const n = p.length / 3, run = new Float32Array(n), out = new Float32Array(51);
@@ -450,7 +453,9 @@ function spaced(p) {
 // the same for a file's strands, before they are built (viewer-hair.js buildAll): lines, its line objects of scalp hair under
 // root; index(line) their segments. The points move in the space all files share, in slices. A strand with few points gets more
 // between them (FIT.long): five centimetres in one piece cut through the curve of a head
-export async function settleLines(THREE, root, lines, head, index, yieldFn = async () => {}) {
+// long, most: the longest piece, and how many a file's piece may become (a style with waves needs short ones). wear(groups,
+// head) dresses the strands of each line object before they settle (viewer.js)
+export async function settleLines(THREE, root, lines, head, index, yieldFn = async () => {}, {long: piece = FIT.long, most = 3, wear = null} = {}) {
   root.updateMatrixWorld(true);
   const v = new THREE.Vector3(), back = new THREE.Matrix4(), out = {in: 0, fell: 0, points: 0, combed: 0}, all = [], done = [];
   for (const o of lines) {
@@ -467,13 +472,15 @@ export async function settleLines(THREE, root, lines, head, index, yieldFn = asy
       if (head.at(p[0], p[1], p[2]) > -FIT.deep) mine.push({at, p, r: ((Math.imul(from + 1, 2654435761) >>> 0) % 997) / 997});
       from = s;
     }
-    const times = Math.max(1, Math.min(3, Math.ceil(long / segs / FIT.long)));
+    const times = Math.max(1, Math.min(most, Math.ceil(long / segs / piece)));
     if (times > 1) for (const s of mine) s.p = finer(s.p, times);
     for (const s of mine) { all.push(s); out.points += s.p.length / 3; }
     done.push([o, mine, times]);
     await yieldFn();
   }
   out.combed = await comb(done.map(d => d[1]), yieldFn);
+  // (it may leave strands out and put others in)
+  if (wear) { Object.assign(out, await wear(done.map(d => d[1]), head)); all.length = 0; for (const [, mine] of done) for (const s of mine) all.push(s); }
   await yieldFn();
   // which strands float is a question for the whole style; the rest goes strand by strand
   out.fell = letDown(all, head);

@@ -117,12 +117,12 @@ export function create(ctx = {}) {
   async function parts() {
     if (M) return M;
     const v = q();
-    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br, Mu] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
+    const [V, S, H, L, Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br, Mu, Hs] = await Promise.all([host.viewerModule(), import(`./avatar-stream.js${v}`), import(`./viewer-hair.js${v}`),
       import(`./viewer-look.js${v}`), import(`./viewer-camera.js${v}`), import(`./viewer-stances.js${v}`), import(`./viewer-still.js${v}`),
       import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`), import(`./viewer-tattoo.js${v}`),
-      import(`./viewer-live.js${v}`), import(`./viewer-lamps.js${v}`), import(`./viewer-film.js${v}`), import(`./viewer-cloth.js${v}`), import(`./viewer-coat.js${v}`), import(`./viewer-fit.js${v}`), import(`./viewer-brow.js${v}`), import(`./viewer-muscle.js${v}`)]);         // EXTRAS (viewer-live.js)
+      import(`./viewer-live.js${v}`), import(`./viewer-lamps.js${v}`), import(`./viewer-film.js${v}`), import(`./viewer-cloth.js${v}`), import(`./viewer-coat.js${v}`), import(`./viewer-fit.js${v}`), import(`./viewer-brow.js${v}`), import(`./viewer-muscle.js${v}`), import(`./viewer-style.js${v}`)]);         // EXTRAS (viewer-live.js)
     const THREE = await import('three');
-    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br, Mu};
+    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br, Mu, Hs};
     return M;
   }
   const chars = () => host.models3d?.()?.manifest || null;
@@ -589,11 +589,19 @@ export function create(ctx = {}) {
     if (!s) return null;
     return s.shapes[flat.join('')] ||= s.ears.then(ears => M.Ft.headShape(M.THREE, s.root, M.L.isSkin, {...(ears && some ? {ears, flat} : {}), yieldFn: () => slicer.yield()})).catch(() => null);
   }
-  async function fitHair(root, lines) {
+  // where the left eye is in the space of the files: its bone, as the body was bound to it
+  function eyeOf(root) {
+    let at = null;
+    root.traverse(o => { const k = at || !o.isSkinnedMesh ? -1 : o.skeleton.bones.findIndex(b => b?.name === 'FB_L_Eyeball'); if (k >= 0) at = new M.THREE.Vector3().setFromMatrixPosition(o.skeleton.boneInverses[k].clone().invert()).toArray(); });
+    return at;
+  }
+  async function fitHair(root, lines, key = '') {
     if (!lines.length) return;
     const ears = await skullNow()?.ears, flat = ears ? M.Ft.overEars(M.THREE, lines, ears, M.H.lineIndex) : [0, 0], head = await headNow(flat);
     root.userData.sgEars = flat;
-    if (head) await M.Ft.settleLines(M.THREE, root, lines, head, M.H.lineIndex, () => slicer.yield());
+    // (as it is worn, not as the file hangs it: viewer-style.js)
+    const eye = head && eyeOf(skull.root), yieldFn = () => slicer.yield();
+    if (head) await M.Ft.settleLines(M.THREE, root, lines, head, M.H.lineIndex, yieldFn, eye ? {long: M.Hs.pieceOf(key), most: 7, wear: (groups, h) => M.Hs.styled(groups, h, {eye, key, yieldFn})} : {});
   }
   function earsUnder() {
     const v = view, flat = [0, 0];
@@ -620,7 +628,7 @@ export function create(ctx = {}) {
         L.fixTangents(THREE, obj);
         const segs = H.countSegments(obj);
         if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, phone: phone(), yieldFn: () => slicer.yield(),
-          fit: item && fitHair});
+          fit: item && ((root, lines) => fitHair(root, lines, /_([0-9a-f]{16})/.exec(src.url)?.[1]))});
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); if (live) await M.Co.markSeams(THREE, obj, L.isSkin, {yieldFn: () => slicer.yield()}); }
         const brows = live && kind === 'base' && /characters\/lucia\/base/.test(src.url) ? await browsOf(obj).catch(() => null) : null;
         const tones = kind === 'base' ? tonesOf(obj) : null;

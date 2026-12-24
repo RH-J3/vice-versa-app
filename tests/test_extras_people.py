@@ -1,7 +1,7 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Vice Versa's own parts of the 3D stage: one garment over another (viewer.js coverAll, viewer3d.js cull), the way the
 bumps of a cloth are lit (viewer-look.js fixTangents), hair that lies on the head and falls over the shoulders
-(viewer-fit.js), grown eyebrows (viewer-brow.js), the muscles of the standing pose (viewer-muscle.js) and which fabric a
+(viewer-fit.js) and is worn, not hung up (viewer-style.js), grown eyebrows (viewer-brow.js), the muscles of the standing pose (viewer-muscle.js) and which fabric a
 piece is made of (viewer-cloth.js). Made-up shapes only, in Node with the page's own three.js; no page, no graphics card."""
 import unittest
 
@@ -200,6 +200,78 @@ console.log(JSON.stringify({none: none === null, left: left / p.count, x: [box.m
         self.assertEqual(out['metal'], [True, False, False])
         for f in out['tiles']:
             self.assertTrue((UI / 'cloth' / f'{f}.webp').is_file(), f)
+
+
+WORN = '''
+const Hs = await import(%s);
+// a head and a neck: a ball on a post; at() tells how far a point is from it and which way is out
+const eye = [0.03, 0.6, 0.083], n = new Float32Array(3), head = {n, at(x, y, z) { const h = Math.min(0, y - 0.6), r = h < 0 ? 0.09 - 0.035 * Math.min(1, -h / 0.08) : 0.09, d = Math.hypot(x, h < 0 ? 0 : y - 0.6, z) || 1e-6; n[0] = x / d; n[1] = h < 0 ? 0 : (y - 0.6) / d; n[2] = z / d; return d - r; }};
+// a hair that grows at this place (radians from the front, and how far up) and hangs straight down from there
+const hair = (a, up, long, k = 24) => { const r = 0.092, x = Math.sin(a) * Math.cos(up) * r, y = 0.6 + Math.sin(up) * r, z = Math.cos(a) * Math.cos(up) * r, p = []; for (let i = 0; i < k; i++) { const d = long * i / (k - 1), out = Math.min(1, d / 0.03) * 0.012; p.push(x + Math.sin(a) * out, y - d, z + Math.cos(a) * out); } return {p: Float32Array.from(p)}; };
+const rows = (s, f) => { const out = []; for (let k = 0; k < s.p.length; k += 3) out.push(f(s.p[k], s.p[k + 1], s.p[k + 2])); return out; };
+const pieces = s => { const out = []; for (let k = 3; k < s.p.length; k += 3) out.push(Math.hypot(s.p[k] - s.p[k - 3], s.p[k + 1] - s.p[k - 2], s.p[k + 2] - s.p[k - 1])); return out; };
+''' % url('viewer-style.js')
+
+
+@unittest.skipUnless(NODE, 'node is not installed')
+class Worn(unittest.TestCase):
+    def test_hair_falls_beside_the_face_not_over_it(self):
+        out = node(WORN + '''
+const still = {...Hs.STYLE, full: 0, wave: [0, 1], lock: 0}, l = []; for (let i = 0; i < 60; i++) l.push(hair(-0.7 + 1.4 * i / 59, 0.9, 0.3));
+const was = pieces(l[20]), a = await Hs.styled([l], head, {eye, look: still}), now = pieces(l[20]);
+const face = Math.min(...l.flatMap(s => rows(s, (x, y, z) => (y < 0.6 && y > 0.54 ? Math.abs(Math.atan2(x, z)) : 9)))), sides = l.filter((s, i) => (i < 27 ? s.p[s.p.length - 3] < 0 : i > 32 ? s.p[s.p.length - 3] > 0 : true)).length;
+console.log(JSON.stringify({a, face, sides, off: Math.max(...was.map((x, i) => Math.abs(x - now[i]))), left: Object.keys(l[0])}));''')
+        self.assertEqual(out['a']['parted'], 60)
+        self.assertGreater(out['face'], 0.7, 'from the eyes to the mouth the face is free')
+        self.assertEqual(out['sides'], 60, 'each to its own side')
+        self.assertLess(out['off'], 2e-3, 'and no piece longer than it was, nor much shorter')
+        self.assertEqual(out['left'], ['p'], 'nothing left behind on the strands')
+
+    def test_a_fringe_ends_above_the_eyes_and_braids_are_left_alone(self):
+        out = node(WORN + '''
+const bangs = [], braid = []; for (let i = 0; i < 80; i++) bangs.push(hair(-0.6 + 1.2 * i / 79, 0.9, 0.1));
+for (let i = 0; i < 20; i++) { const s = hair(-0.5 + i / 20, 0.9, 0.3, 60); for (let k = 0; k < 60; k++) s.p[k * 3] += 0.006 * Math.sin(k * 0.9); braid.push(s); }
+const was = JSON.stringify(braid.map(s => [...s.p])), a = await Hs.styled([bangs, braid], head, {eye}), ends = bangs.map(s => s.p[s.p.length - 2] - eye[1]), mid = ends.slice(25, 55);
+const dirs = bangs.map(s => Math.atan2(s.p[s.p.length - 3], s.p[s.p.length - 1])).sort((x, y) => x - y), gaps = dirs.slice(1).map((x, i) => x - dirs[i]);
+console.log(JSON.stringify({a, low: Math.min(...mid), high: Math.max(...mid), gap: Math.max(...gaps), same: JSON.stringify(braid.map(s => [...s.p])) === was}));''')
+        self.assertEqual(out['a']['cut'], 80)
+        self.assertGreater(out['low'], 0.0, 'the eyes are free')
+        self.assertLess(out['high'], 0.055)
+        self.assertGreater(out['gap'], 0.03, 'it ends in points, with the forehead between them')
+        self.assertTrue(out['same'], 'what is braided stays as the file has it')
+
+    def test_long_hair_gathers_in_locks_and_swings_as_much_as_the_style_does(self):
+        out = node(WORN + '''
+const make = () => { const l = []; for (let i = 0; i < 1500; i++) l.push(hair(1.2 + 3.8 * ((i * 0.61803398875) % 1), 0.5 + 0.5 * ((i * 0.7548776662) % 1), 0.3, 40)); return l; };
+// how far the hairs near one another end apart, and how much one leaves the straight way
+const near = l => { const e = l.map(s => [...s.p.slice(-3)]); let sum = 0; for (let i = 0; i < 300; i++) { let d = 9; for (let k = 0; k < e.length; k++) if (k !== i) d = Math.min(d, Math.hypot(e[i][0] - e[k][0], e[i][1] - e[k][1], e[i][2] - e[k][2])); sum += d; } return sum / 300; };
+const sway = l => { let sum = 0; for (const s of l.slice(0, 300)) { let most = 0; const n = s.p.length / 3; for (let k = 20; k < n - 3; k++) { const x = s.p[k * 3] - (s.p[k * 3 - 9] + s.p[k * 3 + 9]) / 2, z = s.p[k * 3 + 2] - (s.p[k * 3 - 7] + s.p[k * 3 + 11]) / 2; most = Math.max(most, Math.hypot(x, z)); } sum += most; } return sum / 300; };
+const a = make(), b = make(), c = make(), wavy = Object.keys(Hs.WORN).find(k => Hs.WORN[k].wave?.[0] > 0.008 && !Hs.WORN[k].from), was = near(a);
+const A = await Hs.styled([a], head, {eye}), C = await Hs.styled([c], head, {eye, key: wavy}), wide = l => l.reduce((x, s) => x + Math.hypot(s.p.at(-3), s.p.at(-1)), 0) / l.length;
+console.log(JSON.stringify({locks: A.locks, was, now: near(a), straight: sway(a), wavy: sway(c), wide: wide(a) - wide(b), piece: [Hs.pieceOf(wavy), Hs.pieceOf('none')]}));''')
+        self.assertGreater(out['locks'], 20)
+        self.assertLess(out['now'], out['was'], 'hairs of a lock end together')
+        self.assertGreater(out['wide'], 0.004, 'it stands off the neck')
+        self.assertGreater(out['wavy'], out['straight'] * 2, 'a wavy style waves')
+        self.assertLess(out['piece'][0], 0.03, 'and its pieces are short enough to show it')
+        self.assertEqual(len(out['piece']), 2)
+
+    def test_tied_back_and_plaited(self):
+        out = node(WORN + '''
+// hair that lies on the head from the front to a bun behind, and a fringe the game ties back too
+const lie = (a, up) => { const p = [], from = [Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)], to = [0, 0.35, -0.94]; for (let k = 0; k < 20; k++) { const t = k / 19, v = from.map((x, e) => x + (to[e] - x) * t), m = Math.hypot(...v); p.push(...v.map((x, e) => x / m * 0.093 + (e === 1 ? 0.6 : 0))); } return {p: Float32Array.from(p)}; };
+const lies = [], over = [], threads = []; for (let i = 0; i < 400; i++) lies.push(lie(-1.4 + 2.8 * ((i * 0.618) % 1), 0.35 + 0.7 * ((i * 0.377) % 1))); for (let i = 0; i < 40; i++) over.push(hair(-0.5 + i / 40, 0.9, 0.14));
+for (let i = 0; i < 20; i++) threads.push({...hair(i % 2 ? 0.55 : -0.55, 0.8, 0.28), at: new Uint32Array(24).fill(i)});
+const back = Object.keys(Hs.WORN).find(k => Hs.WORN[k].back?.length === 1 && !Hs.WORN[k].side), a = await Hs.styled([over, lies], head, {eye, key: back}), front = Math.max(...over.flatMap(s => rows(s, (x, y, z) => (y < 0.62 ? z : -9))));
+const plaited = Object.keys(Hs.WORN).find(k => Hs.WORN[k].braid?.[0] === 0), b = await Hs.styled([threads, lies.map(s => ({p: s.p.slice()}))], head, {eye, key: plaited});
+const one = threads.filter(s => s.p[s.p.length - 3] > 0), wide = Math.max(...one.map(s => s.p[90])) - Math.min(...one.map(s => s.p[90]));
+console.log(JSON.stringify({a, front, n: threads.length, right: one.length, wide, at: threads.every(s => s.at.length >= s.p.length / 3 && s.at[0] === s.at.at(-1)), whole: threads.every(s => s.p.every(Number.isFinite))}));''')
+        self.assertEqual(out['a']['back'], 40)
+        self.assertLess(out['front'], 0.02, 'nothing hangs over the forehead')
+        self.assertGreater(out['n'], 300, 'two braids of many hairs from twenty loose threads')
+        self.assertEqual(out['right'] * 2, out['n'])
+        self.assertTrue(0.004 < out['wide'] < 0.02, out['wide'])
+        self.assertTrue(out['at'] and out['whole'], 'each has the colour of the thread it came from')
 
 
 class Muscles(unittest.TestCase):
