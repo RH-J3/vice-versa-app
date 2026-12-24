@@ -503,7 +503,7 @@ class Wiring(unittest.TestCase):
 
     def test_quit_and_restart_keep_the_drafts_first(self):
         self.assertIn("dkFlush(false).then(() => api('/api/quit', {}))", JS)
-        self.assertIn("dkFlush(false).then(() => api('/api/update/restart', {}))", JS)
+        self.assertIn("dkFlush(false).then(() => api(back ? '/api/update/back' : '/api/update/restart', {}))", JS)   # EXTRAS: back
 
     def test_the_css_block(self):
         css = (ROOT / 'ui' / 'styles.css').read_text('utf-8')

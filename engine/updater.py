@@ -471,8 +471,9 @@ class Fetcher:
         self.curl = curl or curl_path()
         self.user_agent = user_agent or USER_AGENT
 
-    def get(self, url, limit, timeout, accept='*/*', sink=None, progress=None, stop=None):
-        """stop(): checked as the body arrives; when it says so the download ends with UpdateError('cancelled')."""
+    def get(self, url, limit, timeout, accept='*/*', sink=None, progress=None, stop=None, span=None):
+        """stop(): checked as the body arrives; when it says so the download ends with UpdateError('cancelled').
+        span: (first, last) byte to ask for, instead of the whole file (EXTRAS: extras_live.py)."""
         check_url(url)
         proto = '=https' if url.startswith('https://') else '=http'
         # Windows: --ssl-revoke-best-effort when its curl knows it (garlic.revoke_args): a revocation server the
@@ -483,6 +484,8 @@ class Fetcher:
             '-A', self.user_agent, '-H', 'Accept: ' + accept]
         if self.proxy:
             cmd += ['-x', self.proxy]
+        if span:                                # EXTRAS
+            cmd += ['-r', '%d-%d' % span]
         cmd.append(url)
         try:
             # curl's environment as the sign-in's (garlic.curl_env, 1.58.0): a broken proxy variable curl would read

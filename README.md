@@ -53,7 +53,27 @@ the menu, / to find. Every control is Save Garage's own, not rewritten. The file
 
 Also: the new Wardrobe preview is on by default, and the Windows app bundles the body slider data.
 
-Vice Versa never checks for or installs Save Garage updates (they would replace it).
+## Updates
+
+Vice Versa brings itself up to date. While it runs, it looks on [its own Releases page](https://github.com/RH-J3/vice-versa-app/releases)
+for a newer version: a few seconds after it starts, then once an hour. When there is one, a yellow **Update** button
+shows up. Press it to see what is new, and once more to put it in. The save you have open, edits you haven't saved yet,
+your backups and your settings stay. Only files that changed are downloaded, so it usually takes a few seconds, and an
+update that only changes the page doesn't even restart the app.
+
+- Nothing goes in without your press, unless you turn on **Update automatically** in the update window. To stop the
+  looking, turn off **Say when a new version is out** there; **Check for updates** in the Menu, under Settings and help,
+  still works.
+- A version that doesn't work on your computer is left by itself, and the one before it runs again. **Go back to the
+  previous version** in the update window does the same by hand.
+- An update is kept in the app's data folder, next to your settings. The folder you unzipped stays as it was.
+- The look is a plain request to github.com. GitHub sees your IP address, as with any visit; nothing about you, your
+  console or your saves is sent. The files come from there too, over HTTPS, and each has to match its checksum before
+  it is used. They aren't signed.
+- Downloads from before December 24, 2026 can't do this yet: get the app once more from the link below. A copy that
+  runs from source code doesn't look for updates.
+- Save Garage's own updates never go in: they would replace this app. Its changes arrive here with a new version. The
+  part about updates in Save Garage's README below is about the official app.
 
 ## Back up first
 

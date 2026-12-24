@@ -263,7 +263,8 @@ test('stylesheets that did not load: a card over the whole window, styled inline
   assert.match(text, /a file did not load \(tokens\.css, styles\.css, app\.js\)/);
   for (const t of STEP_TEXTS) assert.ok(text.includes(t), t);
   const links = card.all().filter(e => e.tagName === 'A' && e.href.startsWith('https:'));
-  assert.deepEqual(links.map(a => a.href), ['https://savegarage.dev', 'https://github.com/NotHGM/save-garage/releases']);
+  // EXTRAS: this app's own release, which is what a copy of it is repaired with
+  assert.deepEqual(links.map(a => a.href), ['https://github.com/RH-J3/vice-versa-app/releases/tag/vice-versa-latest']);
   for (const a of links) { assert.equal(a.target, '_blank'); assert.ok(a.hasAttribute('data-no-i18n')); assert.ok(a.getAttribute('style')); }
   assert.ok(card.all().find(e => e.tagName === 'A' && e.href === 'sg-app://browser'), 'Open in browser in the Windows app');
   const buttons = card.all().filter(e => e.tagName === 'BUTTON');

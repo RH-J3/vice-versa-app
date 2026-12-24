@@ -4,7 +4,7 @@
 import ipaddress, os, sys, runpy
 
 FROZEN = getattr(sys, 'frozen', False)
-BASE = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE = getattr(sys, 'vv_live', None) or getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # EXTRAS: vv_live
 for p in (os.path.join(BASE, 'engine'), os.path.join(BASE, 'engine', 'workers'), os.path.join(BASE, 'vendor')):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -81,6 +81,8 @@ if __name__ == '__main__':
     import stdfds                       # macstdio-160: a closed or dead stdin, stdout or stderr becomes os.devnull, so
     stdfds.repair()                     # the tools started from here never inherit one (a new Python stops on it)
     _fix_stdio()
+    import extras_livestart             # EXTRAS: a newer version put in from inside the app (live updates) runs instead
+    extras_livestart.start(BASE)
     if len(sys.argv) >= 3 and sys.argv[1] == '--mod':
         mod = sys.argv[2]
         sys.argv = [mod] + sys.argv[3:]
@@ -88,8 +90,8 @@ if __name__ == '__main__':
     else:
         _options(sys.argv[1:])
         stack_dump_later()
-        import bootstrap                # installs an update downloaded earlier, before the app's modules load
-        bootstrap.run(BASE)
+        # EXTRAS: Save Garage's own update step (bootstrap.py) stays out: its downloads wait in the data folder both apps
+        # use, and it would put one over this app. This app's newer versions come in through extras_livestart above.
         # Packaged macOS app: show the UI in a native WKWebView window (pywebview) instead of the default browser.
         # Strictly gated to the frozen darwin build; Windows, Linux, the macOS web zip and the dev checkout keep
         # app.main()'s browser behaviour. --no-browser or SAVEGARAGE_NO_NATIVE=1 force the old behaviour; if the

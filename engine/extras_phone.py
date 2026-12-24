@@ -50,6 +50,11 @@ def phone_ok(client, path, method, allow_nets, token_set, has_token):
     return True
 
 
+def away(client):
+    """Whether this address (as text) is another device in phone mode: it isn't told about updates, as it can't do them."""
+    return ON and not ipaddress.ip_address(client).is_loopback
+
+
 def link(port, token):
     h = _lan()
     if not (ON and token and h):

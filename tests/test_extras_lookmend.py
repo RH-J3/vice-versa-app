@@ -316,8 +316,8 @@ class Page(unittest.TestCase):
                 o, part = self.page(bad), left in ('one', 'the other')
                 self.assertIn('cl-repair', o['card'])
                 self.assertEqual('<problem' in o['card'], left.startswith('no'))   # (a new save, or a lost face: this one can't tell)
-                self.assertIn('disabled', o['off'])
-                self.assertIsNone(o['offPick'])                                # nothing without Experimental options
+                self.assertNotIn('disabled', o['off'])                         # it works without the Experimental switch
+                self.assertEqual(o['offPick'], {'repair': 'face'})
                 self.assertEqual(o['repair'], {'repair': 'face'})
                 self.assertIn('when you save', o['picked'])
                 self.assertEqual((o['withSlider']['repair'], len(o['withSlider']['shape'])), ('face', 1))
