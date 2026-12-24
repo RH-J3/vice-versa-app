@@ -298,6 +298,7 @@ class Api(unittest.TestCase):
         x = next(p for p in g['lucia'] if p['id'] == 'ali')     # (Nicole until 1.59.1, now a community save's look)
         self.assertEqual(set(x), {'id', 'name', 'model', 'src', 'gen', 'kind', 'faceOnly', 'tested', 'kits', 'parts', 'outfit', 'left',
                                   'npcOnly',                     # 1.60.0 (npcslot): pieces only NPCs can wear, a count
+                                  'tone', 'bodyTone',            # EXTRAS (bodymatch.py): the skin of its face and of its body
                                   'wears',                       # 1.69.0 (npcoutfits): the clothes made for it
                                   'skinUnsure',                  # 1.60.0 (npcskin): its skin may not match (Ali's has skin kits)
                                   'ownSkin',                     # 1.63.0 (lucskintoggle): the Keep own skin box is offered
@@ -426,7 +427,7 @@ class Picker(unittest.TestCase):
 
     def test_pick_outfit_and_own(self):
         r = self.r
-        self.assertEqual(json.loads(r['picked']), {'lucia': {'preset': r['lastId'], 'parts': ['face', 'hair']}})
+        self.assertEqual(json.loads(r['picked']), {'lucia': {'preset': r['lastId'], 'parts': ['face', 'hair'], 'bodySkin': 'face'}})    # EXTRAS: a rose face, her body is olive
         self.assertTrue(r['pickedShown'])
         nicole = L.PRESETS[('lucia', 'nicole')]
         # 1.60.0 (npcslot, GitHub #312): her outfit is all pieces only NPCs can wear, so the free slot isn't offered

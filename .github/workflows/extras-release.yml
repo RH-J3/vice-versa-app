@@ -28,7 +28,7 @@ jobs:
         # One is asked for only when something a Mac starts the app with has changed, or when this was started by hand
         id: macs
         run: |
-          intel='{"chip": "intel", "os": "macos-15-intel"}' apple='{"chip": "apple", "os": "macos-latest"}'
+          intel='{"chip": "intel", "os": "macos-15-intel"}' apple='{"chip": "apple", "os": "macos-15"}'
           if [ "$GITHUB_EVENT_NAME" = push ] && git diff --quiet "${{ github.event.before }}" "$GITHUB_SHA" -- requirements.txt scripts vendor \
             engine/main.py engine/macwindow.py engine/extras_live.py engine/extras_livestart.py extras-tools/package_vv.sh extras-tools/live_pack.py extras-tools/live_try.py
           then echo "macs=[$intel]" >> "$GITHUB_OUTPUT"; else echo "macs=[$intel, $apple]" >> "$GITHUB_OUTPUT"; fi
@@ -71,9 +71,10 @@ jobs:
           retention-days: 3
   macos:
     # the macOS zip on a Mac with Intel's chip and, when it matters (build says so), on one with Apple's, with the Python
-    # and the packages it sets up for itself at its first start. When GitHub has no Mac free it gives the job up after a
-    # while; only a trial that ran and failed holds publish back
+    # and the packages it sets up for itself at its first start. GitHub is often short of the second kind and gives the job
+    # up after a while: the run goes on without it. A trial that ran and failed on either stops publish at its first step
     needs: build
+    continue-on-error: ${{ matrix.chip == 'apple' }}
     strategy:
       fail-fast: false
       matrix:
@@ -181,13 +182,15 @@ jobs:
     needs: [build, macos, windows-exe]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.windows-exe.result == 'success'
-      && needs.macos.outputs.apple == '' && needs.macos.outputs.intel == ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - name: Not when it failed on a Mac
+        if: needs.macos.outputs.apple != '' || needs.macos.outputs.intel != ''
+        run: echo "The app didn't start or didn't update itself on a Mac (see the macos job)."; exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

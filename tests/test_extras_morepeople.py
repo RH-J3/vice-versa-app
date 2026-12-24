@@ -86,8 +86,9 @@ class List(unittest.TestCase):
             self.assertTrue(said['faceOnly'] or said['kind'] == 'people')
             self.assertFalse(p['body'])
             note = L.look_note(p)['lookNote']
-            self.assertTrue(note.startswith(L.FACE_LOOK_NOTE))
-            self.assertEqual(note[len(L.FACE_LOOK_NOTE):], L.MORE_NOTES.get('f' if x[4] == 'face' else x[6], ''), i)
+            first = L.FACE_SKIN_NOTE if 'tone' in said else L.FACE_LOOK_NOTE     # (bodymatch.py: whose skin is known)
+            self.assertTrue(note.startswith(first))
+            self.assertEqual(note[len(first):], L.MORE_NOTES.get('f' if x[4] == 'face' else x[6], ''), i)
 
 
 class Write(unittest.TestCase):

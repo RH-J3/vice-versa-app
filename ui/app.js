@@ -11483,8 +11483,9 @@
         const parts = CL_PARTS.filter(p => (Array.isArray(v.parts) ? v.parts : CL_PARTS).includes(p));
         if (parts.length) out[who] = {preset: v.preset, parts, ...clMandyOption(who, v, parts), ...(v.ownSkin === true ? {ownSkin: true} : {}), ...(v.addPieces === true ? {addPieces: true} : {}), ...(v.redraw === true ? {redraw: true} : {}),
           ...clFroms(v, parts),   // 1.60.0 (npcskin); vickiredraw2-164: redraw; 1.69.0: hairFrom, faceFrom
-          ...(v.repair === 'face' ? {repair: 'face'} : {})};   // EXTRAS (clMend)
-      } else if (['face', 'own', 'drawing'].includes(v.repair)) out[who] = {repair: v.repair};   // EXTRAS (clMend): alone, or with sliders or custom hashes
+          ...(v.repair === 'face' ? {repair: 'face'} : {}), ...(v.bodySkin === 'face' && v.preset !== 'own' && v.ownSkin !== true ? {bodySkin: 'face'} : {})};   // EXTRAS (clMend, clSkinned)
+      } else if (['face', 'own', 'drawing'].includes(v.repair)) out[who] = {repair: v.repair, ...(v.bodySkin === 'face' && v.repair !== 'own' ? {bodySkin: 'face'} : {})};   // EXTRAS (clMend): alone, or with sliders or custom hashes
+      else if (v.bodySkin === 'face') out[who] = {bodySkin: 'face'};   // EXTRAS (clSkinLine), the same way
       // BODY SLIDERS (from expcodes' fork, PR #332): {layer: kit, or '' to take that control's kit out}, with a look or
       // alone; alone, with the kept copy's file length (size) when it only takes kits out: the file comes back byte for byte
       const shape = v.shape && typeof v.shape === 'object' && !v.restore ? Object.fromEntries(Object.entries(v.shape).filter(([k, x]) => clHex(k) && (x === '' || clHex(x)))) : null;
@@ -11546,7 +11547,7 @@
   }
   const clMendSay = (...x) => { const L = clMendLine(...x); return `<span>${esc(L.t)}</span>${L.name ? ` <b data-no-i18n>${esc(L.name)}</b>` : ''}`; };
   // what is missing comes along with any edit. (With the look of somebody else, only the face: that look has the rest)
-  const clFaced = (c, v) => (!v || !CL_MEND.lucia[c?.mend] || v.restore || v.repair || (v.preset && !clFaceless(c)) ? v
+  const clFaced = (c, v) => (!v || !CL_MEND.lucia[c?.mend] || v.restore || v.repair || (v.preset && !clFaceless(c)) || (v.bodySkin && !v.preset && c.mend === 'drawing') ? v
     : {...v, repair: c.mend === 'drawing' ? 'drawing' : 'face'});
   // its buttons: the face that is missing, and, where that is somebody else's, the character's own beside it. For the own
   // one the copy of the own look kept from before the swap when it still fits: that is whole
@@ -11558,12 +11559,15 @@
   }
   const CL_MEND_NEW = 'Experimental, not tested on a console yet. Keep a backup of your save.';
   const clWasPic = (p, any) => { const P = globalThis.SGPeople; return P?.on() && (any || (p.id && P.url(p.id))) ? P.pic(p) : ''; };   // the wall's picture of somebody
+  // a look picked for its hair or its body: the face stays, so a lost one goes back as whose it was
+  const clLeavesFace = v => !!v?.preset && !v.faceFrom && !(v.parts || CL_LOOK).includes('face');
   // the line, or what is picked; '' when there is nothing to mend or a look picked does it
   function clMend(s, who, c, pick, on, pre) {
     if (c?.was) globalThis.SGPeople?.want();
-    if (pick?.repair && !pick.preset) {
-      if (pick.shape || pick.custom) return '';              // it goes with those; the cards at the top say so
-      return `<div class="row cl-back cl-mended"><span class="of-srow-state is-on">${clMendSay(who, c, pick, clPending(s, who))}</span><button type="button" class="btn small quiet" data-act="${pre}-unpick" data-who="${who}">${esc('Remove pick')}</button></div>`;
+    const beside = clLeavesFace(pick);
+    if (pick?.repair && (!pick.preset || beside)) {
+      if (!beside && (pick.shape || pick.custom)) return '';              // it goes with those; the cards at the top say so
+      return `<div class="row cl-back cl-mended"><span class="of-srow-state is-on">${clMendSay(who, c, pick, clPending(s, who))}</span>${beside ? '' : `<button type="button" class="btn small quiet" data-act="${pre}-unpick" data-who="${who}">${esc('Remove pick')}</button>`}</div>`;
     }
     const M = CL_MEND[who][c?.mend], W = clWas(c);
     if (!M || pick?.preset || pick?.restore) return '';
@@ -11608,7 +11612,7 @@
     // panel and its actions work on the effective state after a saved body/look swap (not the download's). An older
     // engine or the web demo has no 'shape': the download's, as before.
     return w && !w.problem ? {...c, problem: null, mend: w.mend, now: w.now, cacheMissing: !!w.cacheMissing,
-      shape: 'shape' in w ? (w.shape || {}) : c.shape, shapeAny: 'shapeAny' in w ? !!w.shapeAny : c.shapeAny} : c;
+      shape: 'shape' in w ? (w.shape || {}) : c.shape, shapeAny: 'shapeAny' in w ? !!w.shapeAny : c.shapeAny, skin: w.skin} : c;   // (skin: EXTRAS)
   }
   // a pick (or put-back, or body sliders) staged but not saved yet: the draft's differs from what the save has
   const clPending = (s, who) => clSig(clEdit(draftOf(s.file).charLooks)[who] || null) !== clSig(clEdit(s?.applied?.charLooks)[who] || null);
@@ -11724,6 +11728,55 @@
   const CL_PICKUPS = {
     lucia: 'While Lucia wears a look or clothes from here, don’t pick up hats or glasses in the game. The game can take the room they need, and pieces then disappear after the next restart. Keep a copy of the save that works.',
     jason: 'While Jason wears a look or clothes from here, don’t pick up hats or glasses in the game. The game can take the room they need, and pieces then disappear after the next restart. Keep a copy of the save that works.'};
+  // EXTRAS (engine/bodymatch.py): the skin of the body that goes with a face. The game has six, and everyone's body has the
+  // one of their neck. A look says which its face has ('tone') and which it brings for the body ('bodyTone'), the save
+  // which two the person has who is on (characters[who].skin; no 'face' there for the player's own). Where the two differ a
+  // face that is picked brings its skin for the body along ('bodySkin': 'face' with the pick), and a box takes it out again
+  const CL_BODYSKIN = 'Match the body’s skin';
+  const CL_BODYSKIN_NOTE = {on: 'The body takes the skin colour of this face. Its shape, the tattoos and the clothes stay.', off: 'The body keeps the skin it has, so a line can show at the neck.'};
+  const CL_SKIN_OFF = 'The face and the body have different skin colours.';
+  const CL_SKIN_SAY = {
+    lucia: {wait: 'Lucia’s body gets the skin colour of the face when you save.', done: 'Lucia’s body has the skin colour of the face in the save.', review: 'Lucia’s body gets the skin colour of the face',
+      with: 'This look has no body of its own: Lucia’s own body stays, with the skin colour of this face.', same: 'This look has no body of its own: Lucia’s body and skin stay, and they go with this face.'},
+    jason: {wait: 'Jason’s body gets the skin colour of the face when you save.', done: 'Jason’s body has the skin colour of the face in the save.', review: 'Jason’s body gets the skin colour of the face',
+      with: 'This look has no body of its own: Jason’s own body stays, with the skin colour of this face.', same: 'This look has no body of its own: Jason’s body and skin stay, and they go with this face.'}};
+  // the skin of the face and of the body with a pick v, or without one those of the person who is on: {face, body (null: a
+  // costume, or not known), fresh: the face comes with v}. null where the face's isn't known, and for a look that has a body
+  // of its own to its face, is written whole or is told to keep the player's skin
+  function clSkins(list, c, v) {
+    const look = id => list.find(p => p.id === id), p = v?.preset ? look(v.preset) : null;
+    if (!c?.skin || v?.restore || v?.ownSkin || v?.repair === 'own' || (v?.preset && (!p || p.id === 'own' || clWhole(p) || p.rawworn))) return null;
+    const parts = p ? v.parts || [] : [], own = parts.includes('body') && Number.isInteger(p.bodyTone), from = v?.faceFrom ? look(v.faceFrom) : parts.includes('face') ? p : null;
+    const face = from ? from.tone : v?.repair === 'face' && clWas(c).id ? look(clWas(c).id)?.tone : c.skin.face;
+    return !Number.isInteger(face) || (own && !v.faceFrom) ? null : {face, body: own ? p.bodyTone : c.skin.body, fresh: !!from};
+  }
+  const clSkinGap = (...x) => { const k = clSkins(...x); return k && k.face !== k.body ? k : null; };
+  // the pick that was just staged, with the skin or without: a face that came with it brings it along, unless the box was
+  // unticked last time; a pick whose face was there before (was) stays as it was
+  function clSkinned(s, who, was) {
+    const R = S.items[s.file]?.charLooks, d = draftOf(s.file), v = d.charLooks?.[who], list = R?.presets?.[who] || [], c = R?.characters?.[who];
+    if (!v) return;
+    const face = x => x.faceFrom || (x.parts?.includes('face') ? x.preset : ''), gap = clSkinGap(list, c, v);
+    const stays = !!was && face(was) === face(v) && !!clSkinGap(list, c, was), {bodySkin: _b, ...rest} = v;
+    d.charLooks[who] = gap && (stays ? was.bodySkin : gap.fresh && S.wd.clBodySkin?.[who] !== false) ? {...rest, bodySkin: 'face'} : rest;
+  }
+  // somebody's head and shoulders in the two skins
+  const clBust = (face, body) => `<svg class="cl-bust" viewBox="0 0 24 24" aria-hidden="true"><path class="t${body ?? 'x'}" d="M2.500 24c0-5.800 4.200-8.300 9.500-8.300s9.500 2.500 9.500 8.300z"/><ellipse class="t${face}" cx="12" cy="8.300" rx="5.200" ry="6.300"/></svg>`;
+  // the box, where a pick's face and body differ: on the picked card in NPC swap, else under What to change
+  function clSkinHtml(list, c, who, pick, on) {
+    const g = pick?.preset ? clSkinGap(list, c, pick) : null, yes = !!pick?.bodySkin;
+    return g ? `<label class="check cl-bodyskin"><input type="checkbox" data-cl-bodyskin data-who="${who}" ${yes ? 'checked' : ''} ${on ? '' : 'disabled'} aria-describedby="cl-bodyskin-n-${who}">${clBust(g.face, yes ? g.face : g.body)}<span>${esc(CL_BODYSKIN)}</span></label>` : '';
+  }
+  const clSkinNote = (who, pick) => `<p class="note cl-bodyskin-note" id="cl-bodyskin-n-${who}">${esc(CL_BODYSKIN_NOTE[pick.bodySkin ? 'on' : 'off'])}</p>`;
+  // somebody is on whose face and body differ (put on elsewhere, or before the box above was here): one line, with the button
+  // that puts it right; and that, once it is picked. pre: the actions' prefix, as in clBackHtml
+  function clSkinLine(s, R, who, pick, on, pre) {
+    const go = (act, cls, t) => `<button type="button" class="btn small ${cls}" data-act="${pre}-${act}" data-who="${who}">${esc(t)}</button>`;
+    if (pick?.preset || pick?.restore || pick?.repair === 'own') return '';
+    if (pick?.bodySkin) return `<div class="row cl-back cl-mended"><span class="of-srow-state is-on">${esc(CL_SKIN_SAY[who][clPending(s, who) ? 'wait' : 'done'])}</span>${go('skin-x', 'quiet', 'Remove pick')}</div>`;
+    const c = clNowOf(s, R, who), g = on && c && !['face', 'part'].includes(c.mend) ? clSkinGap([], c, null) : null;
+    return g ? `<div class="cl-mend cl-skin-line">${clBust(g.face, g.body)}<div class="cl-mend-t"><p>${esc(CL_SKIN_OFF)}</p></div><div class="cl-mend-go">${go('skin', 'primary', CL_BODYSKIN)}</div></div>` : '';
+  }
   // which parts a pick changes (face, hair, body, and her clothes where a confirmed look is offered), in Character looks
   // and NPC swap: the boxes onCharLooksPart reads (data-cl-part)
   function clPartsHtml(who, list, pick, on, c) {
@@ -11757,11 +11810,14 @@
     const box = p => `<input type="checkbox" data-cl-part="${p}" data-who="${who}" ${(parts.includes(p) && !lacks(p)) || whole ? 'checked' : ''} ${on && !(p === 'outfit' && plain) && !whole && (!picked || clHasPart(picked, p)) ? '' : 'disabled'}${p === 'outfit' && why ? ` aria-describedby="${whyId}"${whyOff ? ` title="${esc(T(why))}"` : ''}` : ''}>`;
     const mandy = who === 'lucia' && pick?.preset === 'mandy';
     const canOmit = mandy && pick.parts.includes('face');
+    // EXTRAS (clSkins): what becomes of the body's skin under a face without a body of its own, and, where no card has it, the box
+    const two = picked ? clSkins(list, c, pick) : null, nobody = !two ? CL_NOBODY[who] : two.face === two.body ? CL_SKIN_SAY[who].same : pick.bodySkin ? CL_SKIN_SAY[who].with : CL_NOBODY[who];
+    const box2 = S.tab === 'npcswap' || !picked ? '' : clSkinHtml(list, c, who, pick, on), skin = box2 && box2 + clSkinNote(who, pick);
     const marks = mandy ? `<label class="check"><input type="checkbox" data-cl-mandy-decals
       ${pick.omitMandyDecals ? 'checked' : ''} ${on && canOmit ? '' : 'disabled'} aria-describedby="cl-mandy-note">
       <span>${esc('Remove the mark on Mandy’s right hand (experimental)')}</span></label>
       <p id="cl-mandy-note" class="note cl-ownskin-note">${esc('This mark isn’t a tattoo Lucia owns, so the tattoo parlour can’t take it off. It comes from two make-up decals in the community Mandy save this look is built on. Tick this to leave both out. Her make-up may look slightly different. Needs Face and make-up.')}</p>` : '';
-    return `<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${offered.map(p => `<label class="check">${box(p)}<span>${esc(partName(p))}</span>${covMark(p)}</label>`).join('')}${picked && !whole && !clBody(picked) ? `<p class="note cl-nobody-note">${esc(CL_NOBODY[who])}</p>` : ''}${picked && S.tab === 'npcswap' && pick.preset !== 'own' && !whole && !(pick.hairFrom && pick.faceFrom) ? `<p class="note cl-hairmix-note">${esc(CL_HAIR_MIX)}</p>` : ''}${marks}${whyNote}${hairNote}${wholeNote}${clAddPiecesHtml(who, picked, pick, on)}${clOwnSkinHtml(who, list, pick, on)}${clRedrawHtml(who, list, pick, on)}<p class="note cl-pickups-note">${esc(CL_PICKUPS[who])}</p></fieldset>`;
+    return `<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${offered.map(p => `<label class="check">${box(p)}<span>${esc(partName(p))}</span>${covMark(p)}</label>`).join('')}${picked && !whole && !clBody(picked) ? `<p class="note cl-nobody-note">${esc(nobody)}</p>` : ''}${skin}${picked && S.tab === 'npcswap' && pick.preset !== 'own' && !whole && !(pick.hairFrom && pick.faceFrom) ? `<p class="note cl-hairmix-note">${esc(CL_HAIR_MIX)}</p>` : ''}${marks}${whyNote}${hairNote}${wholeNote}${clAddPiecesHtml(who, picked, pick, on)}${clOwnSkinHtml(who, list, pick, on)}${clRedrawHtml(who, list, pick, on)}<p class="note cl-pickups-note">${esc(CL_PICKUPS[who])}</p></fieldset>`;
   }
   // why a picked look's clothes part is off (kodakoutfit): every generated look's outfit holds pieces only NPCs wear
   // (charlooks.npc_only, 'npcOnly' > 0 for all of them), and the part is only offered where a working save shows how
@@ -11962,7 +12018,7 @@
     const now = (!cw ? `<p class="bb-now note">${esc('Reading this save…')}</p>` : named ? `<p class="bb-now"><span>${esc('Look now:')}</span> <b data-no-i18n>${esc(named.name)}</b></p>` : CL_NOW[who][cw.now] ? `<p class="bb-now note">${esc(CL_NOW[who][cw.now])}</p>` : '')
       + (clPending(s, who) ? `<p class="bb-now note cl-wait">${esc(CL_WAIT)}</p>` : '')
       + (cw?.cacheMissing && CL_SKIP[who] && !(c.mend && (!pick || pick.repair)) ? `<div class="callout warn cl-skip" role="note">${sign('caution')}<span>${esc(CL_SKIP[who])}</span></div>` : '');
-    const partsHtml = clPartsHtml(who, list, pick, on, c), back = clMend(s, who, c, pick, on, 'cl') + clBackHtml(s, who, c, pick, on, 'cl') + clPierceFixHtml(s, who, c, 'cl');
+    const partsHtml = clPartsHtml(who, list, pick, on, c), back = clMend(s, who, c, pick, on, 'cl') + clSkinLine(s, R, who, pick, on, 'cl') + clBackHtml(s, who, c, pick, on, 'cl') + clPierceFixHtml(s, who, c, 'cl');
     const room = !!mdFreeSlot(s.file, who) && ofLeft(s.file, who) > 0;
     return body + intro + nsLink(who) + warn + how + gate + now + partsHtml + back + bsLink(who, c, on)
       + (list.length ? clList(s, who, list, pick, on, room) : `<p class="note">${esc('No character looks for this body yet.')}</p>`)
@@ -12118,6 +12174,7 @@
     // 1.69.0 (GitHub #506): a slider moved after Reset keeps the reset: the sliders the download holds go out with it
     const gone = resetShape ? Object.fromEntries(Object.keys(c.shape || {}).map(k => [k, ''])) : {};
     d.charLooks[who] = clFaced(c, {...keep, shape: {...gone, ...(pk.shape || {}), [x.id]: o[1]}});
+    clSkinned(s, who, pk);                                   // EXTRAS
     wdRender(true);
     const slider = $(`#cl-sl-${CSS.escape(who)}-${CSS.escape(x.id)}`);
     slider?.focus({preventScroll: true});
@@ -12160,6 +12217,7 @@
     if (pick?.preset) d.charLooks[who] = {preset: pick.preset, parts: send, ...clFroms(pick, send), ...clMandyOption(who, pick, send), ...(pick.ownSkin ? {ownSkin: true} : {}), ...(pick.addPieces ? {addPieces: true} : {}), ...(pick.redraw ? {redraw: true} : {}),
       ...(pick.custom ? {custom: pick.custom, ...(pick.bare ? {bare: true} : {})} : {}), ...(pick.hashes ? {hashes: pick.hashes} : {}), ...(pick.repair ? {repair: pick.repair} : {}),
       ...(pick.shape ? {shape: pick.shape} : {})};   // 1.62.0 (anyhash-162): custom hashes stay; shapesync-164 (#506): a staged body-slider edit stays too
+    if (pick) clSkinned(s, who, pick);                       // EXTRAS
     wdRender(true);
     $(`[data-cl-part="${CSS.escape(p)}"][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
   }
@@ -12176,9 +12234,24 @@
       if (el.checked) next.ownSkin = true;
       d.charLooks = clEdit(d.charLooks);
       d.charLooks[who] = next;
+      clSkinned(s, who, pick);                               // EXTRAS
     }
     wdRender(true);
     $(`[data-cl-ownskin][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
+  }
+  // EXTRAS (clSkinHtml): the body's skin like the face's, for this pick and for the ones after it
+  function onCharLooksBodySkin(el) {
+    const s = slotOf(S.slot), who = el.dataset.who;
+    if (!s || !['lucia', 'jason'].includes(who)) return;
+    const d = draftOf(s.file), pick = clEdit(d.charLooks)[who];
+    (S.wd.clBodySkin ||= {})[who] = el.checked;
+    if (pick?.preset) {
+      const {bodySkin: _b, ...rest} = pick;
+      d.charLooks = clEdit(d.charLooks);
+      d.charLooks[who] = el.checked ? {...rest, bodySkin: 'face'} : rest;
+    }
+    wdRender(true);
+    $(`[data-cl-bodyskin][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
   }
   // 1.62.0 (nikoraid): a look written whole's added pieces (Niko's chain, tank top and watch), for the pick if it is
   // such a look, and for the next pick of one
@@ -12241,6 +12314,17 @@
     // 1.62.0 (anyhash-162): custom hashes stay staged with a look picked or its pick removed (not with a way back), and
     // every look and custom pick carries the ones written before ('hashes', ahHashes)
     const {custom: customNow, bare: bareNow} = clEdit(d.charLooks)[who] || {};
+    if (a === 'cl-skin' || a === 'cl-skin-x') {              // EXTRAS (clSkinLine): beside whatever else is staged
+      if (a === 'cl-skin' && !wdExp()) return;
+      const {bodySkin: _b, ...v} = clEdit(d.charLooks)[who] || {};
+      d.charLooks = clEdit(d.charLooks);
+      d.charLooks[who] = a === 'cl-skin' ? clFaced(c, {...v, bodySkin: 'face'}) : v;
+      if (!clCount(d.charLooks)) delete d.charLooks;
+      wdRender(true);
+      $(`[data-act$="-skin${a === 'cl-skin' ? '-x' : ''}"][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
+      return;
+    }
+    const pickWas = clEdit(d.charLooks)[who];                // EXTRAS (clSkinned)
     const set = v => { d.charLooks = clEdit(d.charLooks); if (v && !v.restore && shapeNow && !v.shape) v = {...v, shape: shapeNow};
       if (customNow && !v?.restore && v?.preset !== 'own' && !v?.custom) v = {...(v || {}), custom: customNow, ...(bareNow ? {bare: true} : {})};
       const hs = ahHashes(s.file, who);
@@ -12392,6 +12476,7 @@
       const n = oc.slots.findIndex(x => x.slot === slot) + 1;
       toast(T(`Added to Outfit ${n} in the Outfit editor. Check it, then press Save edits to this save.`), 'ok', {act: 'oe-undo', label: T('Undo')});
     }
+    clSkinned(s, who, pickWas);                              // EXTRAS
     wdRender(true);
     ($(`.cl-sec [data-act][data-who="${CSS.escape(who)}"]`) || $(`.bs-view [data-act="${CSS.escape(a)}"][data-who="${CSS.escape(who)}"]`))?.focus({preventScroll: true});
   }
@@ -12653,6 +12738,7 @@
     const all = clEdit(draftOf(file).charLooks), line = who => { const pick = all[who];
       if (!pick) return '';
       if (pick.repair && !pick.preset) { const L = clMendLine(who, S.items[file]?.charLooks?.characters?.[who], pick, true); return L.name ? `${T(L.t)} ${L.name}` : L.t; }   // EXTRAS
+      if (pick.bodySkin && !pick.preset) return CL_SKIN_SAY[who].wait;   // EXTRAS
       if (!pick.preset && !pick.restore && pick.custom) return who === 'jason' ? 'Custom hashes go on Jason’s look when you save.' : 'Custom hashes go on Lucia’s look when you save.';   // 1.62.0 (anyhash-162)
       if (!pick.preset && !pick.restore) return '';           // EXTRAS: body sliders alone are not a look
       if (!pick.preset || pick.preset === 'own') return who === 'jason' ? 'Jason’s own look goes back when you save.' : 'Lucia’s own look goes back when you save.';
@@ -12688,8 +12774,9 @@
   const clFaceLine = (who, name) => T(`${whoName(who)} gets the face of ${name}`);
   function clReview(x, file) {
     // BODY SLIDERS: a slider pick is a line of its own, with or without a look; tested on PS5 by players (1.60.0)
-    return Object.entries(clEdit(x)).flatMap(([who, v]) => [...(v.preset || v.restore ? [v] : v.repair ? [{mend: v.repair}] : []), ...(v.faceFrom ? [{faceOf: v.faceFrom}] : []), ...(v.hairFrom ? [{hairOf: v.hairFrom}] : []), ...(v.shape ? [{sliders: Object.keys(v.shape).length}] : []), ...(v.resetShape ? [{reset: true}] : []), ...(v.custom ? [{hashCount: v.custom.length}] : [])].map(v => {
+    return Object.entries(clEdit(x)).flatMap(([who, v]) => [...(v.repair && clLeavesFace(v) ? [{mend: v.repair}] : []), ...(v.preset || v.restore ? [v] : v.repair ? [{mend: v.repair}] : []), ...(v.bodySkin ? [{skin: true}] : []), ...(v.faceFrom ? [{faceOf: v.faceFrom}] : []), ...(v.hairFrom ? [{hairOf: v.hairFrom}] : []), ...(v.shape ? [{sliders: Object.keys(v.shape).length}] : []), ...(v.resetShape ? [{reset: true}] : []), ...(v.custom ? [{hashCount: v.custom.length}] : [])].map(v => {
       if (v.mend) return {label: clMended(who, v.mend, S.items[file]?.charLooks?.characters?.[who]), plain: T('Experimental, not tested yet')};   // EXTRAS
+      if (v.skin) return {label: T(CL_SKIN_SAY[who].review), plain: T('Experimental, not tested yet')};   // EXTRAS
       if (v.reset) return {label: `${whoName(who)}: ${T('Reset to default')}`, plain: T(CL_SL_STATUS)};   // resetsliders-164: body sliders back to default
       if (v.sliders) return {label: T(`${whoName(who)}: ${nf.format(v.sliders)} body ${v.sliders === 1 ? 'slider' : 'sliders'}`), plain: T(CL_SL_STATUS)};
       // 1.69.0 (GitHub #754): 'hashCount', not 'hashes': a look carries a list by that name (the hashes written before)
@@ -12705,8 +12792,10 @@
   const clAlongReview = (d, file) => ['lucia', 'jason'].filter(w => clAlong(file, w) && clNamed(d, w) && !d.charLooks?.[w])
     .map(w => ({label: clMended(w, S.items[file].charLooks.characters[w].mend === 'drawing' ? 'drawing' : 'face', S.items[file].charLooks.characters[w]), plain: T('Experimental, not tested yet')}));
   const clSentSl = (who, n) => ({label: T(`${whoName(who)}: ${nf.format(n)} body ${n === 1 ? 'slider' : 'sliders'}`), value: T(CL_SL_STATUS)});
+  const clSentSkin = c => (c?.feature === 'charlooks' && c.bodySkin && CL_SKIN_SAY[c.character] ? {label: T(CL_SKIN_SAY[c.character].review), value: T('Experimental, not tested yet')} : null);   // EXTRAS
   function clSent(c) {
     if (c?.feature !== 'charlooks' || !['lucia', 'jason'].includes(c.character)) return null;
+    if (c.look === 'repair' && c.bodySkin) return clSentSkin(c);   // EXTRAS
     if (c.look === 'sliders' && c.reset) return {label: `${whoName(c.character)}: ${T('Reset to default')}`, value: T(CL_SL_STATUS)};   // resetsliders-164: body sliders reset
     if (c.look === 'sliders') return clSentSl(c.character, c.sliders || 0);
     if (c.look === 'repair' || /^Face put back /.test(c.label)) return {label: T(CL_MENDED[c.character][c.repair === 'drawing' ? 'drawing' : 'face']), value: T('Experimental, not tested yet')};   // EXTRAS
@@ -13132,6 +13221,7 @@
       const staged = (look ? (p ? `<span class="ns-who-pick">${ic('check')}<span>${esc(wait ? 'Picked:' : 'In the save:')}</span> <b data-no-i18n>${esc(p.name)}</b></span>${[['faceFrom', 'Face from:'], ['hairFrom', 'Hair from:']].map(([g, l]) => pick[g] ? `<span class="ns-who-pick">${ic('check')}<span>${esc(l)}</span> <b data-no-i18n>${esc((R.presets?.[k] || []).find(x => x.id === pick[g])?.name || pick[g])}</b></span>` : '').join('')}`
         : wait ? `<span class="ns-who-pick">${ic('restore')}<span>${esc(k === 'jason' ? 'Jason’s own look goes back when you save.' : 'Lucia’s own look goes back when you save.')}</span></span>` : '')
         : pick?.repair && wait ? `<span class="ns-who-pick">${ic('restore')}<span>${esc(clMendLine(k, R.characters?.[k], pick, true, true).t)}</span></span>` : '')   // EXTRAS
+        + (pick?.bodySkin && !look && wait ? `<span class="ns-who-pick">${ic('check')}<span>${esc(CL_BODYSKIN)}</span></span>` : '')   // EXTRAS
         + (n ? `<span class="ns-who-pick">${ic('sliders')}<span>${esc(T(`${nf.format(n)} body ${n === 1 ? 'slider' : 'sliders'} set`))}</span></span>` : '')
         + (pick?.custom?.length ? `<span class="ns-who-pick">${ic('wrench')}<span>${esc(T(`${nf.format(pick.custom.length)} custom ${pick.custom.length === 1 ? 'hash' : 'hashes'} picked`))}</span></span>` : '')   // 1.62.0 (anyhash-162)
         + (wait && (look || n || pick?.custom?.length) ? `<span class="ns-who-wait">${esc(CL_WAIT)}</span>` : '');
@@ -13175,15 +13265,16 @@
     const lost = wears.filter(o => o.missing.length).map(o => `<p>${esc(T('Not included, Save Garage has no drawing data for it:'))} ${o.missing.map(k => esc(T(NSW_KIND[k]))).join(', ')}</p>`)[0] || '';
     const pc = st === 'players' && (p.playerConfirmed.platform || p.playerConfirmed.note)
       ? `<span class="ns-card-pc" data-no-i18n>${esc([p.playerConfirmed.platform, p.playerConfirmed.note && T(p.playerConfirmed.note)].filter(Boolean).join(': '))}</span>` : '';
+    const skin = picked ? clSkinHtml(list, S.items?.[S.slot]?.charLooks?.characters?.[who], who, pick, on || !!pick) : '';   // EXTRAS
     const act = picked
-      ? `<span class="pa-tile-s">${ic('check')}<span>${esc('Picked')}</span></span>${P?.shows(p.id) ? `<button type="button" class="btn small primary" data-act="ns-dress" data-who="${who}">${esc('See in 3D')}</button>` : ''}${dress}<button type="button" class="btn small quiet" data-act="ns-unpick" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove pick')}</button>`
+      ? `<span class="pa-tile-s">${ic('check')}<span>${esc('Picked')}</span></span>${skin}${P?.shows(p.id) ? `<button type="button" class="btn small primary" data-act="ns-dress" data-who="${who}">${esc('See in 3D')}</button>` : ''}${dress}<button type="button" class="btn small quiet" data-act="ns-unpick" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove pick')}</button>`
       : gives.length ? gives.map(g => `<span class="pa-tile-s">${ic('check')}<span>${esc(g === 'face' ? 'Face picked' : 'Hair picked')}</span></span><button type="button" class="btn small quiet" data-act="ns-from-x" data-one="${g}" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove')}</button>`).join('') + (P ? '' : ones)
       : P && one ? `<button type="button" class="btn small" data-act="ns-use" data-one="${one}" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T(one === 'face' ? 'Only the face' : 'Only the hair'))}: ${esc(p.name)}" ${on && can.includes(one) ? '' : 'disabled'}>${esc(one === 'face' ? 'Only the face' : 'Only the hair')}</button>`
       : `<button type="button" class="btn small${st === 'untested' ? '' : ' primary'}" data-act="ns-use" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T('Select'))}: ${esc(p.name)}" ${on ? '' : 'disabled'}>${esc('Select')}</button>${P ? '' : ones}`;
-    if (P) return P.card(p, {st, picked, gives, act, now: nowId === p.id, from: nsFrom(p, who), tag: CL_TAG[st](p), notes: mix + pc + [clSkinU(p) ? CL_SKIN : '', clNote(p)].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('') + lost, cov: nsCov(p)});
+    if (P) return P.card(p, {st, picked, gives, act, now: nowId === p.id, from: nsFrom(p, who), tag: CL_TAG[st](p), notes: mix + (skin && clSkinNote(who, pick)) + pc + [clSkinU(p) ? CL_SKIN : '', clNote(p)].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('') + lost, cov: nsCov(p)});
     return `<li class="ns-card is-${st}${picked || gives.length ? ' is-picked' : ''}" data-nsid="${esc(p.id)}">${npcfFace(p, paAv(p.id, p.name))}
         <span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(p.name)}</b>${nowId === p.id ? ` <span class="ns-card-now">${esc('Look now')}</span>` : ''}
-          <span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}</span>
+          <span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}${skin && clSkinNote(who, pick)}</span>
         <span class="ns-card-act">${act}</span></li>`;
   }
   // the search, the filters (with their counts) and the cards, a page at a time; a picked look always shows, at the top
@@ -13364,7 +13455,7 @@
     const pierce = clPierceFixHtml(s, who, c, 'ns');   // 1.62.0 (piercebuy, GitHub #400)
     const opts = clPartsHtml(who, list, pick, on || !!pick, c), after = `<div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div>`;
     const pickHtml = `<section class="group ns-pick" aria-labelledby="ns-pick-h"><div class="ns-pick-head"><h3 id="ns-pick-h">${esc(who === 'jason' ? 'Who should Jason look like?' : 'Who should Lucia look like?')}</h3></div>
-        ${clUnlisted(cw || c, who)}${clMend(s, who, c, pick, on || !!pick, 'ns')}${back}${pierce}${P ? P.folds(opts, after, S.wd.clParts?.[who] || pick?.parts || CL_PARTS) : opts}${nsWearHtml(who, list, pick, cw?.now, on)}
+        ${clUnlisted(cw || c, who)}${clMend(s, who, c, pick, on || !!pick, 'ns')}${clSkinLine(s, R, who, pick, on || !!pick, 'ns')}${back}${pierce}${P ? P.folds(opts, after, S.wd.clParts?.[who] || pick?.parts || CL_PARTS) : opts}${nsWearHtml(who, list, pick, cw?.now, on)}
         ${list.length ? nsList(s, who, list, pick, cw?.now, on) : `<p class="note">${esc('No character looks for this body yet.')}</p>`}
         ${P ? '' : after}</section>${globalThis.SGExtrasNpcTattoos?.html({who, on, custom: pick?.custom || [], face: npcfFace}) || ''}${nsPierceHtml(s, who, pick, on)}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
     // 1.59.1: the body sliders (Character looks' own block and actions) in the play-as hub too; 1.62.0: in Body sliders,
@@ -13446,7 +13537,7 @@
     const whoHtml = nsWho(s, R, who);
     const pick = clEdit(draftOf(s.file).charLooks)[who];
     if (!c || (c.problem && !(clFaceless(c) && pick))) return wrap(head + (clFaceless(c) ? gate : '') + whoHtml + clProblemCard(who, c, s, on));
-    const mend = clMend(s, who, c, pick, on || !!pick, 'cl');   // EXTRAS: what is missing in the look comes along with a slider
+    const mend = clMend(s, who, c, pick, on || !!pick, 'cl') + clSkinLine(s, R, who, pick, on || !!pick, 'cl');   // EXTRAS: what is missing in the look comes along with a slider; and the skin that goes with the face
     const card = clSliders(s, who, R, c, pick, on || !!pick, true);
     if (!card) return wrap(head + whoHtml + `<div class="callout">${esc('Character looks can’t read this save.')}</div>`);
     // the approximate 3D preview (GitHub #465): a button that opens a live figure built from the slider amounts, and
@@ -13521,6 +13612,7 @@
       $('.ns-pick .cl-back button')?.focus({preventScroll: true});
       return;
     }
+    if (a === 'ns-skin' || a === 'ns-skin-x') { await onCharLooks(a.replace('ns', 'cl'), {dataset: {who}}); return; }   // EXTRAS (clSkinLine)
     if (a === 'ns-wear' || a === 'ns-wear-x') { await onNsWear(a, b, who); return; }   // 1.69.0 (npcoutfits)
     if (a === 'ns-wear-go') { const f = $('#ns-wear'); if (f) { f.open = true; f.scrollIntoView({block: 'nearest'}); $('[data-ns-wear-q]')?.focus({preventScroll: true}); } return; }
     const cl = {'ns-from-x': 'cl-from-x', 'ns-use': 'cl-use', 'ns-unpick': 'cl-unpick', 'ns-restore': 'cl-restore', 'ns-own': 'cl-own', 'ns-anyway': 'cl-anyway', 'ns-pierce': 'cl-pierce'}[a];
@@ -31018,7 +31110,7 @@
     const summary = edited.length ? `<div class="panel"><h2 class="h3">What’s being sent</h2>${clSkipNote(edited.flatMap(x => x.changes || []))}<ul class="review" style="max-height:none">${edited.map(x => { const ch = sentChanges(x.changes);
       if (x.recovered && !ch.length) return `<li><span>${esc(missionName(x))}</span><span>your file from this computer</span></li>`;
       return ch.slice(0, 60).map(c => { const cl = clSent(c);   // a Character look: "Lucia will look like Mandy" (playas)
-        return cl ? [cl, clSentSliders(c)].filter(Boolean).map(l => `<li class="is-look"><span>${esc(missionName(x))}: ${esc(l.label)}</span><span>${esc(l.value)}</span></li>`).join('')
+        return cl ? [cl, c.look !== 'repair' && clSentSkin(c), clSentSliders(c)].filter(Boolean).map(l => `<li class="is-look"><span>${esc(missionName(x))}: ${esc(l.label)}</span><span>${esc(l.value)}</span></li>`).join('')
           : `<li><span>${esc(missionName(x))}: ${esc(changeLabel(c))}</span><span>${c.count > 1 ? `${nf.format(c.count)} changes` : c.from === '' || c.from == null ? esc(fmtChange(c.to)) : `${esc(fmtChange(c.from))} to ${esc(fmtChange(c.to))}`}</span></li>`; }).join('')
       + (ch.length > 60 ? `<li><span>${esc(missionName(x))}: and ${nf.format(ch.length - 60)} more changes</span><span></span></li>` : '') ||
       `<li><span>${esc(missionName(x))}</span><span>edited</span></li>`; }).join('')}</ul></div>` : '';
@@ -35671,6 +35763,7 @@
     if (el.dataset.ndModel !== undefined) ndPick(el.dataset.who, el.value);   // 1.60.0 (npcdress): the Outfit editor's model picker
     if (el.dataset.clPart !== undefined && el.type === 'checkbox') onCharLooksPart(el);   // Character looks: which parts
     if (el.dataset.clOwnskin !== undefined && el.type === 'checkbox') onCharLooksOwnSkin(el);   // Character looks: keep the own skin (1.60.0)
+    if (el.dataset.clBodyskin !== undefined && el.type === 'checkbox') onCharLooksBodySkin(el);   // EXTRAS: the body's skin like the face's
     if (el.dataset.clAddpieces !== undefined && el.type === 'checkbox') onCharLooksAddPieces(el);   // Character looks: a whole look's added pieces (1.62.0)
     if (el.dataset.clMandyDecals !== undefined && el.type === 'checkbox') {
       const s = slotOf(S.slot);

@@ -61,7 +61,8 @@ class TheNote(unittest.TestCase):
             note = L.look_note(p).get('lookNote')
             is_face = (p.get('kind') == 'people' or p.get('faceOnly')) and (who, pid) not in L.LOOK_NOTES
             if is_face:
-                self.assertEqual(note[:len(L.FACE_LOOK_NOTE)] if p.get('more') else note, L.FACE_LOOK_NOTE, (who, pid))   # EXTRAS: the added people's says more
+                want = L.FACE_SKIN_NOTE if 'tone' in L.BM().entry(p) else L.FACE_LOOK_NOTE       # EXTRAS: where the skin of the face is known
+                self.assertEqual(note[:len(want)] if p.get('more') else note, want, (who, pid))   # EXTRAS: the added people's says more
             elif (who, pid) not in L.LOOK_NOTES:
                 self.assertIsNone(note, (who, pid))
 
@@ -77,7 +78,7 @@ class TheNote(unittest.TestCase):
 
     def test_read_surfaces_it(self):
         e = next(x for x in L.read(TC.save())['presets']['jason'] if x['id'] == PEOPLE)
-        self.assertEqual(e['lookNote'], L.FACE_LOOK_NOTE)
+        self.assertEqual(e['lookNote'], L.FACE_SKIN_NOTE)       # EXTRAS: the body can have the skin of this face
 
     def test_note_in_every_language(self):
         import json

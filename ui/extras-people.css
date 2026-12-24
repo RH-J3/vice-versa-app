@@ -90,6 +90,8 @@ body #panel#panel .ns-wall .ns-card.is-giving:not(.is-picked) .ns-card-act > .bt
 .ns-wall .ns-card:has(> .ns-card-act > .btn[data-one]:disabled) > .ns-pic { opacity: .3; }
 .ns-card-mix { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .4rem; }
 .ns-card-mix > b { color: var(--sg-text-1); }
+body #panel#panel .ns-wall .ns-card-act > .cl-bodyskin { flex: 1 0 100%; box-sizing: border-box; min-inline-size: 0; gap: .6rem; margin: 0; padding: .45rem .7rem; border: 1px solid var(--sg-line-2, rgb(255 255 255 / .25)); border-radius: 0; background: none; font-size: 1rem; line-height: 1.2; }
+@media (min-width: 900px) { body #panel#panel .ns-wall .ns-card.is-picked:has(.cl-bodyskin) { min-block-size: 27rem; } }
 body #panel#panel .ns-wall .ns-card.is-picked > .ns-card-act > .ns-card-wear { flex: 1 0 100%; justify-content: space-between; gap: .6rem; padding-inline: .75rem; border: 1px solid var(--sg-line-2, rgb(255 255 255 / .25)); font-size: 1rem; }
 .ns-card-wear > * { white-space: nowrap; } .ns-card-wear > b { color: var(--vv-pop, var(--sg-text-accent)); }
 .ns-page.is-wall .cl-hairmix-note { display: none; }      /* (the wall asks it itself) */

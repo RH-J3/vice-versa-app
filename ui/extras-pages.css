@@ -215,6 +215,10 @@ body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { dis
 .vm-on #panel#panel .ns-who-pick { display: flex; flex-wrap: nowrap; align-items: flex-start; }
 .vm-on #panel#panel .ns-who-pick .icon { flex: none; margin-block-start: .15em; }
 :not(.ns-pick) > .cl-mend { margin-block: 1rem; }
+/* the body's skin that goes with a face (clSkins): somebody's head and shoulders in two of the game's six skins */
+.cl-bust { flex: none; inline-size: 2rem; block-size: 2rem; overflow: visible; fill: none; stroke: color-mix(in srgb, var(--sg-text-1) 45%, transparent); stroke-width: .7; }
+.cl-bust .t0 { fill: #c2a89d; } .cl-bust .t1 { fill: #aa7b6e; } .cl-bust .t2 { fill: #a98265; } .cl-bust .t3 { fill: #9c775f; } .cl-bust .t4 { fill: #66473a; } .cl-bust .t5 { fill: #4b362d; }
+.cl-skin-line > .cl-bust { inline-size: 2.75rem; block-size: 2.75rem; }
 
 /* Play as > Add a character: the box to paste into as wide as the page, the name under it */
 .vm-on #panel#panel .addc-form, .vm-on #panel#panel .addc-f { display: grid; gap: .4rem; }

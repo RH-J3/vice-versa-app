@@ -565,6 +565,12 @@ def LW():
     return lookwas
 
 
+def BM():
+    """bodymatch (Extras: the skin of the body that goes with another character's face), the same way."""
+    import bodymatch
+    return bodymatch
+
+
 # The look the game gives each character, for 'own' (no copy kept): the role kits of the base look 3db5f65a that 21 of
 # the 27 game-written saves of research_scratch/player-model/saves.txt hold (Lucia: the same 17 face and 4 body kits in
 # all 21; Jason: the same 17 face and 2 body kits, hairstyle cce8414e and five colour kits in 21). Lucia's hairstyle in
@@ -1849,13 +1855,20 @@ def _text(kits):
 
 
 def _choice(who, c):
-    if not isinstance(c, dict) or set(c) - {'preset', 'parts', 'restore', 'shape', 'size', 'ownSkin', 'omitMandyDecals', 'addPieces', 'redraw', 'custom', 'bare', 'hashes', 'resetShape', 'repair'} or ('preset' in c and 'restore' in c):
+    if not isinstance(c, dict) or set(c) - {'preset', 'parts', 'restore', 'shape', 'size', 'ownSkin', 'omitMandyDecals', 'addPieces', 'redraw', 'custom', 'bare', 'hashes', 'resetShape', 'repair', 'bodySkin'} or ('preset' in c and 'restore' in c):
         raise fl.FeatureError('bad_request', who)
     if 'repair' in c:                              # Extras (lookmend.py): alone, or with body sliders
         if c['repair'] not in LM().REPAIRS or set(c) - {'repair', 'shape'}:
             raise fl.FeatureError('bad_request', who)
         return ('preset', (LM().look(who, c['repair']), list(GROUPS)), None, None,
                 _sliders(who, c['shape']) if 'shape' in c else None)
+    if 'bodySkin' in c:                            # Extras (bodymatch.py): beside a look, or alone or with body sliders
+        if (c['bodySkin'] != 'face' or c.get('ownSkin') or 'restore' in c or 'custom' in c
+                or 'preset' not in c and set(c) - {'bodySkin', 'shape'}):
+            raise fl.FeatureError('bad_request', who)
+        if 'preset' not in c:
+            return ('preset', (LM().look(who, 'drawing'), list(GROUPS)), None, None,
+                    _sliders(who, c['shape']) if 'shape' in c else None)
     if 'resetShape' in c:                          # BODY SLIDERS reset (resetsliders-164): take every slider kit out, alone
         if c['resetShape'] is not True or set(c) - {'resetShape'}:
             raise fl.FeatureError('bad_request', who)
@@ -2641,6 +2654,9 @@ def worn_for(who, kits, choice):
     if kind == 'custom':                               # 1.62.0 (anyhash-162)
         return AH().worn(who, kits, arg, choice[5], choice[6])
     p, parts = arg
+    if p.get('skins'):                                 # Extras (bodymatch.py): and the skin of the body for this face
+        rest = {k: v for k, v in p.items() if k != 'skins'}
+        return BM().worn(who, worn_for(who, kits, (kind, (rest, parts)) + tuple(choice[2:])), p)
     if p.get('hashes'):                                # 1.62.0 (anyhash-162): the custom hashes written before
         hp = {k: v for k, v in p.items() if k != 'hashes'}
         return hashes_out(who, worn_for(who, kits, (kind, (hp, parts), _size) + tuple(choice[3:])), p,
@@ -2757,7 +2773,7 @@ def extras(t, who, choice):
         return [], {}
     if kind == 'preset' and arg[0].get('repair'):  # Extras (lookmend.py): the person on now, written whole; or a face put
         if arg[0]['repair'] == 'drawing':          # back, which touches what is worn only when no record had one left
-            arg = (LM().person(t, who), arg[1])
+            arg = ({**LM().person(t, who), **{k: arg[0][k] for k in ('skins',) if k in arg[0]}}, arg[1])
             choice = (kind, arg) + tuple(choice[2:])
         elif records(t, who):
             return [], {}
@@ -3132,6 +3148,8 @@ def plan(t, who, choice, mine=None):
         kits = LM().mend(who, was, holds, mine, gone) if any(slot == s for s, _, _ in lost) else was
         if mending:                                # Extras: the repair alone, no other look goes over it
             new = body_shape(who, kits, pick)
+            if preset.get('skins'):                # Extras (bodymatch.py)
+                new = BM().put(who, new, preset, ())
             if new != was:
                 out.append((slot, span, was, new))
             continue
@@ -3144,6 +3162,8 @@ def plan(t, who, choice, mine=None):
             new = body_shape(who, reskin(who, kits, preset, parts) if kind == 'preset' else kits, pick)
         if kind == 'preset' and preset.get('hashes'):  # 1.62.0 (anyhash-162): the custom hashes of these parts come out
             new = hashes_out(who, new, preset, parts)
+        if kind == 'preset' and preset.get('skins'):   # Extras (bodymatch.py): the skin of the body for this face
+            new = BM().put(who, new, preset, parts)
         if new != was:
             out.append((slot, span, was, new))
     for slot, (span, was) in _slots(t, who).items() if gone else ():     # Extras: and what is left of the lost person in
@@ -3207,7 +3227,7 @@ def _short(p):
             'outfit': {'kits': ' '.join(k if s == BASE else '%s.%s' % (k, s) for k, s in kits), 'label': 'cbe62f7c',
                        'flag': 0, 'allowUnwritten': True} if kits else None,
             'left': sum(1 for k in p['outfit'] if k[1] not in OUTFIT_STATES),
-            'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p), **wears_entry(p),
+            'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p), **wears_entry(p), **BM().entry(p),
             **({'more': p['more']} if p.get('more') else {}), **pieces_entry(p), **look_note(p)}
 
 
@@ -3234,11 +3254,14 @@ def look_note(p):
     aka = ALSO_NAMED.get((p['who'], p['id']))
     aka = {'aka': aka} if aka else {}
     if p.get('kind') == 'people' or p.get('faceOnly'):
-        return {'lookNote': FACE_LOOK_NOTE + MORE_NOTES.get('f' if p.get('more') == 'face' else p.get('picked'), ''), **aka}
+        note = FACE_SKIN_NOTE if BM().face_tone(p['who'], p['face']) else FACE_LOOK_NOTE     # Extras (bodymatch.py)
+        return {'lookNote': note + MORE_NOTES.get('f' if p.get('more') == 'face' else p.get('picked'), ''), **aka}
     return aka
 
 
-# Extras (morepeople.py): what the game's data doesn't say about one of the added people, after FACE_LOOK_NOTE
+# Extras (bodymatch.py): where it is known which skin of the body goes with the face, the page says how the two go together
+FACE_SKIN_NOTE = 'This is a face and hair look. Eye colour is not changed.'
+# Extras (morepeople.py): what the game's data doesn't say about one of the added people, after that note
 MORE_NOTES = {
     'c': ' The game’s data doesn’t say which hair colour goes with this face, so one that fits it is used.',
     'h': ' The data shows this person without hair, most of them under a hat, so a hairstyle that fits the face is used.',
@@ -3349,7 +3372,7 @@ def read(b, lazy=False):
                                     'kits': {g: len(p[g]) for g in GROUPS},
                                     'outfit': {'kits': kits, 'label': 'cbe62f7c', 'flag': 0, 'allowUnwritten': True} if kits else None,
                                     'left': [k for k in p['outfit'] if k[1] not in OUTFIT_STATES],
-                                    'npcOnly': npc_only(who, kits), **wears_entry(p),
+                                    'npcOnly': npc_only(who, kits), **wears_entry(p), **BM().entry(p),
                                     'confirmed': bool(p.get('confirmed')), 'tested': proven(p), 'note': p.get('note'),
                                     'parts': [g for g in PARTS if p.get(g)],
                                     'gen': bool(p.get('gen')), 'kind': p.get('kind') or 'cast',
@@ -3387,6 +3410,7 @@ def read(b, lazy=False):
                     if was:
                         c['was'] = was
                     c['shape'], c['lookTattoos'] = shape_now(who, lost), look_tattoos(who, lost)
+                    c['skin'] = BM().now(who, lost)
                     c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in lost for k, _ in kits)
                 else:
                     c['problem'] = 'no_look'
@@ -3406,6 +3430,7 @@ def read(b, lazy=False):
                 # kits a slider layer holds that the sliders don't offer), so the page can offer Reset to default
                 c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in recs if kits for k, _ in kits)
                 c['lookTattoos'] = look_tattoos(who, recs)
+                c['skin'] = BM().now(who, recs)    # Extras (bodymatch.py): the colour of the face and of the body
                 c['now'] = now(who, recs) or ('unlisted' if unlisted(who, recs) else
                                               'own' if not any(_PRESET_KITS.get(k) and k not in C.OWN[who]
                                                                for _, _, kits in recs for k, _ in kits) else 'mixed')
@@ -3517,6 +3542,10 @@ def _apply_from(b, choice):
                     raise fl.FeatureError('bad_request', w)
             more[g][w] = {'preset': pid, 'parts': [g], **({'hashes': c['hashes']} if 'hashes' in c else {})}
         first[w] = {k: v for k, v in c.items() if k not in (*FROM.values(), 'custom', 'bare')}
+        if 'bodySkin' in c and FROM['face'] in c:          # Extras (bodymatch.py): it goes with the face
+            more['face'][w]['bodySkin'] = first[w].pop('bodySkin')
+        if first[w].get('repair') == 'face' and FROM['face'] in c:      # Extras (lookmend.py): that one covers what goes back
+            first[w]['repair'] = 'own'
         if 'custom' in c:
             last[w] = {k: v for k, v in c.items() if k in ('custom', 'hashes', 'bare')}
     log = []
@@ -3556,18 +3585,32 @@ def apply(b, choice):
         b1, log1 = apply(b, first) if any(w in first for w in WHO) else (b, [])
         b2, log2 = apply(b1, second)
         return b2, log1 + log2
-    # Extras (lookmend.py): 'repair' with a look: the face the game took out goes back first, then the look goes over it
+    # Extras (bodymatch.py): 'bodySkin' with a 'repair' and no look: the face first, then the skin that goes with whoever has it
+    both = [w for w in WHO if isinstance(choice.get(w), dict) and {'repair', 'bodySkin'} <= set(choice[w]) and 'preset' not in choice[w]]
+    if both:
+        if any(choice[w]['bodySkin'] != 'face' for w in both):
+            raise fl.FeatureError('bad_request', both[0])
+        b, log = apply(b, {**choice, **{w: {k: v for k, v in choice[w].items() if k != 'bodySkin'} for w in both}})
+        off = [w for w in both if BM().off(fl.Save(b).text(LOOKS), w)]
+        if off:
+            b, more = apply(b, {'experimental': True, **{w: {'bodySkin': 'face'} for w in off}})
+            log = log + more
+        return b, log
+    # Extras (lookmend.py): 'repair' with a look: the face the game took out goes back first, then the look goes over it. The
+    # player's own does for a look with a face; one that brings only hair or a body leaves the face, so that is whose it was
     if any(isinstance(choice.get(w), dict) and {'repair', 'preset'} <= set(choice[w]) for w in WHO):
-        first, second = {'experimental': True}, dict(choice)
+        first, second, stays = {'experimental': True}, dict(choice), set()
         for w in WHO:
             if isinstance(choice.get(w), dict) and {'repair', 'preset'} <= set(choice[w]):
                 if choice[w]['repair'] not in ('face', 'own'):
                     raise fl.FeatureError('bad_request', w)
-                first[w] = {'repair': 'own'}
+                if isinstance(choice[w].get('parts'), list) and 'face' not in choice[w]['parts']:
+                    stays.add(w)
+                first[w] = {'repair': choice[w]['repair'] if w in stays else 'own'}
                 second[w] = {k: v for k, v in choice[w].items() if k != 'repair'}
         b1, log1 = apply(b, first)
         b2, log2 = apply(b1, second)
-        said = {x['character'] for x in log2}
+        said = {x['character'] for x in log2} - stays
         return b2, [x for x in log1 if x['character'] not in said] + log2
     s = fl.Save(b)
     try:
@@ -3589,6 +3632,8 @@ def apply(b, choice):
         if who not in choice:
             continue
         ch = _choice(who, choice[who])
+        if 'bodySkin' in choice[who]:              # Extras (bodymatch.py)
+            ch = BM().settle(t2, who, ch)
         mine = LM().bought(b, who) if ch[0] == 'preset' and LM().bare(t2, who, True) else None      # Extras (lookmend.py)
         found = plan(t2, who, ch, mine)
         more, info = extras(t2, who, ch)
@@ -3705,7 +3750,8 @@ def apply(b, choice):
         elif kind == 'custom':                         # 1.62.0 (anyhash-162)
             label, what = 'Custom hash (%s)' % P.NAME[who], 'custom'
         elif kind == 'preset' and arg[0].get('repair'):    # Extras (lookmend.py)
-            label, what = {'face': 'Face put back (%s)', 'drawing': 'Drawing data added (%s)'}[arg[0]['repair']] % P.NAME[who], 'repair'
+            label, what = {'face': 'Face put back (%s)', 'drawing': 'Body skin matched to the face (%s)' if arg[0].get('skins', {}).get('new')
+                           else 'Drawing data added (%s)'}[arg[0]['repair']] % P.NAME[who], 'repair'
         elif kind == 'preset' and arg[0].get('like', arg) is None:      # Extras (lookwas.py): somebody no list has a name for
             label, what = 'Face put back (%s)' % P.NAME[who], arg[0]['id']
         elif anyway:                                   # 1.61.0 (lookback): PUT IT BACK ANYWAY
@@ -3727,6 +3773,8 @@ def apply(b, choice):
             log[-1]['anyway'] = True
         if what == 'repair':                           # Extras (lookmend.py)
             log[-1].update(repair=arg[0]['repair'], parts=[], confirmed=False, tested=False, players=False)
+        if kind == 'preset' and arg[0].get('skins', {}).get('new'):      # Extras (bodymatch.py)
+            log[-1]['bodySkin'] = {k: arg[0]['skins'][k] for k in ('tone', 'pair', 'setting')}
         if kind == 'reset':                            # BODY SLIDERS reset (resetsliders-164): a slider change, marked a reset
             log[-1]['reset'] = True
         if kind == 'custom':                           # 1.62.0 (anyhash-162): each hash, its name, and its drawing data
