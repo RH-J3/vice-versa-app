@@ -522,6 +522,7 @@ import featurelib as fl
 import garmentdata
 import guns
 import hairdata
+import hairsets as HS                                 # EXTRAS: the barber's sets
 import items
 import lookkits as LK
 import money
@@ -1346,7 +1347,8 @@ for _d in CW.LOOKS.values():
     for _i, _k in enumerate(_d['after']):
         _ARANK.setdefault(_k, _i)
 _HAIR = (SH.STORY_STYLE_IDS | hairdata.STYLES | hairdata.COLOURS | {SH.STORY_COLOUR}
-         | {int(x, 16) for x in BD.ALL_STYLES} | {int(x, 16) for x in BD.ALL_COLOURS})
+         | {int(x, 16) for x in BD.ALL_STYLES} | {int(x, 16) for x in BD.ALL_COLOURS}
+         | {int(x, 16) for x in HS.BANDS | set(HS.CUTS)})             # EXTRAS: the pieces of a barber's set
 _FACE = BB.BROW_IDS | BB.LASH_IDS
 _BEARD = BB.BEARD_KITS | set(BB.BC_ITEMS) | set(BB.BC_SUBS) | {int(x, 16) for x in BD.ALL_BEARD_COLOURS}
 
@@ -2635,7 +2637,7 @@ def wears_row(who, recs, item):
     back without the row (module docstring, THE BARBER'S HAIRSTYLE ROW)."""
     styles = {k for kits in recs.values() for k, _ in kits
               if (ROLES.get(k) or C.OWN[who].get(k)) == 'hair' or SH.is_style(int(k, 16))}
-    return not styles or item in styles
+    return not styles or HS.same(item, styles)             # (EXTRAS: a set's row names the cut in it, hairsets.py)
 
 
 ROW_LEFT = ('%s: the barber hairstyle row (%s) was left out, because the hair in the kept copy of %s\'s look is one the '
@@ -2895,8 +2897,8 @@ def recipe_extras(t, who, p, st):
     return out, info
 
 
-def plan(t, who, choice):
-    """[(slot, (start, end), old kits, new kits)] of the records that change."""
+def plan(t, who, choice, mine=None):
+    """[(slot, (start, end), old kits, new kits)] of the records that change. mine (Extras): lookmend.bought()'s."""
     kind, arg, _size = choice[:3]
     recs = records(t, who)
     # Extras (lookmend.py): a record of theirs that lost its face is whole again before a look with a face goes into it
@@ -2971,7 +2973,7 @@ def plan(t, who, choice):
     for slot, span, was in recs + lost:                                                         # record that lost it gets
         if was is None:
             raise fl.FeatureError('looks_layout', '%08x' % slot)
-        kits = LM().mend(who, was, holds) if any(slot == s for s, _, _ in lost) else was
+        kits = LM().mend(who, was, holds, mine) if any(slot == s for s, _, _ in lost) else was
         if mending:                                # Extras: the repair alone, no other look goes over it
             new = body_shape(who, kits, pick)
             if new != was:
@@ -3135,7 +3137,8 @@ def read(b, lazy=False):
     (the records as they are, when 'own': the copy the page keeps for a restore), 'lookTattoos': [kit] (look_tattoos),
     'lookPiercings': how many piercing kits lookrepair.take_piercings would take out (1.62.0; absent for none),
     'mend': what lookmend.py can put right ('face' | 'part': a record that lost it | 'drawing'; absent for nothing),
-    'lost': the records without a face}}}
+    'lost': the records without a face, 'fresh': True when the save is from before the end of the prologue and has no
+    look yet (absent otherwise)}}}
     A generated look ('gen') is shorter (_short()). lazy (GET /api/items): the generated looks are left out and 'more':
     {who: how many} says to ask generated() for them (they are the same for every save)."""
     out = {'presets': {w: [] for w in WHO}, 'characters': {}, 'sliders': SLIDERS}
@@ -3176,15 +3179,18 @@ def read(b, lazy=False):
             odd = next(('%08x' % s for s, _, k in recs if k is None), None)
             if odd:
                 c['problem'], c['detail'] = 'looks_layout', odd
-            elif not recs:                         # Extras (lookmend.py): the game took the face out and left the rest
-                lost = LM().bare(t, who)
+            elif not recs:                         # Extras (lookmend.py): the game took the face out, with the rest or without
+                past = LM().begun(b)
+                lost = LM().bare(t, who) or (LM().bare(t, who, True) if past else [])
                 if lost:
                     c['now'], c['lost'], c['mend'] = 'stripped', ['%08x' % s for s, _, _ in lost], 'face'
                     c['shape'], c['lookTattoos'] = shape_now(who, lost), look_tattoos(who, lost)
                     c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in lost for k, _ in kits)
                 else:
                     c['problem'] = 'no_look'
-                    if LM().bare(t, who, True):    # a new save, or nothing of the look is left: the page says both
+                    if past is False:              # a save from before the end of the prologue: there is no look yet
+                        c['fresh'] = True
+                    elif LM().bare(t, who, True):  # one or the other: the page says both
                         c['mend'] = 'face'
             else:
                 lost = LM().bare(t, who)
@@ -3321,7 +3327,8 @@ def apply(b, choice):
         if who not in choice:
             continue
         ch = _choice(who, choice[who])
-        found = plan(t2, who, ch)
+        mine = LM().bought(b, who) if ch[0] == 'preset' and LM().bare(t2, who, True) else None      # Extras (lookmend.py)
+        found = plan(t2, who, ch, mine)
         more, info = extras(t2, who, ch)
         row_kept = row_why = row_done = None
         # PUT IT BACK ANYWAY (1.61.0, lookback): the kept barber row goes back where put_style takes it, else stays out
@@ -3418,7 +3425,7 @@ def apply(b, choice):
             e[k] = {'$data': '0x' + v}
         for k, v in info.get('fields', {}).items():      # 1.60.0 (nikolook): bCachedArmourValues, RPGData's sweat and dirt
             (e if k == NK.ARMOUR[0] else e[K_RPG])[k] = json.loads(v)
-        if exp != got or plan(t2, who, ch) or extras(t2, who, ch)[0]:
+        if exp != got or plan(t2, who, ch, mine) or extras(t2, who, ch)[0]:
             raise fl.FeatureError('verify_failed')
         if nk and 'cache' in info and bytes(t2[slice(*worn_state(t2, who)['cache'][0])]) != recipe_cache(ch[1][0]):
             raise fl.FeatureError('verify_failed')      # the recipe's cache text, byte for byte (repeated keys and all)

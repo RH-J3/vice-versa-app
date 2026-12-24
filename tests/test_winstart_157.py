@@ -56,7 +56,8 @@ class StartDump(unittest.TestCase):
     def test_armed_before_the_update_step_and_called_off_once_listening(self):
         start = MAIN[MAIN.index("if __name__ == '__main__':"):]
         normal = start[start.index('else:'):]
-        self.assertLess(normal.index('stack_dump_later()'), normal.index('import bootstrap'))
+        self.assertNotIn('import bootstrap', normal)        # EXTRAS: Save Garage's update step stays out of this app
+        self.assertLess(normal.index('stack_dump_later()'), normal.index('import app'))
         self.assertNotIn('stack_dump_later', start[:start.index('else:')], 'not for --mod helpers')
         main = APP[APP.index('\ndef main():'):]
         bind = main.index('srv = ThreadingHTTPServer((BIND, PORT), H)')

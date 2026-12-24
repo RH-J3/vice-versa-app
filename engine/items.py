@@ -694,6 +694,7 @@ def look_styles(b):
     every record that holds a head; an empty set where the looks can't be read."""
     import charlooks as L
     import charlooksdata as C
+    import hairsets as HS
     import storyhair as SH
     try:
         t = fl.Save(b).text(L.LOOKS)
@@ -704,6 +705,7 @@ def look_styles(b):
         try:
             out[who] = {k for _, _, kits in L.records(t, who) for k, _ in (kits or [])
                         if (L.ROLES.get(k) or C.OWN[who].get(k)) == 'hair' or SH.is_style(int(k, 16))}
+            out[who] |= {i for i, cut in HS.CUT.items() if cut in out[who]}      # EXTRAS: the barber's sets (hairsets.py)
         except (fl.FeatureError, KeyError, ValueError, IndexError, TypeError):
             out[who] = set()
     return out

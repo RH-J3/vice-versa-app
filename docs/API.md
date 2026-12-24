@@ -1195,6 +1195,8 @@ World tab sets the levels in it).
 | `/api/update/check` | none | Checks GitHub for a new version now, in the background (a check less than 10 s after the last one, or while one runs, is skipped). Answers `state.update` |
 | `/api/update/settings` | `{"auto": false}` and/or `{"skip": "1.49.0" \| null}` | Turns automatic updates on or off, saved as `autoUpdate` in `config.json` in the data folder (its other settings are kept). Turning them off ends a download it started on its own and drops what it staged; a version the user chose (`/api/update/install`) stays. `skip` saves `skipVersion` (null takes it out): that version isn't downloaded or installed on its own, a download of it ends and a staged copy of it is dropped. Answers `state.update`; `bad_request` for anything else |
 | `/api/update/install` | none | The update prompt's Update and restart: gets the latest version ready (downloads it with every check a download always has, also with automatic updates off or the version skipped, or marks the one downloading or staged), then the page calls `/api/update/restart`. Answers `state.update`; refused with `not_installable` when this copy can't install it (`action` `download`) and `no_update` when no newer version is known |
+| `/api/update/ok` | none | Vice Versa: the page of the version that runs has started and drawn itself, so it works on this computer. Answers `{"ok": true}` |
+| `/api/update/back` | `{"broken": true}` or none | Vice Versa: leaves the version that runs and starts the one before it (`broken`: its page doesn't work here, otherwise the user asked for it); answers `{"ok": true}` first. Refused with `busy` while a task runs and `no_update` when the download itself runs |
 | `/api/update/restart` | none | Starts Save Garage again, so the staged update installs; answers `{"ok": true}` first. Refused with `busy` while a task runs and `no_update` when nothing is staged that may install (automatic updates on, or the version chosen with `/api/update/install`) |
 | `/api/signin` | none | Starts signing in to GarlicSaves, in the background, or goes on with the sign-in under way. Answers `state.garlic` |
 | `/api/signin/cancel` | none | Stops the sign-in under way; a key GarlicSaves gives after that isn't kept. Answers `state.garlic` |
@@ -3259,6 +3261,32 @@ nothing changed), `recovery_interrupted` (cancelled, or what was open changed, d
 not decrypted yet; its decrypt is started, as `POST /api/decrypt-slot` starts it, and the file goes in once it is done).
 
 ## Updates
+
+**In Vice Versa** `state.update` comes from engine/extras_live.py in place of engine/updater.py, with the same keys and
+values as below, so the page's update window is the same one. What differs:
+
+- Where it looks: `https://github.com/<repository>/releases/download/vice-versa-live/head.json`, three seconds after the
+  start and once an hour (`check_now`: at once). `engine/live-build.json`, written when the packages are made, says
+  which repository and which build this is; without it (source code) `mode` is `notify`, `why` is `checkout`, nothing
+  looks, and the page shows nothing about updates.
+- Versions are `<Save Garage version>.<build>`, as in `1.68.0.23`, also in the page's own addresses; the build is the
+  number of commits.
+- Settings of its own in `config.json`: `liveLook` (`look`: whether it looks by itself, on), `liveAuto` (`auto`: whether
+  a version goes in without a press, off) and `liveSkip` (`skip`). `/api/update/settings` takes `look` too.
+- `live` is true. `small` is true when the newest version only changes page files: `/api/update/restart` then answers
+  `{"ok": true, "small": true}` and uses it at once, without a restart, also while a task runs. `back` is true when a
+  version that was put in runs, so `/api/update/back` has somewhere to go.
+- `error` `runtime`: the version needs a new download (`frame` in its build stamp is higher than this download's);
+  `action` is then `download`. `bad_checksum`, `bad_version` and `bad_package` are about the files of the live release:
+  each has to match the SHA-256 in the list, the list the one in head.json. There is no signature.
+- `/api/update/notes` answers the titles of the changes since this version, newest first.
+- A version lives in `<data folder>/vice-versa-live/versions/<build>-<commit>`; the unzipped download never changes.
+  engine/extras_livestart.py picks the version at every start, and leaves one that can't load, that ended twice before
+  its address opened, or whose page never called `/api/update/ok` in two starts. `live.log` there says what happened.
+- After a restart for an update, a file that was open on its own is open again, from the same `decrypted-edits` folder.
+- `VICE_VERSA_LIVE=off` runs the download itself and doesn't look.
+
+The rest of this section is Save Garage's own updater.
 
 `state.update` is what engine/updater.py reports (README.md, "Updates", tells users the same):
 

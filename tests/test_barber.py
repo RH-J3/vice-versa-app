@@ -75,7 +75,8 @@ def looks(b, who):
 class Offer(unittest.TestCase):
     def test_each_characters_own_barber_and_story_kits(self):
         o = B.OFFER
-        self.assertEqual(sum(1 for x in o['lucia']['style'] if x['source'] == 'barber'), len(BD.STYLES['lucia']))
+        # EXTRAS: six sets with a scarf nobody can name aren't offered (hairsets.py)
+        self.assertEqual(sum(1 for x in o['lucia']['style'] if x['source'] == 'barber'), len(BD.STYLES['lucia']) - 6)
         self.assertEqual(sum(1 for x in o['jason']['style'] if x['source'] == 'barber'), len(BD.STYLES['jason']))
         self.assertGreaterEqual(len(BD.STYLES['lucia']), 90)
         self.assertGreaterEqual(len(BD.STYLES['jason']), 120)

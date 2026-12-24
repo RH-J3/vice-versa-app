@@ -22,3 +22,5 @@ gta6-hash-database*/
 mm-hq*.zip
 # EXTRAS: vvcore builds (extras-tools/vvcore/build.sh); release builds make their own, never committed
 engine/native/
+# EXTRAS: the build stamp the release workflow writes into each package (extras-tools/live_pack.py)
+engine/live-build.json

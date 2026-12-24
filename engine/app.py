@@ -34,8 +34,9 @@ FROZEN = getattr(sys, 'frozen', False)
 # Desktop mode (packaged builds, or the portable launchers set SAVEGARAGE_DESKTOP=1): per-user data folder,
 # a Quit button in the UI and an automatic exit when the page has been closed for a while.
 DESKTOP = FROZEN or os.environ.get('SAVEGARAGE_DESKTOP') == '1'
-ROOT = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent)
+ROOT = Path(getattr(sys, 'vv_live', None) or getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent)   # EXTRAS: vv_live
 VENDOR, UI = ROOT / 'vendor', ROOT / 'ui'
+HQ_UI = Path(getattr(sys, 'vv_base', None) or ROOT) / 'ui'     # EXTRAS: imported car files (mm-hq) stay in the download
 MAC = sys.platform == 'darwin'
 # A packaged build runs from a read-only folder, so runtime data goes to the user's folder.
 if MAC:
@@ -1168,9 +1169,18 @@ def load_signin():
 # build downloads and stages a newer signed version, installed on the next start; a source checkout or any other
 # layout only shows that one is out. The page's update prompt can install one version the user chooses
 # (/api/update/install) and skip one (skipVersion).
-UPDATER = updater.Updater(VERSION, updater.detect(ROOT, VERSION, DESKTOP), proxy=G.proxy,
-                          busy=lambda: JOB['status'] == 'running', auto=CFG.get('autoUpdate', True) is not False,
-                          skip=CFG.get('skipVersion'))
+# EXTRAS: this app's own newer versions, put in from inside it (extras_live.py), in place of updater.Updater
+import extras_live
+
+
+def use_page(folder):
+    """A version that only changes page files: the page is served from its folder from now on."""
+    global UI
+    UI = Path(folder)
+    CACHE.clear()
+
+
+UPDATER = extras_live.Live(VERSION, ROOT, proxy=G.proxy, config=lambda: CFG, use_page=use_page)
 RESTART = threading.Event()                                 # set by /api/update/restart: main() starts Save Garage again
 SRV = {'s': None}
 
@@ -4476,21 +4486,26 @@ def slot_items(slot):
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['invRepair'] = None
             out['errors']['invRepair'] = repr(e)[:200]
+        try:                                    # EXTRAS (lookmend.py): the hair, the tattoos and the eyes are read with a
+            import lookmend                     # face the game took out back in place, the way an edit there writes them
+            seen = lookmend.whole(b)
+        except Exception:                       # a save this can't read leaves the rest of the section working
+            seen = b
         try:                                    # Lucia's story hairstyle now and the ones on offer (storyhair.py)
             import storyhair
-            out['storyHair'] = storyhair.read(b)
+            out['storyHair'] = storyhair.read(seen)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['storyHair'] = None
             out['errors']['storyHair'] = repr(e)[:200]
         try:                                    # the parlours' tattoos, and which ones each character has (tattoos.py)
             import tattoos
-            out['tattoos'] = tattoos.read(b)
+            out['tattoos'] = tattoos.read(seen)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['tattoos'] = None
             out['errors']['tattoos'] = repr(e)[:200]
         try:                                    # the Barber: hair, colours, beards, brows and lashes now and on offer (barber.py)
             import barber
-            out['barber'] = barber.read(b)
+            out['barber'] = barber.read(seen)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['barber'] = None
             out['errors']['barber'] = repr(e)[:200]
@@ -4508,7 +4523,7 @@ def slot_items(slot):
             out['errors']['fursuit'] = repr(e)[:200]
         try:                                    # 1.66.0 (eyecolour.py, experimental): each character's worn eye kit now and the colours on offer
             import eyecolour
-            out['eyeColour'] = eyecolour.read(b)
+            out['eyeColour'] = eyecolour.read(seen)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['eyeColour'] = None
             out['errors']['eyeColour'] = repr(e)[:200]
@@ -9267,7 +9282,7 @@ class _Parts:
 # read from the folders is read again after it (scans_changed). These change none and come often (a preview on each
 # pick).
 SCAN_QUIET_POSTS = frozenset(('/api/preview', '/api/discover', '/api/network', '/api/drafts', '/api/slot-note',
-                              '/api/garage/buildpreset-preview', '/api/worker/test', '/api/update/check',
+                              '/api/garage/buildpreset-preview', '/api/worker/test', '/api/update/check', '/api/update/ok',
                               '/api/outfit-editor/check', '/api/wear-outfit/check', '/api/local-open-folder'))
 
 
@@ -9358,7 +9373,7 @@ def public_state(polling=False):
         s['canQuit'] = DESKTOP
         s['shell'] = SHELL or None
         s['webEdit'] = WEBEDIT                           # webedit-168: the hosted upload/edit/download page (no console, network or crypto)
-        s['version'] = VERSION
+        s['version'] = UPDATER.shown()                    # EXTRAS: with the build number (extras_live.py)
         s['update'] = update_state()
         s['garlic'] = garlic_state()
         s['garlicHealth'] = garlic_health()
@@ -9470,7 +9485,7 @@ def line_view(job):
 def update_state():
     """state.update for the page (docs/API.md): the updater's status, plus whether Restart now can be used."""
     u = UPDATER.public()
-    u['canRestart'] = u['status'] == 'ready' and JOB['status'] != 'running' and not RESTART.is_set()
+    u['canRestart'] = u['status'] == 'ready' and (JOB['status'] != 'running' or u['small']) and not RESTART.is_set()
     u['restarting'] = RESTART.is_set()
     return u
 
@@ -10819,7 +10834,10 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, UPDATER.notes())
         if path == '/api/state':
             LAST_SEEN['t'] = time.time()
-            return self._send(200, public_state(polling=parse_qs(url.query).get('verifyBackup') != ['1']))
+            state = public_state(polling=parse_qs(url.query).get('verifyBackup') != ['1'])
+            if extras_phone.away(self.client_address[0]):
+                state['update'] = None                  # EXTRAS
+            return self._send(200, state)
         if path == '/api/savedata':                     # browse any section of the save
             q = parse_qs(url.query)
             slot = slot_by_file((q.get('file') or [''])[0]) if STATE['session'] else None
@@ -11100,7 +11118,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, raw=data, ctype=ctype, headers={'Cache-Control': 'private, max-age=86400'})
         if path == '/api/mymods/hq':                   # EXPCODES' FORK: Import 3D models (mmhq.py): the import now, and what ui/mm-hq holds
             import mmhq
-            st = mmhq.status(UI)
+            st = mmhq.status(HQ_UI)
             return self._send(200, st)
         if path == '/api/mymods/char':                # EXPCODES' FORK: Character glitches, the kits and model now, with ?cat=1 what can be put on (mmchar.py)
             q = parse_qs(url.query)
@@ -11234,7 +11252,7 @@ class H(BaseHTTPRequestHandler):
             if MAP_ART_DIR not in f.parents or not f.is_file() or f.suffix.lower() not in MAP_ART_TYPES:
                 return self._send(404, {'error': 'not_found'})
             return self._send(200, raw=f.read_bytes(), ctype=MAP_ART_TYPES[f.suffix.lower()], headers={'X-Content-Type-Options': 'nosniff'})
-        base, rel = UI, path.lstrip('/')
+        base, rel = HQ_UI if path.startswith('/mm-hq/') else UI, path.lstrip('/')
         f = (base / (rel or 'index.html')).resolve()
         if rel.startswith('mm-hq/') and base.resolve() in f.parents and not f.is_file():
             # EXTRAS: no imported file of that name: stream it from Save Garage's site, held in memory only (extras_stream.py)
@@ -11267,7 +11285,8 @@ class H(BaseHTTPRequestHandler):
         # (ui/app.js, onState, issue #84), and reads the version it is from out of app.js's own ?v=.
         if f.name == 'index.html':
             data = re.sub(rb'(src|href)="([^"?]+\.(?:js|css))"',
-                          rb'\1="\2?v=' + VERSION.encode() + rb'"', data)
+                          rb'\1="\2?v=' + UPDATER.shown().encode() + rb'"', data)
+            UPDATER.page_asked()
         headers = {'X-Content-Type-Options': 'nosniff'}
         if f.suffix == '.html':                          # engine/models3d.py: the page's one policy (Teleport map, View in 3D)
             headers.update({'Content-Security-Policy': models3d.page_csp(data, CFG), 'Referrer-Policy': 'no-referrer'})
@@ -11375,7 +11394,7 @@ class H(BaseHTTPRequestHandler):
                     raise Fail('forbidden')
                 folder = body.get('path') if isinstance(body, dict) else ''
                 try:
-                    return self._send(200, mmhq.ls(str(folder or '')) if path.endswith('/ls') else mmhq.start(folder, UI))
+                    return self._send(200, mmhq.ls(str(folder or '')) if path.endswith('/ls') else mmhq.start(folder, HQ_UI))
                 except mmhq.ImportError_ as e:
                     raise Fail(str(e))
             if path == '/api/drafts':                  # one save's unsaved edits kept ({key, draft}), or dropped (draft null)
@@ -11475,6 +11494,7 @@ class H(BaseHTTPRequestHandler):
                 xbox_multi = STATE.get('xboxCloudSession') and path in ('/api/patch-many', '/api/copy-edits')
                 if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
                                 '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
+                                '/api/update/ok', '/api/update/back',      # EXTRAS
                                 '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/wear-outfit/check', '/api/garage/share', '/api/charlooks/check',
                                 '/api/charlooks/custom',   # 1.65.0 (kerosene-165): session store only, nothing written to the save
                                 '/api/garage/import', '/api/garage/remove-preview', '/api/garage/recover-preview', '/api/garage/buildpresets',
@@ -11581,25 +11601,39 @@ class H(BaseHTTPRequestHandler):
                     save_config(remove=(POOL_SETTING,))
                 return self._send(200, pool_state())
             if path == '/api/update/check':            # check GitHub for a new version now
-                return self._send(200, update_state())   # EXTRAS: no update checks in Vice Versa (see main())
-            if path == '/api/update/settings':         # {"auto": false} turns automatic updates off; {"skip": "x.y.z" | null}
-                auto, skip = body.get('auto'), body.get('skip')
-                if 'auto' not in body and 'skip' not in body:
-                    raise ValueError('auto or skip must be given')
-                if 'auto' in body and not isinstance(auto, bool):
-                    raise ValueError('auto must be true or false')
-                if 'skip' in body and skip is not None and not updater.parse_version(skip):
-                    raise ValueError('skip must be a version or null')
-                if 'auto' in body:
-                    save_config(autoUpdate=auto)
-                    UPDATER.set_auto(auto)
-                if 'skip' in body:
-                    if skip:
-                        save_config(skipVersion=skip)
-                    else:
-                        save_config(remove=('skipVersion',))
-                    UPDATER.set_skip(skip)
+                UPDATER.check_now()
                 return self._send(200, update_state())
+            # EXTRAS: this app's own settings (liveAuto, liveLook, liveSkip): Save Garage reads the same config.json
+            if path == '/api/update/settings':         # {"auto": bool, "look": bool, "skip": "x.y.z.build" | null}
+                auto, look, skip = body.get('auto'), body.get('look'), body.get('skip')
+                if not {'auto', 'look', 'skip'} & set(body):
+                    raise ValueError('auto, look or skip must be given')
+                if any(k in body and not isinstance(body[k], bool) for k in ('auto', 'look')):
+                    raise ValueError('auto and look must be true or false')
+                if skip is not None and not (isinstance(skip, str) and re.fullmatch(r'[0-9]{1,6}(?:\.[0-9]{1,7}){2,3}', skip)):
+                    raise ValueError('skip must be a version or null')
+                new = {k: v for k, v in (('liveAuto', auto), ('liveLook', look), ('liveSkip', skip)) if v is not None}
+                if new:
+                    save_config(**new)
+                if 'skip' in body and not skip:
+                    save_config(remove=('liveSkip',))
+                UPDATER.settings_changed()
+                return self._send(200, update_state())
+            if path == '/api/update/ok':               # EXTRAS: the page has started: the version that serves it works here
+                UPDATER.page_works()
+                return self._send(200, {'ok': True})
+            if path == '/api/update/back':             # EXTRAS: go back to the version before this one
+                with LOCK:
+                    if JOB['status'] == 'running' or RESTART.is_set():
+                        raise Fail('busy')
+                    was = UPDATER.shown()
+                    if not SRV['s'] or not UPDATER.go_back(broken=body.get('broken') is True):
+                        raise Fail('no_update')
+                    RESTART.set()
+                save_config(liveSkip=was)
+                self._send(200, {'ok': True})
+                threading.Thread(target=lambda: (time.sleep(0.3), SRV['s'].shutdown()), daemon=True).start()
+                return
             if path == '/api/update/install':          # the update prompt's Update and restart: get the latest version ready
                 why = UPDATER.install_now()
                 if why:
@@ -11607,10 +11641,13 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, update_state())
             if path == '/api/update/restart':          # start again, so the staged update installs
                 with LOCK:
-                    if JOB['status'] == 'running' or RESTART.is_set():
+                    if JOB['status'] == 'running' and not UPDATER.small() or RESTART.is_set():
                         raise Fail('busy')
                     if not UPDATER.ready() or not SRV['s']:
                         raise Fail('no_update')
+                    if UPDATER.small():                 # EXTRAS: only page files are new: used at once, nothing restarts
+                        UPDATER.swap()
+                        return self._send(200, {'ok': True, 'small': True})
                     RESTART.set()
                 self._send(200, {'ok': True})
                 threading.Thread(target=lambda: (time.sleep(0.3), SRV['s'].shutdown()), daemon=True).start()
@@ -12058,6 +12095,51 @@ def open_browser(url):
 BROWSER_ENV = threading.Lock()
 
 
+# EXTRAS: a restart for a newer version (extras_live.py) opens the same save again. A PS5 download comes back by itself
+# (restore_session), an Xbox download on its own page (xbox_cloud Controller.restore_last); these two do it for a file
+# opened on its own.
+OPEN_AGAIN = 'open-again.json'
+
+
+def keep_open():
+    """Before the restart: which file is open on its own, and what the page shows of the edits saved to it."""
+    try:
+        with LOCK:
+            sess = Path(STATE['session']) if STATE.get('session') else None
+            if not STATE.get('localEdit') or STATE.get('xboxCloudSession') or not sess or sess.parent != DATA / 'decrypted-edits':
+                return
+            slot = STATE['slots'][0]
+            rec = {'id': sess.name, 'at': round(time.time()), 'file': slot['file'],
+                   'slot': {k: slot.get(k) for k in ('subtitle', 'savedAt', 'modified', 'applied', 'changes')}}
+        write_private(UPDATER.home / OPEN_AGAIN, json.dumps(rec))
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        pass                                    # it is in the list of files edited here all the same
+
+
+def open_kept():
+    """After it: the same folder again, so the edits saved to the file and the ones the page still holds both fit."""
+    path = UPDATER.home / OPEN_AGAIN
+    rec = updater.read_json(path)
+    if rec is None:
+        return
+    try:
+        path.unlink()
+        dest = DATA / 'decrypted-edits' / rec['id']
+        if not (re.fullmatch(r'[0-9a-f]{24}', rec['id']) and SLOT_RE.fullmatch(rec['file']) and -60 < time.time() - rec['at'] < 600):
+            return
+        slot = read_slot(rec['file'], dest / 'dec' / rec['file'], standalone=True)
+        slot.update({k: rec['slot'].get(k) for k in ('subtitle', 'savedAt', 'modified', 'applied', 'changes')})
+        with LOCK:
+            LOCAL_PREVIOUS.update({key: STATE.get(key) for key in SESSION_FIELDS})
+            STATE.update(localEdit=True, session=str(dest), slots=[slot], user=None, users=[], title=None, fileCount=1,
+                         selectionId=secrets.token_hex(12), entryId=None, readyToUpload=False, skipped=[], reuseSummary=None,
+                         platform=(platform_reload(dest) or {}).get('info'), encrypted=enc_public(dest), titleCopy=None,
+                         removedSaves=[], localFrom=local_from(read_from_download(dest)))
+            CACHE.clear()
+    except (Fail, OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass                                    # opened by hand then, from the list of files edited here
+
+
 def say_log(msg):
     """One line in the app's log (its console output)."""
     try:
@@ -12088,6 +12170,7 @@ def main():
     load_signin()                               # and a config.json holding a sign-in that others could read is made private
     settle_all_swaps()                          # saves whose edits were being saved when Save Garage was closed (1.57.0)
     keep_limits()                               # GarlicSaves' rate limit and pauses from before a restart (1.56.0)
+    open_kept()                                 # EXTRAS
     srv = ThreadingHTTPServer((BIND, PORT), H)
     SRV['s'] = srv
     try:
@@ -12095,6 +12178,8 @@ def main():
         faulthandler.cancel_dump_traceback_later()
     except Exception:
         pass
+    import extras_livestart                     # EXTRAS: the address is open: this version starts (extras_livestart.py)
+    extras_livestart.up()
     print('Save Garage running: ' + url, flush=True)
     pagecheck.problems(UI, fresh=True, say=say_log)     # the page's own files missing: said in the log at once
     if DEV_KEY:
@@ -12107,6 +12192,8 @@ def main():
         open_browser(url)
     # EXTRAS: Vice Versa is an unofficial version: it never checks for, downloads or installs official Save Garage
     # releases (those would replace it). Get official Save Garage only from https://github.com/NotHGM/save-garage/releases
+    # What it does look for is its own newer version (extras_live.py)
+    UPDATER.start()
     AWAKE.enable()                              # awake-161: from now on a job keeps the computer from sleeping
     ACCOUNT_INFO['live'] = True
     account_check()                             # the signed-in account's name and Priority (1.59.0), in the background
@@ -12116,8 +12203,12 @@ def main():
         kill_proc()
         cleanup_session_pairings()
         awake_off()
-        print('Save Garage is restarting to install %s' % (UPDATER.public().get('latest') or 'the update'), flush=True)
-        updater.restart_process(chosen=UPDATER.chosen)
+        keep_open()                             # EXTRAS
+        print('Save Garage is restarting', flush=True)
+        if extras_live.again():                    # EXTRAS: the Windows zip's launcher starts it again, in its own window
+            os._exit(extras_live.again())
+        os.environ['PYINSTALLER_RESET_ENVIRONMENT'] = '1'      # a packaged build starts as if by hand, not as its own helper
+        updater.restart_process()
 
 
 if __name__ == '__main__':

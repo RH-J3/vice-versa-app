@@ -164,7 +164,9 @@ import charlooksnpc as CLN
 import featurelib as fl
 import guns
 import hairdata
+import hairsets as HS
 import items
+import lookkits as LK
 import money
 import outfitdata as D
 import player as P
@@ -225,10 +227,12 @@ ALL_COLOURS = {_i(i) for i in BD.ALL_COLOURS}
 # 1.61.0 (GitHub #400, HAIR FROM A CHARACTER LOOK): the hair kits Character looks puts on (Vicki's bun 49ac91c5 among
 # them), never a kit storyhair rules out as hair
 LOOK_HAIR = frozenset(h for h in ({_i(k) for k, r in CLD.ROLES.items() if r == 'hair'}
-                                  | {_i(k) for k in CLN.ROLES.get('hair', '').split()})
+                                  | {_i(k) for k in CLN.ROLES.get('hair', '').split()}
+                                  | {_i(k) for k, r in LK.kits().items() if r == 'hair'})     # EXTRAS (lookkits.py): people no look here holds
                       if not SH._never_hair(h, SH.STYLE_SLOT))
 # another character's face (Character looks): a look with one and no hair known here is barber_look_face, not no_hair
-_HEADS = {k for k, r in CLD.ROLES.items() if r == 'head'} | set(CLN.ROLES.get('head', '').split())
+_HEADS = ({k for k, r in CLD.ROLES.items() if r == 'head'} | set(CLN.ROLES.get('head', '').split())
+          | {k for k, r in LK.kits().items() if r == 'head'})
 LOOK_HEADS = {w: frozenset(_i(k) for k in _HEADS if k not in CLD.OWN[w]) for w in ('lucia', 'jason')}
 
 
@@ -247,7 +251,7 @@ for _shop, _worn in BEARD_WORN.items():
 def name(h):
     """A kit or item's readable name: the game's (barberdata), a story kit's own, else hairdata's, else None."""
     x = h if isinstance(h, str) else '%08x' % h
-    return NAMES.get(x) or hairdata.NAMES.get(x)
+    return NAMES.get(x) or hairdata.NAMES.get(x) or NAMES.get(HS.CUTS.get(x))
 
 
 # ---------------------------------------------------------------- what is on offer
@@ -259,7 +263,11 @@ def _offer():
     for who in WHO:
         o = {k: [] for k in KINDS[who]}
         for i, n in BD.STYLES[who]:
-            o['style'].append({'id': i, 'name': n, 'source': 'barber', 'row': True, 'model': i, 'wears': i})
+            if i in HS.BOWS:                              # EXTRAS (hairsets.py): a set is worn as its cut and its scarf
+                continue
+            cut, band = HS.SETS.get(i, (i, None))
+            o['style'].append({'id': i, 'name': HS.label(i, n), 'source': 'barber', 'row': True,
+                               'model': HS.MODEL.get(i, i), 'wears': cut, **({'with': band} if band else {})})
         story = SH.STYLES if who == 'lucia' else SH.JASON_STYLES
         have = {x['id'] for x in o['style']}
         for i, n, _, tested in story:
@@ -373,7 +381,7 @@ def _entry(t, who):
 
 def _kind(who, h):
     """What a look kit of this character is to the Barber: 'style', 'colour', 'beard', 'beardColour' (an item kit),
-    'shade' (one of a beard colour's four), 'brows', 'lashes', 'otherColour' (a hair-colour-like kit of Jason's that is
+    'shade' (one of a beard colour's four), 'brows', 'lashes', 'band' (EXTRAS: of a set, hairsets.py), 'otherColour' (a hair-colour-like kit of Jason's that is
     no known beard colour: a look holding one is skipped for a beard colour), or None."""
     if who == 'jason':
         if h in BC_ITEMS:
@@ -387,6 +395,8 @@ def _kind(who, h):
             return 'brows'
         if h in LASH_IDS:
             return 'lashes'
+        if '%08x' % h in HS.BANDS:
+            return 'band'
     if SH.is_style(h) or h in ALL_STYLES or h in LOOK_HAIR:      # 1.61.0: a Character looks hair kit too
         return 'style'
     if h in ALL_COLOURS or h == STORY_COLOUR or (who == 'lucia' and SH.is_colour(h)):
@@ -438,6 +448,21 @@ def _has_hair(r):
     return bool(r['by'].get('style'))
 
 
+def _bald(who, r):
+    """EXTRAS (lookmend.py): whether a look with a face holds no hair at all, so a hairstyle can go in beside the rest."""
+    if r['odd'] or _has_hair(r):
+        return False
+    import lookmend                                   # here: lookmend and charlooks import this module
+    return r['slot'] in lookmend.FACE_SLOTS and lookmend.bald(who, ['%08x' % k[0] for k in r['kits']])
+
+
+def _look_colours(who, kits):
+    """EXTRAS (lookmend.py): where a look holds a hair colour that came with another character: the pieces the Barber
+    doesn't sell, at the place its own colours go."""
+    import lookmend
+    return [i for i, (h, _) in enumerate(kits) if lookmend.place(who, '%08x' % h) == lookmend.AT['colour']]
+
+
 def _look_hair_only(r):
     """1.61.0 (HAIR FROM A CHARACTER LOOK): whether a look's hair is a Character looks hair kit with no hair colour kit
     the Barber writes, so a hair colour can't go on safely."""
@@ -449,6 +474,16 @@ def _look_hair_error(who, recs, code='barber_look_hair'):
     sl = next((r['slot'] for r in recs if r['slot'] is not None and (_has_hair(r) or r['by'].get('lookHead'))), None)
     return fl.FeatureError(code, "%s's hair comes with another character's look (record %s)"
                            % (P.NAME[who], '%08x' % sl if sl is not None else '?'))
+
+
+def _set_worn(recs, row):
+    """EXTRAS (hairsets.py): the barber's set the looks show, by the look _current() reads, or None. row: the hairstyle
+    in the inventory."""
+    for r in sorted(recs, key=lambda r: r['slot'] != BASE_RECORD):
+        ix = r['by'].get('style') or []
+        if ix and r['kits'][ix[0]]:
+            return HS.worn('%08x' % r['kits'][ix[0]][0], {'%08x' % k[0] for k in r['kits'] if k}, row)
+    return None
 
 
 def _current(recs, kind):
@@ -479,7 +514,8 @@ def _state(invs, who):
 # ---------------------------------------------------------------- read
 def read(b):
     """{'characters': [{'key', 'name', 'current': {kind: {'id', 'name'}}, 'rows': {kind: [ids]}, 'records', 'skipped',
-    'problem', 'detail'}], 'offer': {who: {kind: [...]}}, 'risk'}. Read only."""
+    'problem', 'detail'}], 'offer': {who: {kind: [...]}}, 'risk'}. Read only. EXTRAS: 'bald': True on a character whose
+    look has a face and no hair, which takes a hairstyle all the same."""
     s = fl.Save(b)
     out = {'feature': FEATURE, 'characters': [], 'offer': OFFER, 'risk': 'experimental',
            'swatches': {x['id']: swatch(x['id']) for o in OFFER.values() for k in ('colour', 'beardColour') for x in o.get(k, [])},
@@ -529,6 +565,8 @@ def read(b):
         if not hair:
             c['problem'] = ('barber_look_face' if any(r['by'].get('lookHead') for r in recs if not r['odd'])
                             else 'barber_no_hair')
+            if any(_bald(who, r) for r in recs):          # EXTRAS: there is a face and no hair: a hairstyle can go on
+                c['bald'] = True
         if invs is not None:
             try:
                 st = _state(invs, who)
@@ -542,6 +580,9 @@ def read(b):
                     c['piercingRows'] = n
             except fl.FeatureError as e:
                 c['rowsProblem'] = str(e)
+        worn = _set_worn(hair, next(iter(c['rows'].get('style') or []), None)) if who == 'lucia' else None
+        if worn:                                       # EXTRAS (hairsets.py): the set the barber sells, not the cut in it
+            c['current']['style'] = {'id': worn, 'name': HS.label(worn, name(worn))}
         if who == 'jason':                             # 1.58.0: what keeps the game's barber from changing his beard
             rows = {k: len(c['rows'].get(k) or []) for k, _ in RESET_SLOTS if len(c['rows'].get(k) or []) > 1}
             looks = [x['record'] for x in c['doubled'] if x['kind'] == 'beard']
@@ -603,16 +644,25 @@ def _kit_token(h, state=BASE):
     return b'{"%s":{"$data":"0x%08x"},"%s":{"$data":"0x%08x"}}' % (K_KIT.encode(), h, K_STATE.encode(), state)
 
 
-def _plan_record(who, r, picks):
+def _plan_record(who, r, picks, bald=False):
     """(swaps [(digits offset, old, new)], inserts [(after kit index, [kits])], drops [kit index], expected kit list
     [(kit, state)]) for one record, or raises a reason string (the record is skipped) via ValueError. A hairstyle or hair
     colour picked for a record that holds two of that kind (DOUBLED) becomes one: the first of them takes the new kit,
-    the others come out."""
+    the others come out. bald (EXTRAS): the record holds no hair, so the hairstyle goes in after everything else."""
     kits = [(k[0], k[1]) for k in r['kits']]
     swaps, inserts, drops = [], [], []
     by = r['by']
     exp = list(kits)
     after_hair = max((by.get(k) or [-1])[-1] for k in ('style', 'colour'))
+    if bald:
+        import lookmend
+        after_hair = len(kits) - 1
+        o = next(o for kind, o in picks if kind == 'style')
+        hair = [o['wears']] + ([o['with']] if o.get('with') else [])
+        if not any(kind == 'colour' for kind, _ in picks) and not _look_colours(who, kits):
+            hair.append(lookmend.LOOK[who][lookmend.AT['colour']])      # hair is never without one in a save the game wrote
+        inserts.append((after_hair, [_i(x) for x in hair]))
+        picks = [(kind, o) for kind, o in picks if kind != 'style']
     for kind, o in picks:
         new = _i(o['wears'])
         if kind == 'beardColour':
@@ -648,16 +698,33 @@ def _plan_record(who, r, picks):
                 swaps.append((r['kits'][i][3], kits[i][0], new))
                 exp[i] = (new, kits[i][1])
             drops += ix[1:]                                # 1.58.0: two colours (or styles) in one look: one is left
-        elif kind == 'colour' and _look_hair_only(r) and not any(k == 'style' for k, _ in picks):
+            if kind == 'style':                            # EXTRAS (hairsets.py): the band of a set comes and goes with it
+                bands, band = by.get('band') or [], _i(o['with']) if o.get('with') else None
+                if band and bands and kits[bands[0]][0] != band:
+                    swaps.append((r['kits'][bands[0]][3], kits[bands[0]][0], band))
+                    exp[bands[0]] = (band, kits[bands[0]][1])
+                elif band and not bands:
+                    inserts.append((i, [band]))
+                drops += bands[1:] if band else bands
+        elif kind == 'colour' and not bald and _look_hair_only(r) and not any(k == 'style' for k, _ in picks):
             raise ValueError('look_hair')                  # 1.61.0: a look's own hair colour; HAIR FROM A CHARACTER LOOK
         elif kind in ('colour', 'beard'):
-            anchor = (by.get('style') or [-1])[-1] if kind == 'colour' else after_hair
+            theirs = _look_colours(who, kits) if kind == 'colour' else []
+            if theirs:                                     # EXTRAS: the game wears one hair colour: theirs makes room
+                swaps.append((r['kits'][theirs[0]][3], kits[theirs[0]][0], new))
+                exp[theirs[0]] = (new, kits[theirs[0]][1])
+                drops += theirs[1:]
+                continue
+            anchor = (by.get('style') or [-1])[-1] if kind == 'colour' and not bald else after_hair
             inserts.append((anchor, [new]))
         # a record without brows or lashes, or (for a style) without hair, is left as it is
     # the expected list: each kit, the kits inserted after it, less the kits dropped
+    # (EXTRAS: kits that go after the same one are written together, in the order they are expected in)
     after = {}
     for anchor, new in inserts:
-        after.setdefault(anchor, []).extend((h, BASE) for h in new)
+        after.setdefault(anchor, []).extend(new)
+    inserts = sorted(after.items())
+    after = {a: [(h, BASE) for h in new] for a, new in inserts}
     out = list(after.get(-1, []))
     for i, k in enumerate(exp):
         if i not in drops:
@@ -670,31 +737,34 @@ def _plan_looks(t, who, picks):
     """{'swaps', 'inserts', 'expected': {slot: kits}, 'skipped', 'changed'} for one character, or no_hair."""
     recs = _records(t, who)
     hair = [r for r in recs if _has_hair(r)]
-    if not hair:
+    bald = set()                                       # EXTRAS: looks with a face and no hair: a hairstyle goes on
+    if any(k == 'style' for k, _ in picks):
+        bald = {r['slot'] for r in recs if _bald(who, r)}
+    if not hair and not bald:
         if any(r['by'].get('lookHead') for r in recs if not r['odd']):
             raise _look_hair_error(who, recs, 'barber_look_face')   # 1.61.0: another character's look, not a save before the prologue
         odd = next((r for r in recs if r['odd']), None)
         raise fl.FeatureError('barber_no_hair', '%s (record %s)' % (odd['odd'], '%08x' % odd['slot'] if odd['slot'] is not None else '?') if odd else None)
     plan = {'swaps': [], 'inserts': [], 'drops': [], 'expected': {}, 'skipped': [], 'changed': [], 'merged': [],
-            'records': len(hair)}
+            'records': len(hair) + len(bald)}
     for r in recs:
         if r['odd']:
             if _has_hair(r):
                 plan['skipped'].append((r['slot'], r['odd']))
             continue
-        if not _has_hair(r):
+        if not _has_hair(r) and r['slot'] not in bald:
             continue
         mine = [(k, o) for k, o in picks if k in ('style', 'colour', 'beard', 'beardColour') or r['by'].get(k)]
         try:
             for kind in ('style', 'colour', 'beard', 'brows', 'lashes'):
                 if len(r['by'].get(kind) or []) > 1 and any(k == kind for k, _ in mine) and kind not in DOUBLED:
                     raise ValueError('two_' + kind + ('s' if not kind.endswith('s') else ''))
-            swaps, inserts, drops, exp = _plan_record(who, r, mine)
+            swaps, inserts, drops, exp = _plan_record(who, r, mine, r['slot'] in bald)
         except ValueError as e:
             plan['skipped'].append((r['slot'], str(e)))
             continue
         if swaps or inserts or drops:
-            if any(a < 0 for a, _ in inserts):              # a hair look always has a kit to go after; never expected
+            if any(a < 0 for a, _ in inserts) or 0 in drops:  # a hair look always has a kit to go after; never expected
                 plan['skipped'].append((r['slot'], 'record_layout'))
                 continue
             plan['swaps'] += swaps
@@ -1173,7 +1243,7 @@ def _several(t, who, keep):
     rows = _rows(st, STYLE_SLOT)
     if any(st.kids.get(r['guid']) for r in rows):
         return None, 'kids'
-    stay = next((r['guid'] for r in rows if '%08x' % r['item'] in keep), None)
+    stay = next((r['guid'] for r in rows if HS.same('%08x' % r['item'], keep)), None)
     out = [(r['pos'], '%08x' % r['item']) for r in rows if r['guid'] != stay]
     return (out, None) if out else (None, 'same')
 
@@ -1193,7 +1263,7 @@ def cut_style(t, who, keep=()):
         copy = {'several': True, 'item': cut[0][1], 'items': [x for _, x in cut]}
     elif copy is None:
         return t, None, why
-    elif copy['item'] in keep:
+    elif HS.same(copy['item'], keep):                      # (EXTRAS: a set's row names the cut in it, hairsets.py)
         return t, None, 'same'
     else:
         pos = [copy['pos']]

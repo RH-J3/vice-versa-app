@@ -22,8 +22,8 @@ ASSET = re.compile(r'''<(?:script|link)\b[^>]*?\b(?:src|href)="([^"?#:]+\.(?:js|
 RECHECK = 10.0                         # seconds problems() reuses a result for (/api/state uses known(): no re-read)
 _last = {'at': 0.0, 'root': None, 'problems': [], 'said': None}
 
-SITE = ('https://savegarage.dev', 'savegarage.dev')
-RELEASES = ('https://github.com/NotHGM/save-garage/releases', 'github.com/NotHGM/save-garage/releases')
+# EXTRAS: this app's own release: Save Garage's would replace it
+RELEASES = ('https://github.com/RH-J3/vice-versa-app/releases/tag/vice-versa-latest', 'github.com/RH-J3/vice-versa-app/releases')
 TITLE = 'Save Garage’s page didn’t load completely'
 LEAD = 'Some of the page’s files didn’t load, so it can’t be shown. Nothing on your PS5 or in your saves was changed.'
 REASON = 'Reason:'
@@ -135,8 +135,8 @@ def page(found, accept='', ui_dir=None):
     a = 'color:#ffb8d4;text-decoration:underline'
     link = lambda u: '<a href="%s" target="_blank" rel="noopener noreferrer" style="%s">%s</a>' % (esc(u[0]), a, esc(u[1]))
     p = 'margin:10px 0 0;color:#e4dcef'
-    steps = ''.join('<li style="margin:6px 0 0">%s%s</li>' % (t(s), '<span style="display:block;margin:4px 0 0;overflow-wrap:anywhere">%s · %s</span>'
-                                                                  % (link(SITE), link(RELEASES)) if i == 1 else '')
+    steps = ''.join('<li style="margin:6px 0 0">%s%s</li>' % (t(s), '<span style="display:block;margin:4px 0 0;overflow-wrap:anywhere">%s</span>'
+                                                                  % link(RELEASES) if i == 1 else '')
                     for i, s in enumerate(STEPS))
     return ('<!doctype html><html lang="%s" dir="%s"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">'

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -21,6 +22,7 @@ import featurelib as fl  # noqa: E402
 import items  # noqa: E402
 import lookkits as K  # noqa: E402
 import lookmend as M  # noqa: E402
+import missions  # noqa: E402
 import test_extras_unlisted as U  # noqa: E402
 import test_mandysave_157 as MS  # noqa: E402
 
@@ -288,7 +290,7 @@ const card = () => (c.problem ? A.clProblemCard('lucia', c, s, ctx.ON, 'cl') : A
   out.card = card();
   ctx.ON = false; out.off = card(); await act('cl-repair', {what: 'face'}); out.offPick = pick(); ctx.ON = true;
   await act('cl-repair', {what: c.mend === 'drawing' ? 'drawing' : 'face'}); out.repair = pick(); out.picked = A.clMend(s, 'lucia', c, pick(), true, 'cl');
-  slide(); out.withSlider = pick();
+  slide(); out.withSlider = pick(); out.pickedWithSlider = A.clMend(s, 'lucia', c, pick(), true, 'cl');
   await act('cl-unpick'); out.unpicked = pick();
   ctx.D = {}; slide(); out.sliderAlone = pick();
   ctx.D = {}; await act('cl-use', {id: 'mandy'}); out.look = pick(); out.lookCard = A.clMend(s, 'lucia', c, pick(), true, 'cl');
@@ -313,14 +315,16 @@ class Page(unittest.TestCase):
             with self.subTest(left):
                 o, part = self.page(bad), left in ('one', 'the other')
                 self.assertIn('cl-repair', o['card'])
-                self.assertIn('disabled', o['off'])
-                self.assertIsNone(o['offPick'])                                # nothing without Experimental options
+                self.assertEqual('<problem' in o['card'], left.startswith('no'))   # (a new save, or a lost face: this one can't tell)
+                self.assertNotIn('disabled', o['off'])                         # it works without the Experimental switch
+                self.assertEqual(o['offPick'], {'repair': 'face'})
                 self.assertEqual(o['repair'], {'repair': 'face'})
                 self.assertIn('when you save', o['picked'])
                 self.assertEqual((o['withSlider']['repair'], len(o['withSlider']['shape'])), ('face', 1))
                 self.assertEqual(o['lookCard'], '')
-                if part:                                                       # the save has a face: each pick as ever
-                    self.assertEqual((o['sliderAlone'].get('repair'), o['look'].get('repair'), o['reset']), (None, None, {'resetShape': True}))
+                if part:                                                       # the save has a face: a look as ever, a slider mends
+                    self.assertEqual((o['sliderAlone'].get('repair'), o['look'].get('repair'), o['reset']), ('face', None, {'resetShape': True}))
+                    self.assertNotIn('mend', read(L.apply(bad, {'experimental': True, 'lucia': o['sliderAlone']})[0], 'lucia'))
                     continue
                 self.assertIsNone(o['unpicked'])                               # and what came along with the face
                 for k in ('sliderAlone', 'look', 'reset'):                     # nothing goes into a save without a face
@@ -328,13 +332,47 @@ class Page(unittest.TestCase):
                 for k in ('repair', 'withSlider', 'sliderAlone', 'look'):      # and the engine takes what the page sends
                     self.assertTrue(L.apply(bad, {'experimental': True, 'lucia': o[k]})[1], k)
 
+    def test_a_phone_opens_at_the_button(self):
+        """On a phone a page starts with its list, and the page itself comes after a tap. Not here: the frame finds the
+        card by its class and opens the page at once."""
+        bad = next(iter(lost('lucia', 0).values()))
+        self.assertIn('<div class="cl-mend">', self.page(bad)['card'])
+        nav = (ROOT / 'ui' / 'extras-nav.js').read_text(encoding='utf-8')
+        self.assertRegex(nav, r"if \(fresh && .*\$\$\('\.cl-mend', p\).*classList\.add\('vm-detail'\)")
+
     def test_the_drawing_data(self):
         _, _, bare = Drawing().put_on('lucia')
         o = self.page(bare)
         self.assertIn('data-what="drawing"', o['card'])
         self.assertEqual(o['repair'], {'repair': 'drawing'})
-        self.assertEqual(o['unpicked'], {'shape': o['withSlider']['shape']})   # the slider alone is fine here
-        self.assertTrue(L.apply(bare, {'experimental': True, 'lucia': o['withSlider']})[1])
+        self.assertEqual(o['unpicked'], o['withSlider'])                       # it comes along with a slider, and not with a look
+        self.assertEqual((o['sliderAlone']['repair'], o['look'].get('repair')), ('drawing', None))
+        self.assertNotIn('mend', read(L.apply(bare, {'experimental': True, 'lucia': o['sliderAlone']})[0], 'lucia'))
+
+    def test_one_line_and_no_box(self):
+        """Past the prologue a save without a face is no error: the page says in one line that the face comes back, and by
+        itself, with any edit. Before its end there is no face yet, and nothing to put back."""
+        for left in ('both', 'no look left', 'nothing left'):
+            with self.subTest(left), mock.patch.object(missions, '_records', return_value={M.PROLOGUE[0]: 3}):
+                bad = lost('lucia', 0)[left]
+                o, c = self.page(bad), read(bad, 'lucia')
+                self.assertEqual((c['problem'], c['now'], c['mend'], 'fresh' in c), (None, 'stripped', 'face', False))
+                self.assertRegex(o['card'], r'^<div class="cl-mend"><p>[^<]+</p><button [^>]*data-act="cl-repair"')
+                self.assertEqual(o['pickedWithSlider'], '')                    # it goes with the slider, not by itself
+                self.assertIn('cl-unpick', o['picked'])
+                for k in ('sliderAlone', 'look', 'reset'):
+                    self.assertEqual(o[k]['repair'], 'face', k)
+                self.assertNotIn('mend', read(L.apply(bad, {'experimental': True, 'lucia': o['sliderAlone']})[0], 'lucia'))
+        for left in ('no look left', 'nothing left'):
+            with self.subTest(left, new=True), mock.patch.object(missions, '_records', return_value={0x03da4607: 1}):
+                bad = lost('lucia', 0)[left]
+                c = read(bad, 'lucia')
+                self.assertEqual((c['problem'], c['now'], c['fresh'], 'mend' in c), ('no_look', None, True, False))
+                self.assertRegex(self.page(bad)['card'], r'^<problem [^|]*after the prologue\|Play past[^|]*\|>$')
+        self.assertIsNone(M.begun(b'nothing'))
+        page = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
+        page = page[page.index('function panelBodySliders('):page.index('function bsOpen(')]
+        self.assertIn('clSliders(s, who, R, c, pick, on || !!pick, true)', page)     # the sliders move at once
 
 
 if __name__ == '__main__':

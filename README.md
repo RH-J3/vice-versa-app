@@ -37,6 +37,8 @@ Everything in Save Garage, plus an **Extras** section in the editor:
 | Xbox safety scan | Finds things known to freeze or be lost on a console (stuck bank money, levels past the cap) and offers fixes. | Read only |
 | Did it stick? | After you play and download again, shows which of your last edits the game kept. | Read only |
 | Save Vault and Scout | Compares two of your kept downloads (money, cars, stats) and reports parts of the save that aren't editable yet. | Read only |
+| A lost face comes back | The game takes Lucia's or Jason's face out of a save when it can't draw the person a look put on. Your next edit of their look, hair, tattoos or eyes puts it back, with the haircut and the beard they bought. Before the end of the prologue a save has no look yet, and the page says so. | Untested |
+| Hair on any look | The Barber also works while another character's look is on, on people who aren't on the list, and on a look without hair. Its clip, pin, headband and scarf styles go in as the pieces the game wears. | Untested |
 | NPC swap pictures | Shows a picture of each look in NPC swap, loaded from GTA VI Explorer (six.mics.dev). | n/a |
 | Phone mode | Use the editor from a phone on your home Wi-Fi while the PC runs it (`scripts/extras_phone.bat`). | Untested |
 
@@ -51,7 +53,27 @@ the menu, / to find. Every control is Save Garage's own, not rewritten. The file
 
 Also: the new Wardrobe preview is on by default, and the Windows app bundles the body slider data.
 
-Vice Versa never checks for or installs Save Garage updates (they would replace it).
+## Updates
+
+Vice Versa brings itself up to date. While it runs, it looks on [its own Releases page](https://github.com/RH-J3/vice-versa-app/releases)
+for a newer version: a few seconds after it starts, then once an hour. When there is one, a yellow **Update** button
+shows up. Press it to see what is new, and once more to put it in. The save you have open, edits you haven't saved yet,
+your backups and your settings stay. Only files that changed are downloaded, so it usually takes a few seconds, and an
+update that only changes the page doesn't even restart the app.
+
+- Nothing goes in without your press, unless you turn on **Update automatically** in the update window. To stop the
+  looking, turn off **Say when a new version is out** there; **Check for updates** in the Menu, under Settings and help,
+  still works.
+- A version that doesn't work on your computer is left by itself, and the one before it runs again. **Go back to the
+  previous version** in the update window does the same by hand.
+- An update is kept in the app's data folder, next to your settings. The folder you unzipped stays as it was.
+- The look is a plain request to github.com. GitHub sees your IP address, as with any visit; nothing about you, your
+  console or your saves is sent. The files come from there too, over HTTPS, and each has to match its checksum before
+  it is used. They aren't signed.
+- Downloads from before December 24, 2026 can't do this yet: get the app once more from the link below. A copy that
+  runs from source code doesn't look for updates.
+- Save Garage's own updates never go in: they would replace this app. Its changes arrive here with a new version. The
+  part about updates in Save Garage's README below is about the official app.
 
 ## Back up first
 
@@ -317,8 +339,8 @@ slider out of the save**.
   separate **Player model swap** (Tools & hair, Character glitches) that does change it; nobody has
   shown that working, and it may stop the save from loading. Use it only with a backup.
 - **The 3D view in Save Garage shows the character's own look.** The new look shows in the game once you save and load.
-- While another character's look is on, the Barber and Story hairstyles can't change the hair: put the own look back
-  first.
+- While another character's look is on, pick a hairstyle at the Barber to change the hair; a hair colour goes on with it.
+  Story hairstyles (Tools & hair) need the own look back first.
 - **Not tested by us on a PS5 yet.** The game may not show the look, or may show it broken (no face, or the wrong skin).
   If that happens, put the own look back. Report what you see on the [Discord](https://discord.gg/savegarage) or in an
   [issue](https://github.com/NotHGM/save-garage/issues/new/choose).

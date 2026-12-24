@@ -394,19 +394,24 @@ class Endpoints(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/update/install')[1]['error'], 'not_installable')
 
     def test_skip_setting(self):
+        # EXTRAS: this app's own updates (extras_live.py), with settings of their own: Save Garage reads the same config.json
+        import extras_live
+        live = mock.patch.object(self.app, 'UPDATER', extras_live.Live(CURRENT, self.td.name, config=lambda: self.app.CFG))
+        live.start()
+        self.addCleanup(live.stop)
         status, state = self.request('POST', '/api/update/settings', {'skip': NEXT})
         self.assertEqual((status, state['skip']), (200, NEXT))
-        self.assertEqual(self.config(), {'skipVersion': NEXT})
-        self.assertEqual(self.u.skip, NEXT)
+        self.assertEqual(self.config(), {'liveSkip': NEXT})
+        self.assertEqual(self.app.UPDATER.skip(), NEXT)
         status, state = self.request('POST', '/api/update/settings', {'skip': None})
         self.assertEqual((status, state['skip']), (200, None))
         self.assertEqual(self.config(), {})
         status, state = self.request('POST', '/api/update/settings', {'auto': True, 'skip': NEXT})
         self.assertEqual((state['auto'], state['skip']), (True, NEXT))
-        self.assertEqual(self.config(), {'skipVersion': NEXT, 'autoUpdate': True})
+        self.assertEqual(self.config(), {'liveSkip': NEXT, 'liveAuto': True})
         for bad in ({'skip': '1.49'}, {'skip': '../../x'}, {'skip': 149}, {'auto': 'yes'}, {}):
             self.assertEqual(self.request('POST', '/api/update/settings', bad)[1]['error'], 'bad_request', bad)
-        self.assertEqual(self.config(), {'skipVersion': NEXT, 'autoUpdate': True})
+        self.assertEqual(self.config(), {'liveSkip': NEXT, 'liveAuto': True})
 
 
 if __name__ == '__main__':

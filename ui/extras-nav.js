@@ -211,8 +211,9 @@
     b.classList.toggle('vm-about', !!cur?.about);
     b.classList.toggle('vm-studio', tabNow() === 'garage' && H().S.ga?.sub === 'merge');
     if (!rows.length) b.classList.remove('vm-detail');
-    // the outfit wall and the hair card are the page itself: on a phone they open at once, with the list a step back
-    else if (fresh && $('[data-closet]', p)) { fresh = false; b.classList.add('vm-detail'); }
+    // the outfit wall and the hair card are the page itself: on a phone they open at once, with the list a step back.
+    // So does a page with a card that says a face is gone: behind the list nobody would find its button
+    else if (fresh && ($('[data-closet]', p) || $$('.cl-mend', p).some(e => !e.closest('[data-vm-off]')))) { fresh = false; b.classList.add('vm-detail'); }
     duo();
     draw();
   }

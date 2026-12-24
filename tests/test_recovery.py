@@ -503,7 +503,7 @@ class StaleSelectionTests(unittest.TestCase):
             status, answer = post('/api/update/check')
         self.assertEqual(status, 200)
         self.assertIn('status', answer)
-        check.assert_not_called()   # EXTRAS: this unofficial copy never fetches official Save Garage updates (engine/app.py)
+        check.assert_called_once()  # EXTRAS: this app's own updates (extras_live.py), never Save Garage's
 
     def test_a_save_that_is_not_there_any_more(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(app, 'DATA', Path(folder)), patch.dict(app.STATE, self.OPEN):

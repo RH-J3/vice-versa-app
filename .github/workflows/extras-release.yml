@@ -1,21 +1,26 @@
 # EXTRAS: builds Vice Versa's release files the way Save Garage builds its own (scripts/package_release.sh, through
-# extras-tools/package_vv.sh): Windows x64 zip, macOS zip, Linux tar.gz and SHA256SUMS.txt, on the "vice-versa-latest"
-# release. PS5 and Xbox work as in Save Garage.
+# extras-tools/package_vv.sh): Windows x64 zip, macOS zip and Linux tar.gz, and the Windows app. PS5 and Xbox work as in
+# Save Garage. Every one of them is started and goes through extras-tools/live_try.py. Only when all of them pass, and
+# only on main, they go on the "vice-versa-latest" release, and the same version goes out as a live update for the
+# downloads that are already out there (the "vice-versa-live" release, engine/extras_live.py). Started by hand on another
+# branch, it builds and tries everything and puts nothing out.
 name: Vice Versa release
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: vice-versa-release
+  group: vice-versa-release-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the build number is the number of commits (extras-tools/live_pack.py)
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -25,11 +30,15 @@ jobs:
           rustup target add x86_64-pc-windows-gnu
           bash extras-tools/vvcore/build.sh windows
           python3 -c "import sys; sys.path.insert(0, 'engine'); import extras_native as n; assert n.install(), 'vvcore did not load'"
-      - name: Keep vvcore.dll for the Windows app
+      - name: The build stamp
+        run: python3 extras-tools/live_pack.py stamp
+      - name: Keep vvcore.dll and the stamp for the Windows app
         uses: actions/upload-artifact@v4
         with:
-          name: vvcore
-          path: engine/native/vvcore.dll
+          name: for-windows
+          path: |
+            engine/native/vvcore.dll
+            engine/live-build.json
           retention-days: 1
       - name: Build Windows, macOS and Linux packages
         run: bash extras-tools/package_vv.sh
@@ -41,29 +50,49 @@ jobs:
           curl -sf http://127.0.0.1:7283/extras-main.js > /dev/null
           curl -sf http://127.0.0.1:7283/ | grep -q '<title>Vice Versa'
           kill %1 || true
-      - name: Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          V=$(python3 -c "import re; print(re.search(r\"VERSION = '([^']+)'\", open('engine/app.py').read()).group(1))")
-          gh release delete vice-versa-latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create vice-versa-latest build_out/release/* --latest --target "$GITHUB_SHA" \
-            --title "Vice Versa (based on Save Garage $V)" \
-            --notes "Unofficial, modified version of Save Garage by NotHGM (https://github.com/NotHGM/save-garage). PS5 and Xbox, as in Save Garage. Windows (easiest): download ViceVersa-<version>-windows-app.zip, unzip, open the ViceVersa folder, double-click ViceVersa.exe. Or the windows-x64 zip: unzip, double-click Start Vice Versa.bat. macOS: unzip, double-click Start Vice Versa.command. Linux: untar, run ./SaveGarage --open. Built from $GITHUB_SHA."
-  windows-exe:
-    # EXTRAS: a Windows app to double-click (ViceVersa.exe), built the way scripts/build_windows.bat builds Save Garage's,
-    # added to the same release after the packages above.
+      - name: Live updates (Linux build)
+        run: python3 extras-tools/live_try.py "$PWD/build_out/dist/SaveGarage/SaveGarage"
+      - name: Keep the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: build_out/release
+          retention-days: 3
+  macos:
+    # the macOS zip on a Mac, with the Python and the packages it sets up for itself at its first start
     needs: build
-    runs-on: windows-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          name: vvcore
-          path: engine/native
+          name: packages
+          path: build_out/release
+      - name: Live updates
+        run: |
+          mkdir build_out/mac && unzip -q build_out/release/*-macos.zip -d build_out/mac
+          python3 extras-tools/live_try.py bash "$PWD/build_out/mac/ViceVersa/Start Vice Versa.command"
+  windows-exe:
+    # EXTRAS: a Windows app to double-click (ViceVersa.exe), built the way scripts/build_windows.bat builds Save Garage's.
+    # The Windows zip from above is tried here too.
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: for-windows
+          path: engine
       - name: Install
         run: python -m pip install -r requirements.txt pyinstaller
       - name: Build
@@ -75,7 +104,7 @@ jobs:
             --distpath "%ROOT%\build_out\dist" --workpath "%ROOT%\build_out\work" --specpath "%ROOT%\build_out" ^
             --paths "%ROOT%\engine" ^
             --add-data "%ROOT%\vendor;vendor" --add-data "%ROOT%\ui;ui" --add-data "%ROOT%\engine\native;native" --add-data "%ROOT%\engine\workers;engine\workers" ^
-            --add-data "%ROOT%\engine\xbox_cloud\windows;xbox_cloud/windows" --add-data "%ROOT%\engine\bodysliders.json;." --add-data "%ROOT%\engine\npcclothes.json;." ^
+            --add-data "%ROOT%\engine\xbox_cloud\windows;xbox_cloud/windows" --add-data "%ROOT%\engine\bodysliders.json;." --add-data "%ROOT%\engine\npcclothes.json;." --add-data "%ROOT%\engine\live-build.json;engine" ^
             --add-data "%ROOT%\NOTICE;." --add-data "%ROOT%\LICENSE;." --add-data "%ROOT%\CREDITS.md;." --add-data "%ROOT%\README.md;." ^
             --hidden-import app --hidden-import money --hidden-import garlic --hidden-import savedit --hidden-import statnames ^
             --hidden-import extras_layer --hidden-import extras_cooldowns --hidden-import extras_temper --hidden-import extras_vault --hidden-import extras_scout ^
@@ -102,17 +131,66 @@ jobs:
           $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:7283/studio-next.html"
           if ($r.StatusCode -ne 200) { throw "studio-next.html $($r.StatusCode)" }
           Stop-Process -Id $p.Id -Force
-      - name: Zip and upload
+      - name: Live updates (the app)
+        run: python extras-tools/live_try.py "$PWD\build_out\dist\ViceVersa\ViceVersa.exe"
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: build_out/release
+      - name: Live updates (the zip's launcher)
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-Item build_out\release\*-windows-x64.zip) build_out\zip
+          python extras-tools/live_try.py cmd /c "$PWD\build_out\zip\ViceVersa\Start Vice Versa.bat"
+      - name: Zip it
+        shell: pwsh
         run: |
           $v = [regex]::Match((Get-Content engine\app.py -Raw), "VERSION = '([^']+)'").Groups[1].Value
-          $z = "ViceVersa-$v-windows-app.zip"
-          Compress-Archive -Path build_out\dist\ViceVersa -DestinationPath $z
-          gh release upload vice-versa-latest $z --clobber
-          gh release download vice-versa-latest --pattern SHA256SUMS.txt --clobber
-          $h = (Get-FileHash $z -Algorithm SHA256).Hash.ToLower()
-          $s = (Get-Content SHA256SUMS.txt -Raw).TrimEnd() + "`n$h  $z`n"
-          [IO.File]::WriteAllText("$PWD\SHA256SUMS.txt", $s)
-          gh release upload vice-versa-latest SHA256SUMS.txt --clobber
+          New-Item -ItemType Directory build_out\app | Out-Null
+          Compress-Archive -Path build_out\dist\ViceVersa -DestinationPath "build_out\app\ViceVersa-$v-windows-app.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app
+          path: build_out/app
+          retention-days: 3
+  publish:
+    needs: [build, macos, windows-exe]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{packages,windows-app}'
+          merge-multiple: true
+          path: build_out/release
+      - name: The live update's files
+        run: |
+          python3 extras-tools/live_pack.py stamp
+          python3 extras-tools/live_pack.py pack build_out/live
+      - name: The download
+        run: |
+          (cd build_out/release && rm -f SHA256SUMS.txt && sha256sum ViceVersa-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          V=$(python3 -c "import re; print(re.search(r\"VERSION = '([^']+)'\", open('engine/app.py').read()).group(1))")
+          gh release delete vice-versa-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create vice-versa-latest build_out/release/* --latest --target "$GITHUB_SHA" \
+            --title "Vice Versa (based on Save Garage $V)" \
+            --notes "Unofficial, modified version of Save Garage by NotHGM (https://github.com/NotHGM/save-garage). PS5 and Xbox, as in Save Garage. Windows (easiest): download ViceVersa-<version>-windows-app.zip, unzip, open the ViceVersa folder, double-click ViceVersa.exe. Or the windows-x64 zip: unzip, double-click Start Vice Versa.bat. macOS: unzip, double-click Start Vice Versa.command. Linux: untar, run ./SaveGarage --open. After that the app shows an Update button when something new is out. Built from $GITHUB_SHA."
+      - name: The live update, head.json last
+        # A release of its own, a prerelease, so "Latest" stays the download. The files of the last three versions stay,
+        # for a copy that is fetching one right now.
+        run: |
+          gh release view vice-versa-live > /dev/null 2>&1 || gh release create vice-versa-live --prerelease --target "$GITHUB_SHA" \
+            --title "Vice Versa live updates" \
+            --notes "The files a running Vice Versa brings itself up to date with. Nothing to download by hand: get the app from the release named vice-versa-latest."
+          gh release upload vice-versa-live build_out/live/files-*.zip build_out/live/list-*.json.gz --clobber
+          gh release upload vice-versa-live build_out/live/head.json --clobber
+          gh release view vice-versa-live --json assets --jq '.assets[].name' | grep -E '^(files|list)-[0-9]+\.' | sort -t- -k2 -rn | tail -n +7 \
+            | while read -r f; do gh release delete-asset vice-versa-live "$f" --yes; done

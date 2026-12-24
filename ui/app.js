@@ -733,7 +733,10 @@
     disk: 'the update couldn’t be saved on this computer', install_failed: 'the new version couldn’t be put in place',
     start_failed: 'the new version didn’t start', internal: 'something went wrong',
     tls_revocation_check: 'Windows couldn’t check the download’s security certificate (a firewall, antivirus or network blocked the check)'};
-  const RELEASES = 'https://github.com/NotHGM/save-garage/releases';
+  // EXTRAS (extras_live.py): the updates are this app's own newer builds, and its release page comes with the state; a copy
+  // that runs from source code looks for none, so nothing about updates shows there
+  const updPage = u => (typeof u?.notes === 'string' && /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/releases$/.test(u.notes) ? u.notes : '');
+  const updNone = u => !u || (u.live && u.why === 'checkout');
   // 1.59.0: GarlicSaves allows so many sign-in codes an hour per network (garlicsaves.com/api/docs: 20 per IP), so a
   // 429 to the code request is about the network, not the sign-in's own jobs (RATE_LIMITED is about those)
   const SIGNIN_LIMITED = 'GarlicSaves is limiting sign-in requests from your network right now. If you’re on a VPN or shared Wi-Fi, others on it count too.';
@@ -2348,11 +2351,12 @@
   function renderUpdate() {
     const box = $('#update'), u = S.state?.update;
     renderUpdatePill(u);
-    if (!u) { setHidden(box, true); return; }    // a Save Garage from before 1.30.0, or the savegarage.dev demo
+    window.SGLive?.draw(updNone(u) || window.SG_DEMO ? null : u, updNews(u));
+    if (updNone(u)) { setHidden(box, true); return; }    // a Save Garage from before 1.30.0, the savegarage.dev demo, or source code
     updFollow(u);
     updRender();
     updMaybePrompt(u);
-    const link = typeof u.notes === 'string' && u.notes.startsWith(RELEASES + '/') ? u.notes : RELEASES;
+    const link = updPage(u);
     const pct = u.status === 'downloading' && u.total > 0 && u.progress >= 0 ? Math.min(100, Math.floor(100 * u.progress / u.total)) : null;
     const [dot, text] = S.restarting || u.restarting ? ['wait', 'Restarting Save Garage…']
       : u.status === 'checking' ? ['wait', 'Checking for updates…']
@@ -2369,7 +2373,7 @@
     const actions = [
       u.status === 'ready' && !restarting ? `<button class="btn small primary" type="button" data-act="update-restart" ${u.canRestart && !busy ? '' : 'disabled'}${busy ? ` title="${esc(ERR.busy)}"` : ''}>Restart now</button>` : '',
       u.action === 'install' && !restarting ? `<button class="btn small primary" type="button" data-act="update-open">Update to ${esc(u.latest)}</button>` : '',
-      u.action === 'download' ? `<a class="link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Download it</a>`
+      !link ? '' : u.action === 'download' ? `<a class="link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Download it</a>`
         : `<a class="link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Release notes</a>`,
       updIsNew(u) ? `<button class="link" type="button" data-act="update-open">What’s new</button>` : '',
       `<button class="link" type="button" data-act="update-check" ${['checking', 'downloading'].includes(u.status) || restarting ? 'disabled' : ''}>Check for updates</button>`,
@@ -2384,8 +2388,8 @@
   function renderUpdatePill(u) {
     const pill = $('#update-pill');
     if (!pill) return;
-    if (!u || window.SG_DEMO) { setHidden(pill, true); return; }
-    const isNew = updIsNew(u) && u.latest !== u.skip && !(S.restarting || u.restarting);
+    if (updNone(u) || window.SG_DEMO) { setHidden(pill, true); return; }
+    const isNew = updNews(u) && !(S.restarting || u.restarting);
     const label = isNew ? 'Update available' : `v${u.current}`;
     const aria = isNew ? `Update available: Save Garage ${u.latest}` : `Save Garage ${u.current}. Check for updates`;
     // the button's name starts with what it shows (WCAG 2.5.3): the version, then what it does, for screen readers
@@ -7476,11 +7480,11 @@
   // the hair the save will hold: the Barber's picks, else what the looks hold now
   function cloHair(who) {
     const f = cloFile(), R = S.items[f]?.barber, c = R?.characters?.find(x => x.key === who);
-    if (!c || c.problem) return null;
+    if (!c || c.problem && !c.bald) return null;             // EXTRAS (bbBlock)
     const picks = draftOf(f).barber?.[who] || {}, kinds = {};
     for (const k of BB_KINDS[who]) {
-      const cur = c.current?.[k], offer = R.offer?.[who]?.[k] || [], held = cur && offer.find(x => x.id === cur.id || x.wears === cur.id);
-      const block = k === 'colour' && c.lookHair && !c.lookHair.recolour && !picks.style ? ERR.save_barber_look_hair : '';
+      const cur = c.current?.[k], offer = R.offer?.[who]?.[k] || [], held = bbHeld(offer, cur);
+      const block = bbBlock(c, k, picks);
       if (!offer.length && !cur) continue;
       kinds[k] = {pick: picks[k] || '', block, now: cur ? {id: held?.id || cur.id, name: held?.name || cur.name || (cur.look ? T('Hair from another character’s look') : '')} : null,
         list: offer.map(x => ({id: x.id, name: x.name, source: x.source, model: x.model || '', flat: ['style', 'beard'].includes(k) && !!S.models3d?.manifest && !w3dItem(who, x.model), sw: R.swatches?.[x.id] || null}))};
@@ -7533,8 +7537,8 @@
       setSlot: (who, slot, v) => { if (v.startsWith('unpick:')) onOutfits('of-unpick', {dataset: {who, id: v.slice(7)}}); else onOutfitSlot({dataset: {ofSlot: `${who}|${slot}`}, value: v}); },
       share: (how, who, slot) => onShare(how === 'file' ? 'osh-file' : 'osh-copy', {dataset: {key: `ofs:${who}:${slot}`}, closest: () => null}),
       edit: (who, slot) => oeOpen(cloFile(), who, slot),
-      pickHair: (who, kind, id) => { const f = cloFile(), d = draftOf(f); if (id) { bbSetPick(f, who, kind, id); return; }
-        if (d.barber?.[who]) { delete d.barber[who][kind]; if (!Object.keys(d.barber[who]).length) delete d.barber[who]; if (!bbCount(d.barber)) delete d.barber; } },
+      pickHair: (who, kind, id) => { const f = cloFile(); if (id) { bbSetPick(f, who, kind, id); return; }
+        bbDrop(f, who, kind); },
       expOn: () => { S.wd.exp = true; try { localStorage.setItem(WD_EXP, '1'); } catch { /* this page only */ } },
       redraw: () => wdRender(true)};
   }
@@ -10581,7 +10585,7 @@
     const picked = Object.values(draftOf(s.file).tattoos || {}).filter(p => p.owner === who).length;
     const allBar = `<div class="mm-pe-foot tt-all">${ttAllOffBtn(s.file, who)}
         ${picked ? `<button type="button" class="btn small quiet" data-act="wd-tt-all">${esc(`Undo ${nf.format(picked)} tattoo picks`)}</button>` : ''} ${PM_BADGE}</div>`;
-    return head + intro + how + tools + ttLookNote(s.file, who) + allBar + `<div id="tt-items">${ttList(s, who)}</div>` + ttOtherList(s, who);
+    return head + intro + how + clMendAlong(s, who, wdExp()) + tools + ttLookNote(s.file, who) + allBar + `<div id="tt-items">${ttList(s, who)}</div>` + ttOtherList(s, who);
   }
   function onTattoo(el) {
     const s = slotOf(S.slot);
@@ -10634,6 +10638,22 @@
     if (!ok(a)) return `<span class="bb-sw is-none" aria-hidden="true"></span>`;
     return `<span class="bb-sw" aria-hidden="true" style="background:${ok(b) ? `linear-gradient(135deg, ${a} 0 50%, ${b} 50% 100%)` : a}"></span>`;
   }
+  // EXTRAS (engine/hairsets.py): the offer a look wears now: its own entry, else the one worn as this piece (a set with a
+  // band only with its band, which the engine reads)
+  const bbHeld = (list, cur) => (cur && (list.find(x => x.id === cur.id) || list.find(x => x.wears === cur.id && !x.with))) || null;
+  // why nothing of a kind can be picked yet; '' when it can. EXTRAS (barber.py _bald): a look without hair takes a
+  // hairstyle first
+  const BB_BALD = 'Pick a hairstyle first. There is no hair in this look yet.';
+  const bbBlock = (c, kind, picks) => kind === 'style' || picks?.style ? '' : c.bald ? BB_BALD
+    : kind === 'colour' && c.lookHair && !c.lookHair.recolour ? ERR.save_barber_look_hair : '';
+  // a pick taken back; without its hairstyle a look with no hair can't keep the others
+  function bbDrop(file, who, kind) {
+    const d = draftOf(file);
+    if (!d.barber?.[who]) return;
+    delete d.barber[who][kind];
+    if (!Object.keys(d.barber[who]).length || kind === 'style' && S.items[file]?.barber?.characters?.find(x => x.key === who)?.bald) delete d.barber[who];
+    if (!bbCount(d.barber)) delete d.barber;
+  }
   function bbSection(s, who, kind, R, c, on) {
     const W = S.wd, d = draftOf(s.file), pick = d.barber?.[who]?.[kind] || '', cur = c.current?.[kind];
     const list = R.offer?.[who]?.[kind] || [];
@@ -10646,14 +10666,15 @@
     const radio = (id, checked) => `<input type="radio" class="sg-radio" name="bb-${who}-${kind}" data-bb="${kind}" data-bb-who="${who}" data-bb-id="${esc(id)}" ${checked ? 'checked' : ''} ${on ? '' : 'disabled'}>`;
     const srcTag = x => x.source === 'barber' ? `<span class="bb-src is-barber">${esc('Barber')}</span>`
       : x.source === 'npc' ? `<span class="bb-src is-npc">${esc('Other characters')}</span>` : `<span class="bb-src is-story">${esc('Story')}</span>`;
-    const isNow = x => cur && (cur.id === x.wears || cur.id === x.id);
+    const held = bbHeld(list, cur), isNow = x => x === held;
     // 1.61.0 (#400): the hair of an NPC swap look whose colour no barber sells can't take a barber colour, unless a
     // barber hairstyle is picked with it (engine barber.py HAIR FROM A CHARACTER LOOK)
-    const lookHair = kind === 'colour' && c.lookHair && !c.lookHair.recolour && !d.barber?.[who]?.style;
+    const block = bbBlock(c, kind, d.barber?.[who]), lookHair = !!block;
+    if (block) on = false;
     if (kind === 'colour' || kind === 'beardColour') {
       const opts = lookHair ? '' : list.map(x => `<li><label class="bb-col${pick === x.id ? ' on' : ''}">${radio(x.id, pick === x.id)}${bbSwatch(R, x.id)}<span class="bb-col-nm"${x.source === 'barber' ? ' data-no-i18n' : ''}>${esc(x.name)}</span>${isNow(x) ? `<span class="sub">${esc('Has it now')}</span>` : ''}${x.source === 'story' ? srcTag(x) : ''}</label></li>`).join('');
       return `<section class="group bb-sec" aria-labelledby="bb-h-${kind}"><div class="section-head"><h3 id="bb-h-${kind}">${esc(BB_HEAD[kind])}</h3></div>${now}
-        ${lookHair ? `<p class="note">${esc(ERR.save_barber_look_hair)}</p>` : ''}
+        ${block ? `<p class="note">${esc(block)}</p>` : ''}
         <ul class="bb-cols" aria-labelledby="bb-h-${kind}"><li><label class="bb-col is-keep${pick ? '' : ' on'}">${radio('', !pick)}<span class="bb-sw is-keep" aria-hidden="true">${ic('restore')}</span><span class="bb-col-nm">${esc(keepLbl)}</span></label></li>${opts}</ul>
         ${lookHair ? '' : '<p class="note">The swatches are close to the game’s colours, not exact.</p>'}
         ${kind === 'beardColour' ? '<p class="note">These are the five beard colours the barber sells. The game writes each as its own beard colour and four matching shades, copied here from game saves.</p>' : ''}</section>`;
@@ -10683,7 +10704,8 @@
     const tools = kind !== 'style' ? '' : `<div class="bb-tools"><div class="wd-mode-bar" role="group" aria-label="${esc(T('Where it comes from'))}">${pill('all', 'All', list.length)}${pill('barber', 'Barber', nB)}${pill('story', 'Story', nS)}${nN ? pill('npc', 'Other characters', nN) : ''}</div>
         <div class="finder wd-tools"><span class="search">${ic('search')}<input type="search" placeholder="Search hairstyles" aria-label="Search hairstyles" value="${esc(W.bbQ || '')}" data-bb-q autocomplete="off" spellcheck="false"></span></div></div>`;
     const more = total > lim ? `<div class="row"><button type="button" class="btn small quiet" data-act="bb-more">${esc(`Show more (${nf.format(total - lim)} left)`)}</button></div>` : '';
-    const extra = (kind === 'beard' ? `<p class="note">${esc(`The barber sells ${nf.format(R.beardsSold || 0)} beards. ${nf.format(R.beardsOffered || 0)} are here: for the others, the piece the game wears in his looks isn’t known yet.`)}</p>` : '')
+    const extra = (block ? `<p class="note">${esc(block)}</p>` : '')
+      + (kind === 'beard' ? `<p class="note">${esc(`The barber sells ${nf.format(R.beardsSold || 0)} beards. ${nf.format(R.beardsOffered || 0)} are here: for the others, the piece the game wears in his looks isn’t known yet.`)}</p>` : '')
       // 1.57.0: other characters' long straight hair for Lucia (engine storyhair.NPC_STYLES), and the way in for a code
       + (kind === 'style' && nN && (src === 'all' || src === 'npc') ? `<p class="note">${riskTag('experimental')} ${esc('Other characters: long straight hair other characters wear in the game. No player’s save has held one, so the game may swap it for her own hair after a load. Keep a backup of your save.')}</p>` : '')
       + (kind === 'style' ? `<p class="note"><button type="button" class="link" data-act="ic-open">${esc('Have a hair code? Add by item code')}</button></p>` : '');
@@ -10700,7 +10722,7 @@
         <p>A story style for Lucia also takes her barber hairstyle out of her inventory, as the game does when the story gives her one. Pick a barber style here or at a salon to get one back.</p>
         <p>Not tested on a PS5 yet. After loading the save, check the hair, save in the game, load again, and visit a barber once to check it still works. Keep a backup of your save.</p>`);
     if (!R || !c) return intro + `<div class="callout">${esc('The Barber can’t read this save.')}</div>`;
-    if (c.problem) return intro + how + wd3Problem({title: who === 'jason' ? 'Jason’s hair can’t be changed in this save' : 'Lucia’s hair can’t be changed in this save',
+    if (c.problem && !c.bald) return intro + how + wd3Problem({title: who === 'jason' ? 'Jason’s hair can’t be changed in this save' : 'Lucia’s hair can’t be changed in this save',
       what: esc(ERR['save_' + c.problem] || ERR.save_barber_layout), fix: esc(/^barber_look_/.test(c.problem)
         ? (who === 'jason' ? 'Put Jason’s own look back in NPC swap, then try again.' : 'Put Lucia’s own look back in NPC swap, then try again.')
         : 'Load a save the game wrote after the prologue, then try again.')})
@@ -10728,7 +10750,9 @@
     // 1.60.0 (piercings): more of the shop's face piercings than a player buys can come on her face with a hair change
     const pierce = who === 'lucia' ? clPierceHtml(c) : '';
     const lists = BB_KINDS[who].map(k => bbSection(s, who, k, R, c, on)).join('');
-    return intro + how + head + beardFix + several + pierce + skipped + doubled + story + (CLO.failed ? lists : `<div data-closet="hair"></div>${wd3Fold('cloHair', 'Everything as a list', lists, 'clo-list-fold')}`)
+    // EXTRAS: a lost face comes back with a pick (clMendAlong), and a look without hair takes a hairstyle
+    const calm = clMendAlong(s, who, on) + (c.bald ? `<p class="note">${esc('There is no hair in this look. Pick a hairstyle and it goes on.')}</p>` : '');
+    return intro + how + head + calm + beardFix + several + pierce + skipped + doubled + story + (CLO.failed ? lists : `<div data-closet="hair"></div>${wd3Fold('cloHair', 'Everything as a list', lists, 'clo-list-fold')}`)
       + `<p class="note">${esc('After loading the save, check the hair, save in the game, load again, and visit a barber once to check it still works.')}</p>`
       + `<div class="nl-stage">${wdNailsStage(s, who)}</div>`;
   }
@@ -10827,14 +10851,10 @@
   function onBarber(el) {
     const s = slotOf(S.slot);
     if (!s) return;
-    const d = draftOf(s.file), who = el.dataset.bbWho, kind = el.dataset.bb, id = el.dataset.bbId;
+    const who = el.dataset.bbWho, kind = el.dataset.bb, id = el.dataset.bbId;
     if (!BB_KINDS[who]?.includes(kind)) return;
     if (id) bbSetPick(s.file, who, kind, id);
-    else if (d.barber?.[who]) {
-      delete d.barber[who][kind];
-      if (!Object.keys(d.barber[who]).length) delete d.barber[who];
-      if (!bbCount(d.barber)) delete d.barber;
-    }
+    else bbDrop(s.file, who, kind);
     wdRender(true);
     $(`[data-bb="${CSS.escape(kind)}"][data-bb-who="${CSS.escape(who)}"][data-bb-id="${CSS.escape(id || '')}"]`)?.focus({preventScroll: true});
   }
@@ -10873,7 +10893,7 @@
     const d = draftOf(s.file), on = wdExp() || !!eyeCount(d.eyeColour);
     const head = `<div class="bb-head">${riskTag('experimental')}${on ? '' : `<p class="note">${esc(WD_EXP_GO)}</p>`}</div>`;
     if (!c.on) return intro + head + `<p class="note">${esc('No eye colour to change on this character in this save.')}</p>`;
-    return intro + head + eyeSection(s, who, R, c, on)
+    return intro + head + clMendAlong(s, who, on) + eyeSection(s, who, R, c, on)
       + `<p class="note">${esc('Eye colour is experimental and not tested on a console in Save Garage yet, so it may not show in the game. Keep a backup of your save.')}</p>`;
   }
   function onEyes(el) {
@@ -11396,8 +11416,8 @@
   const clCount = x => Object.keys(clEdit(x)).length;
   const clStaged = (file, who) => clEdit(draftOf(file).charLooks)[who] ? 1 : 0;
   const CL_NOW = {
-    lucia: {own: 'Lucia’s look now: her own.', mixed: 'Lucia’s look now: a mix of looks.', unlisted: 'Lucia’s look now: someone who isn’t on the list.', stripped: 'Lucia’s look now: no face in this save.'},
-    jason: {own: 'Jason’s look now: his own.', mixed: 'Jason’s look now: a mix of looks.', unlisted: 'Jason’s look now: someone who isn’t on the list.', stripped: 'Jason’s look now: no face in this save.'}};
+    lucia: {own: 'Lucia’s look now: her own.', mixed: 'Lucia’s look now: a mix of looks.', unlisted: 'Lucia’s look now: someone who isn’t on the list.', stripped: 'Lucia’s look now: her face is missing.'},
+    jason: {own: 'Jason’s look now: his own.', mixed: 'Jason’s look now: a mix of looks.', unlisted: 'Jason’s look now: someone who isn’t on the list.', stripped: 'Jason’s look now: his face is missing.'}};
   // EXTRAS: the save holds the face of someone no look here has (engine/lookkits.py): put on with another tool, or from a
   // newer list. It used to read as a face the game had taken away, with no way on from there
   const clUnlisted = (c, who) => c?.now !== 'unlisted' || c.mend ? '' : `<div class="callout info cl-unlisted" role="note"><span>${esc(who === 'jason'
@@ -11406,42 +11426,45 @@
   // EXTRAS (engine/lookmend.py; read()'s 'mend'): what the page can put right in a save's look, each with its button:
   // 'face': the game took the face out (it does when it can't draw the person a look put on); 'part': out of one of the
   // places it keeps the look in, so a new look changed the clothes and nothing else; 'drawing': the save has nothing to
-  // draw the person with, which is how the first two start. The pick is d.charLooks[who] = {repair: 'face' | 'drawing'}
+  // draw the person with, which is how the first two start. The pick is d.charLooks[who] = {repair: 'face' | 'drawing'}.
+  // Nobody has to press it: every other edit of that character's look brings it along (clFaced), and the page works as
+  // on any save, with one line that says so
   const CL_MEND = {
     lucia: {
-      face: {title: 'The game took Lucia’s face out of this save', what: 'The game does this when it can’t draw the person she was swapped to. Her hair, make-up and clothes are still here.',
-        fix: 'Put her face back, then save your edits. Or pick anyone from the list: that brings a face too.', go: 'Put Lucia’s face back', wait: 'Lucia’s face goes back when you save.', done: 'Lucia’s face is back in the save.'},
-      part: {title: 'Part of Lucia’s look lost its face', what: 'The game keeps her look in more than one place, and one of them has no face any more. A new look can then change her clothes and nothing else.',
-        fix: 'Mend it here, then save your edits. Or pick anyone from the list: that mends it too.', go: 'Mend Lucia’s look', wait: 'Lucia’s look is mended when you save.', done: 'Lucia’s look is whole again in the save.'},
-      drawing: {title: 'The game may not show the person Lucia is now', what: 'The save has nothing to draw them with. The game can then show no face, and take it out of the save the next time it saves.',
-        fix: 'Add what the game needs, then save your edits. Or pick anyone from the list to take their place.', go: 'Add what the game needs', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}},
+      face: {say: 'Lucia’s face comes back with your next edit here.', go: 'Put it back now', wait: 'Lucia’s face goes back when you save.', done: 'Lucia’s face is back in the save.'},
+      part: {say: 'One copy of Lucia’s look has no face. It gets it back with your next edit here.', go: 'Mend it now', wait: 'Lucia’s look is mended when you save.', done: 'Lucia’s look is whole again in the save.'},
+      drawing: {say: 'The save doesn’t hold all the game needs to draw this person. The rest goes in with your next edit here.', go: 'Add it now', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}},
     jason: {
-      face: {title: 'The game took Jason’s face out of this save', what: 'The game does this when it can’t draw the person he was swapped to. His hair, beard and clothes are still here.',
-        fix: 'Put his face back, then save your edits. Or pick anyone from the list: that brings a face too.', go: 'Put Jason’s face back', wait: 'Jason’s face goes back when you save.', done: 'Jason’s face is back in the save.'},
-      part: {title: 'Part of Jason’s look lost its face', what: 'The game keeps his look in more than one place, and one of them has no face any more. A new look can then change his clothes and nothing else.',
-        fix: 'Mend it here, then save your edits. Or pick anyone from the list: that mends it too.', go: 'Mend Jason’s look', wait: 'Jason’s look is mended when you save.', done: 'Jason’s look is whole again in the save.'},
-      drawing: {title: 'The game may not show the person Jason is now', what: 'The save has nothing to draw them with. The game can then show no face, and take it out of the save the next time it saves.',
-        fix: 'Add what the game needs, then save your edits. Or pick anyone from the list to take their place.', go: 'Add what the game needs', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}}};
+      face: {say: 'Jason’s face comes back with your next edit here.', go: 'Put it back now', wait: 'Jason’s face goes back when you save.', done: 'Jason’s face is back in the save.'},
+      part: {say: 'One copy of Jason’s look has no face. It gets it back with your next edit here.', go: 'Mend it now', wait: 'Jason’s look is mended when you save.', done: 'Jason’s look is whole again in the save.'},
+      drawing: {say: 'The save doesn’t hold all the game needs to draw this person. The rest goes in with your next edit here.', go: 'Add it now', wait: 'What the game needs to draw them goes in when you save.', done: 'What the game needs to draw them is in the save.'}}};
   const clMendSay = (who, c, pick, wait) => CL_MEND[who][pick.repair === 'drawing' ? 'drawing' : c?.mend === 'part' ? 'part' : 'face'][wait ? 'wait' : 'done'];
   const clFaceless = c => c?.mend === 'face';
-  // a save without the face takes nothing else until it has one again: every other pick brings it along
-  const clFaced = (c, v) => (v && clFaceless(c) && !v.restore && !v.repair ? {...v, repair: 'face'} : v);
+  // what is missing comes along with any edit. (With the look of somebody else, only the face: that look has the rest)
+  const clFaced = (c, v) => (!v || !CL_MEND.lucia[c?.mend] || v.restore || v.repair || (v.preset && !clFaceless(c)) ? v
+    : {...v, repair: c.mend === 'drawing' ? 'drawing' : 'face'});
   // its button; for a lost face, the copy of the own look kept from before the swap when it still fits: that is whole
   function clMendGo(s, who, c, kind, on, pre) {
-    const kept = kind === 'face' && s && clKept(s.file, who) && clKb(s, who)?.match !== false;
-    return `<button type="button" class="btn small primary" data-act="${pre}-${kept ? 'restore' : 'repair'}" data-what="${kind === 'drawing' ? 'drawing' : 'face'}" data-who="${who}" ${on ? '' : 'disabled'}>${ic('restore')}<span>${esc(!kept ? CL_MEND[who][kind].go : who === 'jason' ? 'Put Jason’s own look back' : 'Put Lucia’s own look back')}</span></button>`;
+    const kept = on && kind === 'face' && s && clKept(s.file, who) && clKb(s, who)?.match !== false;     // that one is an Experimental option
+    return `<button type="button" class="btn small primary" data-act="${pre}-${kept ? 'restore' : 'repair'}" data-what="${kind === 'drawing' ? 'drawing' : 'face'}" data-who="${who}">${ic('restore')}<span>${esc(!kept ? CL_MEND[who][kind].go : who === 'jason' ? 'Put Jason’s own look back' : 'Put Lucia’s own look back')}</span></button>`;
   }
-  const CL_MEND_EXP = 'Turn on Experimental options at the top of this page first.';
   const CL_MEND_NEW = 'Experimental, not tested on a console yet. Keep a backup of your save.';
-  // the card, or what is picked; '' when there is nothing to mend or a look picked does it
+  // the line, or what is picked; '' when there is nothing to mend or a look picked does it
   function clMend(s, who, c, pick, on, pre) {
     if (pick?.repair && !pick.preset) {
+      if (pick.shape || pick.custom) return '';              // it goes with those; the cards at the top say so
       return `<div class="row cl-back cl-mended"><span class="of-srow-state is-on">${esc(clMendSay(who, c, pick, clPending(s, who)))}</span><button type="button" class="btn small quiet" data-act="${pre}-unpick" data-who="${who}">${esc('Remove pick')}</button></div>`;
     }
     const M = CL_MEND[who][c?.mend];
     if (!M || pick?.preset || pick?.restore) return '';
-    return `<div class="cl-mend">${wd3Problem({title: M.title, what: esc(M.what), fix: `${esc(M.fix)} ${esc(on ? CL_MEND_NEW : CL_MEND_EXP)}`, acts: clMendGo(s, who, c, c.mend, on, pre)})}</div>`;
+    return `<div class="cl-mend"><p>${esc(M.say)}</p>${clMendGo(s, who, c, c.mend, on, pre)}</div>`;
   }
+  // the pages of the hair, the tattoos and the eyes: a lost face comes back with an edit there as well (lookmend.first)
+  const clNamed = (d, who) => !!(d.barber?.[who] || d.storyHair?.[who] || d.eyeColour?.[who]
+    || Object.values(d.tattoos || {}).some(x => x?.owner === who));
+  const clAlong = (file, who) => !!CL_MEND.lucia[S.items[file]?.charLooks?.characters?.[who]?.mend];
+  const clMendAlong = (s, who, on) => !clAlong(s.file, who) || clNamed(draftOf(s.file), who) ? ''
+    : clMend(s, who, S.items[s.file].charLooks.characters[who], draftOf(s.file).charLooks?.[who], on, 'cl');
   // 1.60.0 (npcnow, GitHub #337): the "now" line and its warning say what the save holds as last written. GET /api/items
   // reads the save as downloaded (the edits always go onto it), so after Save edits "Lucia now: her own look" stayed,
   // and players took the write as failed. A save with saved edits is read again as written (GET /api/charlooks/now,
@@ -11774,16 +11797,20 @@
   const CL_NO_LOOK_TITLE = {lucia: 'Lucia’s face isn’t stored in this save', jason: 'Jason’s face isn’t stored in this save'};
   const CL_NO_LOOK_FIX = 'The reliable fix is to restore one of your earlier downloads or backups from before the swap. Open Earlier downloads on the Download step, pick a save from before it happened and send that one back: it still has the character’s face. If this is instead a new save from before you get past the prologue, play past the prologue, save in the game and download again. Save Garage can’t rebuild a face the game has already removed, and restoring an older save won’t make an invisible swap show in the game, which is the console’s own display.';
   const CL_PROBLEM_FIX = 'Load a save the game wrote after the prologue, then try again.';
+  const CL_FRESH = {lucia: 'Lucia’s look starts after the prologue', jason: 'Jason’s look starts after the prologue'};   // EXTRAS: a save that has none yet (read()'s 'fresh')
+  const CL_FRESH_WHAT = 'This save is from before the end of the prologue, and the game hasn’t stored a face in it yet. Nothing is wrong with it.';
+  const CL_FRESH_FIX = 'Play past the prologue, save in the game and download again.';
   const CL_NO_FACE_FIX = 'If you are past the prologue, the game has taken the face out: put it back with the button below, or send back an earlier download from before the swap. In a new save from before the end of the prologue there is no face yet: play past the prologue, save in the game and download again.';   // EXTRAS (clMend)
   // the problem card for the three looks panels (Character looks, NPC swap, Body sliders): the save's own message under
   // "What is wrong", and under "How to fix it" either the honest no_look recovery with an Earlier downloads button (when
   // the Download step is open), or the plain prologue line for every other looks problem.
   function clProblemCard(who, c, s, on, pre = 'cl') {
+    if (c?.fresh) return wd3Problem({title: CL_FRESH[who], what: esc(CL_FRESH_WHAT), fix: esc(CL_FRESH_FIX), acts: ''});   // EXTRAS
     const noLook = c?.problem === 'no_look', dl = noLook && available('download', S.state || {}), mend = noLook && clFaceless(c);   // EXTRAS: mend
     return wd3Problem({
       title: noLook ? CL_NO_LOOK_TITLE[who] : (who === 'jason' ? 'Jason’s look can’t be changed in this save' : 'Lucia’s look can’t be changed in this save'),
       what: esc(ERR['save_' + (c?.problem || 'looks_layout')] || ERR.save_looks_layout),
-      fix: esc(mend ? CL_NO_FACE_FIX : noLook ? CL_NO_LOOK_FIX : CL_PROBLEM_FIX) + (mend ? ` ${esc(on ? CL_MEND_NEW : CL_MEND_EXP)}` : ''),
+      fix: esc(mend ? CL_NO_FACE_FIX : noLook ? CL_NO_LOOK_FIX : CL_PROBLEM_FIX) + (mend ? ` ${esc(CL_MEND_NEW)}` : ''),
       acts: (mend ? clMendGo(s, who, c, 'face', on, pre) : '') + (dl ? `<button type="button" class="btn small ${mend ? 'quiet' : 'primary'}" data-act="pb-go" data-go="${esc(JSON.stringify({view: 'download', open: 'dlEarlier'}))}">${ic('restore')}<span>${esc('Earlier downloads')}</span></button>` : '')})
       + (c?.detail ? `<p class="note" data-no-i18n>${esc(c.problem + ': ' + c.detail)}</p>` : '');
   }
@@ -12090,7 +12117,7 @@
     }
     else if (a === 'cl-unpick') set(shapeNow ? {shape: shapeNow} : null);
     else if (a === 'cl-repair') {                            // EXTRAS (clMend)
-      if (!wdExp() || !c.mend) return;
+      if (!c.mend) return;                                   // needs no switch: every other edit of the look brings it along as it is
       set({repair: b.dataset.what === 'drawing' ? 'drawing' : 'face'});
     }
     else if (a === 'cl-sl-x' || a === 'cl-sl-clear') {       // one slider, or all of them, back to what the save holds / taken out of the save
@@ -12477,6 +12504,9 @@
       return {label: own ? T(who === 'jason' ? 'Jason’s own look goes back' : 'Lucia’s own look goes back')
         : T(`${whoName(who)} will look like ${p?.name || (who === 'lucia' ? paName(file, v.preset) : v.preset)}`), plain: T(own || clProven(p) ? 'Experimental' : clPlayers(p) ? 'Experimental, confirmed by players' : 'Experimental, not tested yet')}; }));
   }
+  // a lost face that goes back with the hair, a tattoo or the eyes (clMendAlong)   EXTRAS
+  const clAlongReview = (d, file) => ['lucia', 'jason'].filter(w => clAlong(file, w) && clNamed(d, w) && !d.charLooks?.[w])
+    .map(w => ({label: T(CL_MENDED[w][S.items[file].charLooks.characters[w].mend === 'drawing' ? 'drawing' : 'face']), plain: T('Experimental, not tested yet')}));
   const clSentSl = (who, n) => ({label: T(`${whoName(who)}: ${nf.format(n)} body ${n === 1 ? 'slider' : 'sliders'}`), value: T(CL_SL_STATUS)});
   function clSent(c) {
     if (c?.feature !== 'charlooks' || !['lucia', 'jason'].includes(c.character)) return null;
@@ -12880,7 +12910,7 @@
     if (!c0 || (c0.problem && !clFaceless(c0))) return esc(who === 'jason' ? 'Jason’s look can’t be changed in this save' : 'Lucia’s look can’t be changed in this save');
     const c = clNowOf(s, R, who);
     if (!c) return esc('Reading this save…');
-    if (clFaceless(c)) return esc(who === 'jason' ? 'Jason now: no face in this save' : 'Lucia now: no face in this save');   // EXTRAS
+    if (clFaceless(c)) return esc(who === 'jason' ? 'Jason now: his face is missing' : 'Lucia now: her face is missing');   // EXTRAS
     const named = (R.presets?.[who] || []).find(p => p.id === c.now && p.id !== 'own');
     if (named) return `<span>${esc(`${whoName(who)} now:`)}</span> <b data-no-i18n>${esc(named.name)}</b>`
       + (c.cacheMissing ? ` <span class="ns-who-warn">${sign('caution')}<span>${esc('Written without the game’s drawing data')}</span></span>` : '');   // 1.59.0: CL_SKIP below the cards
@@ -13113,9 +13143,8 @@
     const whoHtml = nsWho(s, R, who);
     const pick = clEdit(draftOf(s.file).charLooks)[who];
     if (!c || (c.problem && !(clFaceless(c) && pick))) return wrap(head + (clFaceless(c) ? gate : '') + whoHtml + clProblemCard(who, c, s, on));
-    // EXTRAS (clMend): a save the game took the face out of gets it back first, then the sliders work
-    const mend = clMend(s, who, c, pick, on || !!pick, 'cl'), live = !clFaceless(c) || !!pick;
-    const card = clSliders(s, who, R, c, pick, live && (on || !!pick), true);
+    const mend = clMend(s, who, c, pick, on || !!pick, 'cl');   // EXTRAS: what is missing in the look comes along with a slider
+    const card = clSliders(s, who, R, c, pick, on || !!pick, true);
     if (!card) return wrap(head + whoHtml + `<div class="callout">${esc('Character looks can’t read this save.')}</div>`);
     // the approximate 3D preview (GitHub #465): a button that opens a live figure built from the slider amounts, and
     // the figure's host, both inside this section only (never NPC swap or Wardrobe). Once open, the figure docks to the
@@ -13123,7 +13152,7 @@
     // while the sliders below are dragged; on a narrow screen it falls back to stacking above the sliders as before
     const preview = `<div class="bs-3d"><div class="row bs-3d-head">${b3dButton(who)}</div>${b3dPlace(who)}</div>`;
     const grid = `<div class="bs-grid${S.wd.body3d ? ' is-docked' : ''}">${preview}${card}</div>`;
-    return wrap(head + gate + whoHtml + mend + `<section class="group bs-sec" aria-label="${esc(T('Body sliders'))}">${bsCode(who, live && on)}${grid}</section>`);
+    return wrap(head + gate + whoHtml + mend + `<section class="group bs-sec" aria-label="${esc(T('Body sliders'))}">${bsCode(who, on)}${grid}</section>`);
   }
   // open Body sliders (for a character); on another step it opens the Edit step first
   function bsOpen(who) {
@@ -31434,7 +31463,9 @@
   // the dialog may ask whenever this browser keeps its settings (it only comes up after a send-back this page saw succeed)
   const supportMay = () => !!prefs();
   // the player has seen it in this version (opened Support, or followed a tip link), so the dialog won't ask in it
-  const supportSeen = () => { const v = S.state?.version, p = prefs(); if (v && p && p.asked !== v) savePrefs({...p, asked: v}); };
+  const supportSeen = () => { const v = supportVer(), p = prefs(); if (v && p && p.asked !== v) savePrefs({...p, asked: v}); };
+  // EXTRAS: once per version of Save Garage, not once per build of this app (the fourth number)
+  const supportVer = () => (S.state?.version || '').split('.').slice(0, 3).join('.');
 
   const heartMark = `<span class="porthole heart" aria-hidden="true">${ic('heart')}</span>`;
   const LINK_OUT = 'target="_blank" rel="noopener noreferrer"';   // a new window: the player's browser
@@ -31478,7 +31509,7 @@
   // an occasional, dismissible line on the Edit home: shown to a returning player at most once per version, never on a
   // first run, never while a job runs, and not in a version whose send-back question has already come up. Opening
   // Support, or Dismiss, settles it for this version. It blocks nothing and interrupts no edit or transfer.
-  const supportNudgeShow = () => { const v = S.state?.version, p = prefs(); return !!(v && p && !firstRun() && !running() && p.nudged !== v && p.asked !== v); };
+  const supportNudgeShow = () => { const v = supportVer(), p = prefs(); return !!(v && p && !firstRun() && !running() && p.nudged !== v && p.asked !== v); };
   const supportNudge = () => supportNudgeShow() ? `<div class="support-nudge" role="note">${heartMark}
       <p class="support-nudge-text"><strong>Support Save Garage</strong> <span>Save Garage is made and run by HGM, with the contributors who open pull requests. If it helped you, a tip keeps it going.</span></p>
       <button class="btn small quiet" type="button" data-act="support" aria-haspopup="dialog">${ic('heart')}Support</button>
@@ -31593,7 +31624,7 @@
     // only from the Done screen (its card is there), never while a job runs or another dialog is open
     if (!supportMay() || running() || supportDlg || !main.querySelector('.support-card')) return;
     if (!$('#passed').hidden) { supportSoon.t = setTimeout(supportAsk, 400); return; }
-    savePrefs({...prefs(), asked: S.state.version});
+    savePrefs({...prefs(), asked: supportVer()});
     openSupport('ask');
   }
   // the typed custom amount: a plain number from £1 to £1000 (up to two decimal places). Valid, it opens the website's
@@ -31616,16 +31647,18 @@
     if (btn.closest('dialog')) setTimeout(supportClose);
   }
 
-  // ---- The update prompt (1.49.0). When Save Garage finds a newer version (the engine checks at start-up and every 6
-  // hours while Update automatically is on, and when asked), this dialog says so once per page: the version, its release
-  // notes and what to do. Update and restart gets the version ready (POST /api/update/install: the engine downloads it
-  // and makes the same signature and checksum checks as ever, even with automatic updates off, because the user chose
-  // it) and then starts Save Garage again to install it, as Restart now does. Later puts it off until Save Garage is
-  // started again (this browser session: sessionStorage); Skip this version (config.json skipVersion) stops it coming
+  // ---- The update prompt (1.49.0). When Save Garage finds a newer version (the engine looks at start-up and every hour,
+  // and when asked), this dialog says so once per page: the version, its release
+  // notes and what to do. Update and restart gets the version ready (POST /api/update/install: the engine downloads what
+  // changed and checks every file, even with automatic updates off, because the user chose
+  // it) and then starts Save Garage again with it, as Restart now does. Later puts it off until Save Garage is
+  // started again (this browser session: sessionStorage); Skip this version (config.json liveSkip) stops it coming
   // up, downloading or installing on its own until a newer one is out. A copy that can't update itself (a source checkout,
   // a folder it can't write, a version that needs a new runtime) offers the release page instead. The masthead's version
   // pill and the footer open it at any time. Never in the savegarage.dev demo (window.SG_DEMO, and no state.update).
-  // The notes are GitHub's release text as plain text (GET /api/update/notes): shown through mdBlocks, which escapes
+  // EXTRAS (extras_live.py): a version that only changes page files (u.small) is used without a restart, and there is a way
+  // back to the version before (u.back).
+  // The notes are the titles of the changes as plain text (GET /api/update/notes): shown through mdBlocks, which escapes
   // everything and keeps a few markdown forms; only https links become links, and they open in the browser.
   const UPD_LATER = 'save-garage-update-later';       // sessionStorage: the version Later put off
   const updLater = () => { try { return sessionStorage.getItem(UPD_LATER); } catch { return null; } };
@@ -31722,6 +31755,8 @@
     return 'current';
   }
   const updIsNew = u => ['install', 'restart', 'download'].includes(u?.action);
+  // EXTRAS: worth telling: a newer version that wasn't skipped, and wasn't left here because it doesn't work on this computer
+  const updNews = u => updIsNew(u) && u.latest !== u.skip && !(u.status === 'failed' && u.error === 'start_failed');
   function updChecked(u) {
     if (!u.checked) return '';
     const min = Math.max(0, Math.round((Date.now() / 1000 - u.checked) / 60));
@@ -31731,16 +31766,16 @@
     const icon = {current: 'check-circle', check_failed: 'danger', failed: 'danger'}[mode] || 'refresh';
     const isNew = !['current', 'checking', 'check_failed'].includes(mode);
     const title = mode === 'current' ? 'Save Garage is up to date' : mode === 'checking' ? 'Checking for updates…'
-      : mode === 'check_failed' ? 'Couldn’t check for updates' : mode === 'restarting' ? `Installing Save Garage ${u.latest || ''}`.trim()
+      : mode === 'check_failed' ? 'Couldn’t check for updates' : mode === 'restarting' ? (S.restarting?.back ? 'Restarting Save Garage…' : `Installing Save Garage ${u.latest || ''}`.trim())
       : `Save Garage ${u.latest} is out`;
     const sub = mode === 'current' ? `You have version ${u.current}. ${updChecked(u)}`.trim() : `You have version ${u.current}.`;
     return `<div class="upd-head${isNew ? ' is-new' : ''}${mode === 'current' ? ' is-ok' : ''}"><span class="porthole" aria-hidden="true">${ic(icon)}</span>
         <div class="upd-title"><h2 id="upd-title" tabindex="-1">${esc(title)}</h2><p class="upd-sub" id="upd-sub">${esc(sub)}</p></div></div>`;
   }
   function updNotesHtml(u, mode) {
-    if (['current', 'checking', 'check_failed'].includes(mode)) return '';
-    const link = typeof u.notes === 'string' && u.notes.startsWith(RELEASES + '/') ? u.notes : RELEASES;
-    const all = `<a class="upd-all" href="${esc(link)}" ${LINK_OUT}>${ic('external', 1)}Full release notes on GitHub</a>`;
+    if (['current', 'checking', 'check_failed'].includes(mode) || S.restarting?.back) return '';
+    const link = updPage(u);
+    const all = link ? `<a class="upd-all" href="${esc(link)}" ${LINK_OUT}>${ic('external', 1)}Full release notes on GitHub</a>` : '';
     const n = updNotes && updNotes.version === u.latest ? updNotes : null;
     if (!n) return `<p class="note">${updNotesFor === u.latest ? 'The release notes are on GitHub.' : 'Loading the release notes…'} ${all}</p>`;
     const {lead, body} = updNotesParts(n.notes);
@@ -31756,30 +31791,32 @@
     const skip = `<button class="btn quiet upd-skip" type="button" data-act="update-skip">Skip this version</button>`;
     const close = `<button class="btn" type="button" data-act="update-close">Close</button>`;
     const go = (text, primary = true) => `<button class="btn${primary ? ' primary' : ''}" type="button" data-act="update-go"${busy && mode === 'ready' ? ' disabled' : ''}>${ic('refresh')}${text}</button>`;
+    const goText = u.small ? 'Update' : 'Update and restart';
     let status = '', actions = '';
     if (S.updErr) status = `<div class="callout danger" role="alert">${esc(ERR[S.updErr] || ERR.internal)}</div>`;
     if (mode === 'restarting') {
       status = `<div class="upd-progress"><p class="upd-step">Restarting Save Garage. This page comes back by itself.</p><div class="bar"><span></span></div></div>`;
     } else if (mode === 'downloading') {
       const verify = u.phase === 'verify';
-      status = `<div class="upd-progress"><p class="upd-step">${verify ? 'Checking the download against the signed checksums…' : 'Downloading…'}${!verify && pct != null ? `<span class="pct" data-no-i18n>${pct}%</span>` : ''}</p>
+      status = `<div class="upd-progress"><p class="upd-step">${verify ? 'Checking the download…' : 'Downloading…'}${!verify && pct != null ? `<span class="pct" data-no-i18n>${pct}%</span>` : ''}</p>
           <div class="bar${!verify && pct != null ? ' fixed' : ''}"${!verify && pct != null ? ` role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"` : ''}><span${!verify && pct != null ? ` style="width:${Math.max(3, pct)}%"` : ''}></span></div>
-          ${want ? `<p class="note">${busy ? 'Save Garage restarts once it is ready and the current task has finished.' : 'Save Garage restarts by itself once it is ready.'}</p>` : ''}</div>`;
-      actions = (want ? '' : go('Update and restart')) + later + skip;
+          ${want && !u.small ? `<p class="note">${busy ? 'Save Garage restarts once it is ready and the current task has finished.' : 'Save Garage restarts by itself once it is ready.'}</p>` : ''}</div>`;
+      actions = (want ? '' : go(goText)) + later + skip;
     } else if (mode === 'ready') {
       status = `<p class="upd-ok">${ic('check-circle')}<span>Downloaded and checked. It installs when Save Garage starts again.</span></p>`
         + (busy ? `<p class="note">${want ? 'Save Garage restarts once the current task has finished.' : 'Wait for the current task to finish to restart.'}</p>` : '');
-      actions = go('Update and restart') + later + skip;
+      actions = go(goText) + later + skip;
     } else if (mode === 'failed') {
       status ||= `<div class="callout danger" role="alert">The update didn’t install: ${esc(UPD_WHY[u.error] || UPD_WHY.internal)}. Save Garage stays on ${esc(u.current)}.</div>`;
       actions = go('Try again') + later + skip;
     } else if (mode === 'available') {
-      actions = go('Update and restart') + later + skip;
+      if (updUnsaved()) status += `<p class="note">The edits you haven’t saved yet are still here after the update.</p>`;
+      actions = go(goText) + later + skip;
     } else if (mode === 'manual') {
       const why = u.error === 'runtime' ? 'runtime' : u.status === 'failed' ? 'final' : UPD_WHY_NOT[u.why] ? u.why : 'other';
-      const link = typeof u.notes === 'string' && u.notes.startsWith(RELEASES + '/') ? u.notes : RELEASES;
+      const link = updPage(u);
       status = `<p class="upd-why">${UPD_WHY_NOT[why]}</p>`;
-      actions = `<a class="btn primary" href="${esc(link)}" ${LINK_OUT} data-act="update-page">${ic('external', 1)}Open the download page</a>` + later + skip;
+      actions = (link ? `<a class="btn primary" href="${esc(link)}" ${LINK_OUT} data-act="update-page">${ic('external', 1)}Open the download page</a>` : '') + later + skip;
     } else if (mode === 'checking') {
       status = `<div class="upd-progress"><div class="bar"><span></span></div></div>`;
       actions = close;
@@ -31792,10 +31829,12 @@
     return `<div class="upd-state">${status}</div>${actions ? `<div class="dialog-actions">${actions}</div>` : ''}`;
   }
   function updFoot(u, mode) {
-    const auto = S.updAuto ?? u.auto;
+    const auto = S.updAuto ?? u.auto, look = S.updLook ?? u.look, still = ['downloading', 'checking'].includes(mode) || running();
     return mode === 'restarting' ? '' : `
+        <label class="toggle small"><input type="checkbox" role="switch" data-act="update-look" ${look ? 'checked' : ''}><span class="track" aria-hidden="true"></span> Say when a new version is out</label>
         ${u.mode === 'install' ? `<label class="toggle small"><input type="checkbox" role="switch" data-act="update-auto" ${auto ? 'checked' : ''}><span class="track" aria-hidden="true"></span> Update automatically</label>` : ''}
-        <p class="upd-safe">${ic('lock')}<span>Every update is signed by the maintainer and checked before it installs. Your saves, backups and sign-in are never touched.</span></p>`;
+        <p class="upd-safe">${ic('lock')}<span>Updates never touch your saves, your backups or your sign-in.</span></p>
+        ${u.back && mode !== 'ready' ? `<button class="link" type="button" data-act="update-back"${still ? ' disabled' : ''}>Go back to the previous version</button>` : ''}`;
   }
   // the parts of the open dialog, each drawn again only when it changes (the notes keep their scroll, the keyboard its place)
   function updRender() {
@@ -31813,7 +31852,7 @@
     }
     // for screen readers: each new step once (the progress itself is not read out every second)
     const say = {checking: 'Checking for updates…', current: 'Save Garage is up to date', check_failed: 'Couldn’t check for updates',
-      downloading: u.phase === 'verify' ? 'Checking the download against the signed checksums…' : 'Downloading…',
+      downloading: u.phase === 'verify' ? 'Checking the download…' : 'Downloading…',
       ready: 'Downloaded and checked. It installs when Save Garage starts again.', restarting: 'Restarting Save Garage. This page comes back by itself.'}[mode] || '';
     const sr = d.querySelector('.upd-say');
     if (sr.dataset.said !== say) { sr.dataset.said = say; sr.textContent = say; }
@@ -31863,29 +31902,33 @@
   }
   // the prompt by itself: a newer version this page hasn't shown yet, not skipped, not put off, and nothing else going on
   function updMaybePrompt(u) {
-    if (window.SG_DEMO || updDlg || !updIsNew(u) || !u.latest || u.skip === u.latest) return;
+    if (window.SG_DEMO || updDlg || !updNews(u) || !u.latest) return;
     if (S.updPrompted === u.latest || updLater() === u.latest || S.restarting || u.restarting) return;
     if (running() || $('dialog[open]') || !S.state?.version) return;
     S.updPrompted = u.latest;
     openUpdate(true);
   }
-  // Update and restart (and Try again): restart when it is staged, else have the engine get it ready first
+  const updUnsaved = () => (S.state?.slots || []).some(x => editCount(draftOf(x.file), x.file) && dirty(x));
+  // Update and restart (and Try again): restart when it is staged, else have the engine get it ready first. EXTRAS: it
+  // doesn't ask about edits that aren't saved: the same save is open again afterwards, with them (app.py keep_open)
   function updGo() {
     const u = S.state?.update;
     if (!u) return;
-    const unsaved = (S.state?.slots || []).some(x => editCount(draftOf(x.file), x.file) && dirty(x));
-    if (unsaved && !S.updAsked && !confirm(T('Restart Save Garage now? Edits you haven’t saved here are lost.'))) return;
-    S.updAsked = true; S.updErr = null; S.updWant = u.latest;
+    S.updErr = null; S.updWant = u.latest;
     if (u.action === 'restart' && u.canRestart && !running()) { updRestart(); return; }
     if (u.action === 'restart') { updRender(); return; }   // after the task: onState restarts it
     api('/api/update/install', {}).then(next => { if (S.state) S.state.update = next; })
       .catch(e => { S.updErr = e.code || 'internal'; S.updWant = null; })
       .finally(() => { renderUpdate(); updRender(); });
   }
-  function updRestart() {
+  function updRestart(back) {
     const from = S.state?.version, host = S.state?.console?.host || null;
     // the drafts kept before Save Garage goes (they come back after it, offered if Restart now's own copy is gone)
-    dkFlush(false).then(() => api('/api/update/restart', {})).then(() => { S.updWant = null; S.restartDrafts = {sig: S.sig, drafts: S.drafts, slot: S.slot}; S.restarting = {from, host, down: false, at: Date.now()}; renderUpdate(); renderStatus(); })
+    dkFlush(false).then(() => api(back ? '/api/update/back' : '/api/update/restart', {})).then(r => {
+      S.updWant = null;
+      if (r?.small) return;                      // EXTRAS: no restart: the next state has the new version, and the page loads again for it
+      S.restartDrafts = {sig: S.sig, drafts: S.drafts, slot: S.slot}; S.restarting = {from, host, back: !!back, down: false, at: Date.now()}; renderUpdate(); renderStatus();
+    })
       .catch(e => { S.updErr = e.code || 'internal'; S.updWant = null; problemToast(e); updRender(); });
   }
   // each state: a version the user chose to install restarts as soon as it is staged and no task runs
@@ -32933,6 +32976,7 @@
       .concat(bbReview(d.barber, s.file))
       .concat(mcReview(d.mmChar, s.file))
       .concat(clReview(d.charLooks, s.file))
+      .concat(clAlongReview(d, s.file))
       .concat(lpReview(d.lookPiercings))
       .concat(ndReview(d.npcDress))
       .concat(nwReview(d.npcWear))
@@ -33296,11 +33340,11 @@
         .catch(e => { b.checked = !on; problemToast(e, {title: PB_SETTING}); }).finally(() => { S.mainKey = ''; renderMain(); });
       return;
     }
-    if (a === 'update-auto') {                  // saved in data/config.json as autoUpdate
-      const on = b.checked;
-      S.updAuto = on;
-      api('/api/update/settings', {auto: on}).then(u => { if (S.state) S.state.update = u; })
-        .catch(e => problemToast(e, {title: PB_SETTING})).finally(() => { S.updAuto = null; renderUpdate(); updRender(); });
+    if (a === 'update-auto' || a === 'update-look') {   // saved in data/config.json as liveAuto and liveLook (EXTRAS)
+      const on = b.checked, own = a === 'update-auto' ? 'updAuto' : 'updLook';
+      S[own] = on;
+      api('/api/update/settings', {[a.slice(7)]: on}).then(u => { if (S.state) S.state.update = u; })
+        .catch(e => problemToast(e, {title: PB_SETTING})).finally(() => { S[own] = null; renderUpdate(); updRender(); });
       return;
     }
     if (a === 'tip' || a === 'vip' || a === 'roles') {   // a link to savegarage.dev (a tip, VIP, or a custom role): it opens in the browser as it is
@@ -33313,7 +33357,7 @@
     if (a === 'support') { openSupport('panel', b); return; }   // the masthead pill, the footer link, Help's button
     if (a === 'support-open') { supportPanel(); return; }       // the question's Support Save Garage: the tip choices
     if (a === 'support-later' || a === 'support-close') { supportClose(); return; }
-    if (a === 'support-nudge-dismiss') { const v = S.state?.version; if (v) savePrefs({...prefs(), nudged: v}); b.closest('.support-nudge')?.remove(); return; }
+    if (a === 'support-nudge-dismiss') { const v = supportVer(); if (v) savePrefs({...prefs(), nudged: v}); b.closest('.support-nudge')?.remove(); return; }
     if (a === 'tip-custom') { supportTip(b); return; }
     if (a === 'art-preview') { openLightbox(b.dataset, b); return; }
     if (a === 'cloud-check') { S.localError = null; cloudMount(true); return; }
@@ -33485,7 +33529,7 @@
       updDlg?.close();
       return;
     }
-    if (a === 'update-skip') {                  // saved as skipVersion: no prompt, download or install of it on its own
+    if (a === 'update-skip') {                  // saved as liveSkip: no prompt, download or install of it on its own
       const v = S.state?.update?.latest;
       if (!v) return;
       S.updWant = null;
@@ -33496,11 +33540,10 @@
     if (a === 'update-page') { setTimeout(() => updDlg?.close()); return; }   // the release page opens in the browser
     if (a === 'update-restart') {               // Save Garage starts again and installs the update; refused while a task runs
       if (running()) return;
-      const unsaved = (S.state?.slots || []).some(x => editCount(draftOf(x.file), x.file) && dirty(x));
-      if (unsaved && !confirm(T('Restart Save Garage now? Edits you haven’t saved here are lost.'))) return;
       updRestart();
       return;
     }
+    if (a === 'update-back') { if (!running()) updRestart(true); return; }      // EXTRAS: the version before this one again
     if (a === 'key-check') { keyCheck(true); S.mainKey = ''; renderMain(); return; }
     if (a === 'send-prep') { sendPrep(); return; }      // Get it ready, Try again (1.57.0, encfirst-157)
     if (a === 'upload') {

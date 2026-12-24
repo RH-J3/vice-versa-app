@@ -13,7 +13,7 @@ import garagelooks
 import garagevariants
 from standoutdata import RECIPES
 
-ART = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parents[1]) / 'ui' / 'art' / 'standouts'
+ART = Path(getattr(sys, 'vv_live', None) or getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parents[1]) / 'ui' / 'art' / 'standouts'
 # a plate a recipe comes with (none since 1.51.0: VAL CIV, the Valiant Tempesta, is in the Police & emergency section)
 PLATES = {}
 # TRACKERS (garage.py): integrated_tracker, advanced_tracker and two more tracker parts the research recipes name; with

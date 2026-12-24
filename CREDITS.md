@@ -97,6 +97,8 @@ In detail:
 - [gtaboss.gg](https://gtaboss.gg): the mod shops' snorkel lists.
 - Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN (GPL-3.0): four of the race challenge medal codes in `engine/activities2.py`.
 - [GTA VI Save Library](https://github.com/whiteshark-1975/gta-vi-save-library) by whiteshark-1975 (GPL-3.0): the fifth medal code, and the names of the race challenges.
+- [gta6-runtime-hashes](https://github.com/shyncf-source/gta6-runtime-hashes) by shyncf-source: the item names behind the barber's hairstyle sets (`engine/hairsets.py`, worked out from `data/items/cosmetics.tsv`).
+- [VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots (MIT): its list of the game's 19,828 wearable pieces, which the pieces of those sets were checked against. None of its code is in here.
 - [zemabinks](https://github.com/zemabinks): the download proxy helper in `engine/extras_models.py` (GPL-3.0, from the Save Garage development fork).
 - [three.js](https://github.com/mrdoob/three.js), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT), and [Poly Haven](https://polyhaven.com) (CC0): Vice Studio.
 - [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com) (CC0): the furniture, tools and surfaces in the night workshop (`ui/workshop`) and the dressing room (`ui/dressing`), whose light is baked by `tools/room`, and the fabric scans behind the threads of the clothes (`ui/cloth`, made by `tools/cloth`).

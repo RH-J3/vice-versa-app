@@ -208,4 +208,8 @@ body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { dis
 .pending .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--vv-pop) 80%, #fff); }
 .vv-edit:has(.pending:not([hidden])) .vm-bar { background: var(--vm-shade); }
 /* a save whose face the game took out (clMend): the card between who is changing and the sliders */
+.cl-mend { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0; }
+.cl-mend p { margin: 0; }
+.vm-on #panel#panel .ns-who-pick { display: flex; flex-wrap: nowrap; align-items: flex-start; }
+.vm-on #panel#panel .ns-who-pick .icon { flex: none; margin-block-start: .15em; }
 .bs-view > .cl-mend { margin-block: 1rem; }

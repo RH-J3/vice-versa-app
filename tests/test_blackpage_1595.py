@@ -120,10 +120,9 @@ class Page(unittest.TestCase):
         for s in (pagecheck.TITLE, pagecheck.LEAD, pagecheck.FIX) + pagecheck.STEPS:
             self.assertIn(s, html)
         self.assertIn('styles.css (missing), app.js (missing)', html)
-        self.assertIn('href="https://savegarage.dev"', html)
-        self.assertIn('href="https://github.com/NotHGM/save-garage/releases"', html)
+        # EXTRAS: this app's own release, which is what a copy of it is repaired with
         self.assertEqual(set(re.findall(r'href="(https?://[^"]+)"', html)),
-                         {'https://savegarage.dev', 'https://github.com/NotHGM/save-garage/releases'})
+                         {'https://github.com/RH-J3/vice-versa-app/releases/tag/vice-versa-latest'})
         self.assertIn('href="/"', html)                                     # Reload, without a script
         self.assertIn('lang="en" dir="ltr"', html)
 
@@ -157,8 +156,8 @@ class Page(unittest.TestCase):
         boot = (UI / 'boot-check.js').read_text('utf-8')
         for s in (pagecheck.TITLE, pagecheck.LEAD, pagecheck.FIX) + pagecheck.STEPS:
             self.assertIn("'%s'" % s, boot)
-        for u in (pagecheck.SITE, pagecheck.RELEASES):
-            self.assertIn("'%s'" % u[0], boot)
+        for u in pagecheck.RELEASES:                                        # EXTRAS: this app's own release
+            self.assertIn("'%s'" % u, boot)
 
 
 class Served(unittest.TestCase):
