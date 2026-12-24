@@ -86,6 +86,15 @@ uniform vec3 sgScalpCol; varying float vSgScalp; uniform float sgBrow; varying f
 #ifdef SG_SKIN
 uniform vec3 sgScatter; uniform vec3 sgWrap; varying vec2 vSgSeam;
 #endif
+#ifdef SG_LIPS
+uniform float sgLip[ SG_LIPS ]; uniform vec3 sgLipEnd;
+float sgBetween( vec3 p ) {                                                     // 1 on the line where the lips meet
+  float f = p.x * 500.0 + 15.0; int i = int( floor( f ) );
+  if ( i < 0 || i > SG_LIPS - 2 || p.z < sgLipEnd.y || abs( p.y - sgLipEnd.z ) > 0.02 ) return 0.0;
+  float d = p.y - mix( sgLip[ i ], sgLip[ i + 1 ], fract( f ) ), out1 = abs( p.x ) / sgLipEnd.x;
+  return smoothstep( 0.0013, 0.0004, abs( d ) * mix( 1.0, 1.5, out1 * out1 ) ) * smoothstep( 1.12, 0.92, out1 );
+}
+#endif
 #ifdef SG_EYE
 varying vec3 vSgX; varying vec3 vSgY; varying vec3 vSgZ; uniform vec4 sgBall[ 2 ]; uniform vec2 sgGaze[ 2 ]; uniform vec4 sgKey; uniform float sgUnder;
 float sgLid = 1.0, sgIris = 0.0, sgTear = 0.0; vec2 sgRing = vec2( 0.0 ); vec3 sgCornea, sgKeyed = vec3( 0.0 );
@@ -368,6 +377,41 @@ export function lidUnder(THREE, o, ball, isSkin) {
   return high > -0.01 ? -high * 1000 : 5;
 }
 
+// where a head's lips meet: its height every 2 mm from 30 mm to her right to 30 mm to her left, in the place the files have
+// it, and how far from the middle the corners are; null for a mesh that has no mouth. The two lips of the files don't quite
+// touch, and what shows between them is not dark: the materials draw this line over it. It is the sharpest fold across the
+// front of the face: ball is the left eye's middle (metres), the lips lie some 6 cm under it
+export const LIPS = 31;
+export function lipLine(THREE, o, ball) {
+  const pos = o.geometry?.getAttribute?.('position'), I = o.geometry?.index?.array;
+  if (!pos || !I || !ball) return null;
+  const D = 0.00025, W = 249, H = 200, x0 = -0.031, y0 = ball.y - 0.09, Z = new Float32Array(W * H).fill(-9), v = new THREE.Vector3(), at = o.bindMatrix || new THREE.Matrix4(), P = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) v.fromBufferAttribute(pos, i).applyMatrix4(at).toArray(P, i * 3);
+  for (let t = 0; t + 2 < I.length; t += 3) {
+    const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], ax = (P[a] - x0) / D, ay = (P[a + 1] - y0) / D, bx = (P[b] - x0) / D, by = (P[b + 1] - y0) / D, cx = (P[c] - x0) / D, cy = (P[c + 1] - y0) / D, det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (det < 1e-6 || Math.min(P[a + 2], P[b + 2], P[c + 2]) < ball.z - 0.02) continue;                              // (seen from the front only)
+    const l = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), r = Math.min(W - 1, Math.floor(Math.max(ax, bx, cx))), d = Math.max(0, Math.ceil(Math.min(ay, by, cy))), u = Math.min(H - 1, Math.floor(Math.max(ay, by, cy)));
+    for (let y = d; y <= u; y++) for (let x = l; x <= r; x++) {
+      const f = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, g = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det;
+      if (f < -1e-3 || g < -1e-3 || f + g > 1.001) continue;
+      const z = P[a + 2] * (1 - f - g) + P[b + 2] * f + P[c + 2] * g; if (z > Z[y * W + x]) Z[y * W + x] = z;
+    }
+  }
+  // how deep a fold is at a height of one column: the skin 1.5 mm over and under it, against the skin there
+  const K = 6, fold = (x, y) => { const m = Z[y * W + x], a = Z[(y + K) * W + x], b = Z[(y - K) * W + x]; return m < 0 || a < 0 || b < 0 ? 0 : Math.min(a, b) - m; };
+  const best = (x, lo, hi) => { let y = -1, most = 0.0003; for (let j = Math.max(K, lo); j <= Math.min(H - 1 - K, hi); j++) { let f = 0; for (let k = -2; k <= 2; k++) f += fold(Math.max(0, Math.min(W - 1, x + k)), j) / 5; if (f > most) { most = f; y = j; } } return y; };
+  const mid = (W - 1) / 2, first = best(mid, 40, H - 40);
+  if (first < 0) return null;
+  const line = new Float32Array(W).fill(-1), ends = [0, 0]; line[mid] = first;
+  for (const [k, d] of [[0, -1], [1, 1]]) for (let x = mid + d, y = first, miss = 0; x >= 2 && x < W - 2; x += d) { const n = best(x, Math.round(y) - 3, Math.round(y) + 3); if (n < 0 && ++miss > 6) break; if (n >= 0) { miss = 0; y += (n - y) * 0.5; ends[k] = Math.abs(x - mid); } line[x] = y; }
+  const end = Math.min(...ends) * D;
+  if (end < 0.012) return null;
+  const out = new Float32Array(LIPS); let last = first;
+  for (let i = 0; i < LIPS; i++) { const c = Math.round((-0.03 + i * 0.002 - x0) / D); let s = 0, n = 0; for (let k = -3; k <= 3; k++) if (line[c + k] >= 0) { s += line[c + k]; n++; } out[i] = n ? s / n : -1; }
+  for (const d of [-1, 1]) for (let i = 15; i >= 0 && i < LIPS; i += d) if (out[i] < 0) out[i] = last; else last = out[i];
+  return {line: out.map(y => y0 + y * D), end};
+}
+
 const WORN = new Set(['canvas', 'leather', 'suede', 'cord']);          // cloth that goes pale along its edges, beside denim
 // lamps: the lamps' uniforms (viewer-lamps.js U) and its shader text: {U, PARS, LOOP, AFTER}; gaze: how far each eye has
 // turned (viewer-live.js), in millimetres at its front
@@ -394,11 +438,14 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
     // (the files let the head shine more than the body: on one skin that is a line round the neck)
     if (skin) { if ('envMapIntensity' in m) m.envMapIntensity = 0.65; if ('specularIntensity' in m) m.specularIntensity = 1; }
     // the teeth and the mouth behind closed lips (the one part of the body with a picture of its own shade): no light gets in
-    if (skin && m.aoMap && !m.userData.sgDark) { m.userData.sgDark = true; m.color.multiplyScalar(0.12); m.specularIntensity = 0.1; }
+    if (skin && m.aoMap && !m.userData.sgDark) { m.userData.sgDark = true; m.color.multiplyScalar(0.04); m.specularIntensity = 0.02; }
+    // the head, whose eyes are a mesh of their own beside it
+    let eyes0 = null; for (let r = scalp && base ? o.parent : null; r && !eyes0; r = r.parent) r.traverse(x => { if (!eyes0 && x.isMesh && isEye([].concat(x.material)[0])) eyes0 = eyeballs(THREE, x)[0]; });
+    const lips = eyes0 ? o.geometry.userData.sgLips !== undefined ? o.geometry.userData.sgLips : (o.geometry.userData.sgLips = lipLine(THREE, o, eyes0)) : null;
     const balls = eye ? {value: eyeballs(THREE, o)} : null, under = eye ? {value: lidUnder(THREE, o, balls.value[0], look.isSkin)} : null;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, lamps.U, {sgFade: U.sgFade, sgFadeSide: U.sgFadeSide, sgRim: U.sgRim, sgTick: tick, sgInset: inset, sgInsetAll: all, sgTile: tile, sgWeave: weave, sgFeel: feel});
-      const def = `${skin ? '#define SG_SKIN\n' : ''}${eye ? '#define SG_EYE\n' : ''}${scalp ? '#define SG_SCALP\n' : ''}${wash ? '#define SG_WASH\n' : ''}#define SG_WORN ${worn ? '1.0' : '0.28'}\n`;
+      const def = `${skin ? '#define SG_SKIN\n' : ''}${eye ? '#define SG_EYE\n' : ''}${lips ? `#define SG_LIPS ${LIPS}\n` : ''}${scalp ? '#define SG_SCALP\n' : ''}${wash ? '#define SG_WASH\n' : ''}#define SG_WORN ${worn ? '1.0' : '0.28'}\n`;
       sh.vertexShader = def + sh.vertexShader.replace('void main() {', `${VERT_HEAD}void main() {`).replace('#include <project_vertex>', VERT_BODY);
       let t = sh.fragmentShader;
       const put = (a, b) => { if (!t.includes(a)) throw new Error('missing ' + a); t = t.replace(a, b); };
@@ -408,6 +455,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       else if (f) light = light.replace(DIFFUSE, CLOTH_DIFFUSE);
       if (skin) Object.assign(sh.uniforms, {sgScatter: {value: look.scatterColour(THREE, m)}, sgWrap: {value: new THREE.Vector3(...skinWrap)}});
       if (scalp) Object.assign(sh.uniforms, {sgScalpCol: U.sgScalpCol, sgBrow: U.sgBrow});
+      if (lips) Object.assign(sh.uniforms, {sgLip: {value: lips.line}, sgLipEnd: {value: new THREE.Vector3(lips.end, eyes0.z - 0.02, lips.line[15])}});
       // light a shadow lets through: none but in skin, a few millimetres of it, red the furthest
       const thru = skin ? 'max( vec3( v.x ), 0.36 * exp( - v.y * vec3( 300.0, 620.0, 900.0 ) ) )' : 'vec3( v.x )';
       put('#include <lights_physical_pars_fragment>', `${HEAD}#define SG_THRU( v ) ( ${thru} )\n${lamps.PARS}\n${light}`);
@@ -422,7 +470,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       put('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n  sgFlatN = nonPerturbedNormal;${eye ? ' normal = sgCornea;' : ''}`);
       if (f) put('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = sgBump( normal, - vViewPosition, vSgUv, ( sgDots.rg * 2.0 - 1.0 ) * sgWeave.y * ( 1.0 - sgHard ) );');
       else if (eye) put('#include <normal_fragment_maps>', '');
-      else if (skin) put('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize( mix( normal, nonPerturbedNormal, vSgSeam.x ) );');
+      else if (skin) put('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize( mix( normal, nonPerturbedNormal, max( vSgSeam.x, 0.28 ) ) );');
       let after = '#include <lights_physical_fragment>';
       if (skin) after += '\n  material.specularColor *= mix( 1.0, min( sgDots.b * 2.0, 1.4 ), 0.6 ); material.specularF90 *= 0.6;';
       if (scalp) after += '\n  material.specularColor *= 1.0 - 0.9 * vSgScalp; material.specularF90 *= 1.0 - 0.9 * vSgScalp;';
@@ -434,11 +482,11 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       put('void main() {', `void main() {
   { float sgH = fract( sgHash( gl_FragCoord.xy ) + sgTick ); if ( sgFadeSide < 0.5 ? sgH >= sgFade : sgH < sgFade ) discard; }`);
       // (between the lips, in a nostril, behind an ear: skin close to skin sees no lamp, and what little comes is red)
-      if (skin) put('#include <opaque_fragment>', 'outgoingLight *= pow( vec3( 1.0 - 0.93 * vSgSeam.y ), vec3( 0.8, 1.05, 1.1 ) );\n  #include <opaque_fragment>');
+      if (skin) put('#include <opaque_fragment>', `outgoingLight *= pow( vec3( 1.0 - 0.93 * vSgSeam.y ), vec3( 0.8, 1.05, 1.1 ) );${lips ? '\n  outgoingLight *= mix( vec3( 1.0 ), vec3( 0.13, 0.06, 0.055 ), sgBetween( vSgAt ) );' : ''}\n  #include <opaque_fragment>`);
       put('#include <opaque_fragment>', 'outgoingLight *= mix( sgLow.x, 1.0, smoothstep( sgLow.y, sgLow.z, vSgAt.y ) );\n  outgoingLight += sgRim * pow( 1.0 - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) ), 2.5 );\n  #include <opaque_fragment>\n  #ifdef OPAQUE\n  gl_FragColor.a = 1.0 + vSgPush * 8.0;\n  #endif');      // (how far it was pushed back: viewer-film.js real)
       sh.fragmentShader = def + t;
     };
-    m.customProgramCacheKey = () => `vvcoat-${kind}${scalp ? 's' : ''}${wash ? 'w' : ''}${worn ? 'e' : ''}${own ? 'o' : ''}`;
+    m.customProgramCacheKey = () => `vvcoat-${kind}${scalp ? 's' : ''}${lips ? 'l' : ''}${wash ? 'w' : ''}${worn ? 'e' : ''}${own ? 'o' : ''}`;
     m.needsUpdate = true;
     return m;
   }

@@ -42,12 +42,14 @@ vec2 sgLampLit( int i, vec3 p ) {
   return vec2( smoothstep( 0.1, 1.0, v / ( v + d * d ) ), max( 0.0, z - log( max( m.x, 1e-3 ) ) / ${WARP} ) * sgLampCol[ i ].w );
 }
 `;
-// for three.js's own lit materials, after its lights. sgOpen: how much of the light around reaches this point; it also
-// stands in for the shade on what the surface mirrors. SG_THRU( v ): the light a shadow lets through (viewer-look.js)
+// for three.js's own lit materials, after its lights. sgOpen: how much of the light around reaches this point. sgClear: the
+// same for what the surface mirrors: whether the lamps that way are seen from here (the side of a nose doesn't mirror the
+// window behind the cheek). SG_THRU( v ): the light a shadow lets through (viewer-look.js)
 export const LOOP = `
-float sgOpen = 1.0;
+float sgOpen = 1.0, sgClear = 1.0;
 #if defined( RE_Direct )
 {
+  vec3 sgBack = reflect( - geometryViewDir, geometryNormal ); float sgSeen = 0.03, sgOf = 0.03;
   float sgAll = 0.0, sgGot = 0.0, sgR4 = pow2( pow2( material.roughness ) ), sgR0 = material.roughness;
   vec3 sgP = - vViewPosition + nonPerturbedNormal * sgLampOff;
   for ( int i = 0; i < SG_LAMPS; i ++ ) {
@@ -56,12 +58,14 @@ float sgOpen = 1.0;
     float sgK = dot( sgC.rgb, vec3( 0.3333 ) );
     vec2 sgL = sgLampLit( i, sgP );
     sgAll += sgK; sgGot += sgK * sgL.x;
+    float sgNear = exp( 6.0 * ( dot( sgBack, sgD.xyz ) - 1.0 ) ); sgOf += sgNear; sgSeen += sgNear * sgL.x;
     directLight.direction = sgD.xyz; directLight.visible = true; directLight.color = sgC.rgb * SG_THRU( sgL );
     material.roughness = min( 1.0, sqrt( sqrt( sgR4 + sgD.w * sgD.w ) ) );
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
   material.roughness = sgR0;
   if ( sgAll > 0.0 ) sgOpen = sgGot / sgAll;
+  sgClear = sgSeen / sgOf;
 }
 #endif
 `;
@@ -70,7 +74,7 @@ export const AFTER = `
 iblIrradiance *= sgAmb * sgOpen;
 #endif
 #if defined( RE_IndirectSpecular )
-radiance *= mix( 0.3, 1.0, sgOpen );
+radiance *= mix( 0.55, 1.0, sgOpen ) * mix( 0.15, 1.0, sgClear );
 #endif
 `;
 

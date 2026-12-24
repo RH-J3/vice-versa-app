@@ -20,13 +20,16 @@ export function load(THREE, small) {
 }
 const VS = 'varying vec2 vU; varying float vZ; void main() { vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vZ = -p.z; gl_Position = projectionMatrix * p; }';
 const FULL = 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 1., 1.); }';
-// the lens: every point spreads over a disc as large as it is out of focus; nothing sharp bleeds into what lies behind it
+// the lens: every point spreads over a disc as large as it is out of focus; nothing sharp bleeds into what lies behind it.
+// Each look takes in as much of the picture as lies between it and the next one (a smaller copy of it), so a thin bright
+// line melts away and doesn't come back as many faint ones
 const LENS = `uniform sampler2D src; uniform vec2 px; uniform float focus, lens, most, step0; varying vec2 vU;
 float disc(float z) { return min(abs(1. / focus - 1. / max(z, .05)) * lens, most); }
 void main() {
-  vec4 c = texture2D(src, vU); float own = disc(c.a), n = 1., r = step0; vec3 sum = c.rgb;
+  float own = disc(texture2D(src, vU).a), n = 1., r = sqrt(step0), wide = max(0., log2(6.2832 * step0) * .5 - .5);
+  vec4 c = textureLod(src, vU, clamp(log2(max(own, 1.)) - 1., 0., wide)); vec3 sum = c.rgb;
   for (float a = 0.; r < most && n < 140.; a += 2.39996323) {
-    vec4 s = texture2D(src, vU + vec2(cos(a), sin(a)) * px * r); float d = disc(s.a); if (s.a > c.a) d = min(d, own * 2.);
+    vec4 s = textureLod(src, vU + vec2(cos(a), sin(a)) * px * r, min(wide, log2(max(r, 1.)))); float d = disc(s.a); if (s.a > c.a) d = min(d, own * 2.);
     sum += mix(sum / n, s.rgb, smoothstep(r - .5, r + .5, d)); n += 1.; r += step0 / r;
   }
   gl_FragColor = vec4(sum / n, 1.);
@@ -69,7 +72,7 @@ export function make(THREE, renderer, [buf, floorT, shellT, propsT, parts]) {
   };
   // ---- the picture behind the character
   const half = {type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false};
-  const room = new THREE.WebGLRenderTarget(4, 4, {...half, samples: 4}), soft = new THREE.WebGLRenderTarget(4, 4, {...half, depthBuffer: false});
+  const room = new THREE.WebGLRenderTarget(4, 4, {...half, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter}), soft = new THREE.WebGLRenderTarget(4, 4, {...half, depthBuffer: false});
   const hot = new THREE.WebGLRenderTarget(4, 4, {...half, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter});
   const quad = keep(new THREE.PlaneGeometry(2, 2)), flat = new THREE.Camera(), pass = new THREE.Scene(), tri = new THREE.Mesh(quad); tri.frustumCulled = false; pass.add(tri);
   const full = (fragmentShader, uniforms, more) => keep(new THREE.ShaderMaterial({uniforms, vertexShader: FULL, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, ...more}));
@@ -102,7 +105,7 @@ export function make(THREE, renderer, [buf, floorT, shellT, propsT, parts]) {
     const hw = Math.max(2, w >> 2), hh = Math.max(2, h >> 2); if (hot.width !== hw || hot.height !== hh) hot.setSize(hw, hh);
     // in focus: the character. The lens is a fast portrait lens; the wall behind them is where it blurs the most
     spot.copy(at).setY(cam.position.y); const zf = Math.max(0.3, Math.hypot(cam.position.x - at.x, cam.position.z - at.z)), f = cam.projectionMatrix.elements[5] * h / 2;
-    const L = lens.uniforms; L.focus.value = zf; L.lens.value = 0.017 * f; L.most.value = Math.min(small ? 20 : 34, Math.max(0.75, L.lens.value * Math.abs(1 / zf - 1 / (zf + 3.4))) * 1.05); L.px.value.set(1 / w, 1 / h);
+    const L = lens.uniforms; L.focus.value = zf; L.lens.value = 0.017 * f; L.most.value = Math.min(small ? 34 : 62, Math.max(0.75, L.lens.value * Math.abs(1 / zf - 1 / (zf + 3.4))) * 1.05); L.px.value.set(1 / w, 1 / h);
     L.step0.value = Math.max(0.6, L.most.value ** 2 / (small ? 120 : 200));
     show.uniforms.hx.value.set(1 / hw, 1 / hh);
     const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate; renderer.autoClear = true; renderer.shadowMap.autoUpdate = false;

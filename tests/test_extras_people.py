@@ -244,6 +244,21 @@ console.log(JSON.stringify({n, off, edge: dy((x, y) => y === 3 || (x > -4 && x <
         self.assertEqual([out['slot'], out['brows']], ['lashes', [0, 'brows']])
 
 
+    def test_the_line_where_the_lips_meet_is_found(self):
+        with Sandbox() as d:
+            out = node('''
+const THREE = await import('three');
+const C = await import(%s);
+// a face: a wall that bulges towards the front, with a fold across it 65 mm under the eyes from corner to corner, and a shallow one below
+const face = fold => { const g = new THREE.PlaneGeometry(0.16, 0.2, 320, 400), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i) + 0.55, at = 0.535 - 2 * x * x; p.setXYZ(i, x, y, 0.12 - 2 * x * x - (fold && Math.abs(x) < 0.025 ? 0.004 * Math.exp(-(((y - at) / 0.0012) ** 2)) : 0) - (fold ? 0.0012 * Math.exp(-(((y - 0.52) / 0.004) ** 2)) : 0)); } return {geometry: g, bindMatrix: new THREE.Matrix4()}; };
+const eye = new THREE.Vector4(0.03, 0.6, 0.086, 0.014), r = C.lipLine(THREE, face(true), eye);
+console.log(JSON.stringify({n: r.line.length, end: r.end, off: Math.max(...[...r.line].map((y, i) => (Math.abs(-0.03 + i * 0.002) > 0.022 ? 0 : Math.abs(y - (0.535 - 2 * (-0.03 + i * 0.002) ** 2))))), none: C.lipLine(THREE, face(false), eye)}));''' % (url('viewer-coat.js'),), d)
+        self.assertEqual(out['n'], 31)
+        self.assertAlmostEqual(out['end'], 0.025, delta=0.002)
+        self.assertLess(out['off'], 0.0004)
+        self.assertIsNone(out['none'], 'a face without a mouth has no line')
+
+
 WORN = '''
 const Hs = await import(%s);
 // a head and a neck: a ball on a post; at() tells how far a point is from it and which way is out
