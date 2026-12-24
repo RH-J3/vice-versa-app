@@ -125,14 +125,14 @@ def build(A, OUT, PIC, spp=64):
     for k in range(4): s.prop('old_tyre', 3.4, .08+k*.16, -5.9, 0, 1.02, keep=1300, rotX=90, px=.55)
     # ---- things standing round the car
     s.box(-3.35, .012, .9, 1.25, .022, 2.4, 'rubber'); s.box(3.3, .012, -2.2, 1.25, .022, 2.2, 'rubber', rotY=6)
-    s.prop('tool_cart', 3.55, 0, 2.75, -28, keep=12000); s.prop('portable_generator', -4.3, 0, 4.4, 30, keep=9000); s.prop('metal_stool_02', -4.6, 0, -.9, 15, keep=4000); s.prop('tire_pump', 2.9, 0, 4.7, 200, keep=4000)
-    s.prop('WetFloorSign_01', 4.75, 0, .2, -60); s.prop('WetFloorSign_01', -2.9, 0, 4.9, 200); s.prop('wooden_crate_02', 4.3, 0, 4.55, -5, keep=3000); s.prop('cement_bag', -5.3, 0, 5.6, 30); s.prop('trashbag', -1.55, 0, 5.6, 40, .95); s.prop('plastic_broom', 5.95, 0, 4.05, -80, keep=5000)
+    s.prop('tool_cart', 3.55, 0, 2.75, -28, keep=12000); s.prop('portable_generator', -5.05, 0, 5.2, 30, keep=9000); s.prop('metal_stool_02', -5.45, 0, 2.05, 15, keep=4000); s.prop('tire_pump', 2.9, 0, 4.7, 200, keep=4000)
+    s.prop('WetFloorSign_01', 4.85, 0, 2.3, -60); s.prop('WetFloorSign_01', -2.9, 0, 4.9, 200); s.prop('wooden_crate_02', 4.3, 0, 4.55, -5, keep=3000); s.prop('cement_bag', -5.3, 0, 5.6, 30); s.prop('trashbag', -1.55, 0, 5.6, 40, .95); s.prop('plastic_broom', 5.95, 0, 4.05, -80, keep=5000)
     for x, z, r in ((-2.95, 2.9, 0), (-2.55, 3.25, 40), (2.75, -4.3, 10)):         # jack stands
         for k in range(4): a = math.radians(r+45+90*k); s.tube((x+.13*math.cos(a), 0, z+.13*math.sin(a)), (x+.03*math.cos(a), .28, z+.03*math.sin(a)), .013, 'redpaint', 5)
         s.tube((x, .2, z), (x, .4, z), .022, 'steel', 8); s.box(x, .41, z, .1, .02, .05, 'steel', rotY=r)
     # the creeper, a floor jack, an air hose
-    s.box(-3.5, .1, -2.2, .56, .045, 1.15, 'redpaint', rotY=28); s.box(-3.72, .135, -2.62, .4, .06, .2, 'black', rotY=28)
-    for dx, dz in ((-.2, -.5), (.2, -.5), (-.2, .5), (.2, .5)): a = math.radians(28); s.tube((-3.5+dx*math.cos(a)+dz*math.sin(a), 0, -2.2-dx*math.sin(a)+dz*math.cos(a)), (-3.5+dx*math.cos(a)+dz*math.sin(a), .075, -2.2-dx*math.sin(a)+dz*math.cos(a)), .03, 'black', 8)
+    s.box(4.55, .1, -4.55, .56, .045, 1.15, 'redpaint', rotY=28); s.box(4.33, .135, -4.97, .4, .06, .2, 'black', rotY=28)
+    for dx, dz in ((-.2, -.5), (.2, -.5), (-.2, .5), (.2, .5)): a = math.radians(28); s.tube((4.55+dx*math.cos(a)+dz*math.sin(a), 0, -4.55-dx*math.sin(a)+dz*math.cos(a)), (4.55+dx*math.cos(a)+dz*math.sin(a), .075, -4.55-dx*math.sin(a)+dz*math.cos(a)), .03, 'black', 8)
     hose = [(2.6+.9*math.sin(t*.55)+t*.09, .012, 3.4-t*.36+.25*math.sin(t*.9)) for t in range(24)]
     for a, b in zip(hose, hose[1:]): s.tube(a, b, .011, 'redpaint', 5)
     cord = [(-2.6-.5*math.sin(t*.4), .01, 5.3-t*.28) for t in range(18)]
