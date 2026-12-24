@@ -20,6 +20,7 @@ import lookkits as K  # noqa: E402
 import test_mandysave_157 as MS  # noqa: E402
 
 ALL = ['face', 'hair', 'body']
+MARK = K._MARKS[800:808]                                       # a tattoo of theirs
 SWAPPED = ('head', 'eyes', 'eyecaps', 'teeth', 'hair', 'haircolour', 'brows', 'lashes', 'overlay', 'complexion', 'hands', 'feet')
 
 
@@ -46,7 +47,7 @@ def stranger(b, who, worn=False, face=True):
             continue
         role = {k: C.OWN[who].get(k) for k, _ in kits}
         if face:
-            kits = [(pick(role[k], k) if role[k] in SWAPPED else k, st) for k, st in kits] + [(pick('decal', 'decal'), L.BASE)]
+            kits = [(pick(role[k], k) if role[k] in SWAPPED else k, st) for k, st in kits] + [(pick('decal', 'decal'), L.BASE), (MARK, L.BASE)]
         else:
             kits = [(k, st) for k, st in kits if role[k] not in L.HEAD_ROLES]
         edits.append((span, L._text(kits)))
@@ -68,6 +69,11 @@ class List(unittest.TestCase):
         self.assertEqual(len(every), len(set(every)))
         self.assertTrue(all(re.fullmatch('[0-9a-f]{8}', k) for k in every))
         self.assertLessEqual(set(kits), set(L.GROUP))
+        K.mark('')
+        self.assertGreater(len(K._MARK), 5000)
+        self.assertEqual(len(K._MARK) * 8, len(K._MARKS))
+        every += sorted(K._MARK)
+        self.assertEqual(len(every), len(set(every)))
         own = {k for w in L.WHO for k in C.OWN[w]}
         looks = {x[0] for p in L.PRESETS.values() for g in list(L.GROUPS) + ['outfit', 'worn', 'pieces'] for x in p.get(g) or ()}
         self.assertFalse([k for k in every if k in L.ROLES or k in own or k in looks or int(k, 16) in items.ITEMS])
@@ -82,6 +88,7 @@ class Read(unittest.TestCase):
                 c = L.read(stranger(b, who))['characters'][who]
                 self.assertEqual((c['problem'], c['now'], c['own']), (None, 'unlisted', None))       # never kept as the own look
                 self.assertTrue(c['records'])
+                self.assertEqual(c['lookTattoos'], [MARK])
                 self.assertEqual(L.read(stranger(b, who, face=False))['characters'][who]['problem'], 'no_look')
 
 
@@ -96,7 +103,7 @@ class Write(unittest.TestCase):
                         self.assertTrue(any(K.role(k) for k, _ in looks(odd, who)[L.WORN][1]) == worn)
                         out, _ = L.apply(odd, {'experimental': True, who: {'preset': pick, 'parts': ALL}})
                         self.assertEqual(L.read(out)['characters'][who]['now'], pick)
-                        self.assertFalse([k for _, kits in looks(out, who).values() for k, _ in kits or () if K.role(k)])
+                        self.assertFalse([k for _, kits in looks(out, who).values() for k, _ in kits or () if K.role(k) or k == MARK])
                         # every piece of the look is there, as it is when the look goes over the own one
                         plain, _ = L.apply(b, {'experimental': True, who: {'preset': pick, 'parts': ALL}})
                         mine, there = {k for g in ALL for k, _ in L.PRESETS[(who, pick)][g]}, looks(out, who)
