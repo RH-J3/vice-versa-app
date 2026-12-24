@@ -7,8 +7,9 @@
   python3 extras-tools/live_pack.py pack <folder>    writes head.json, list-<build>.json.gz and files-<build>.zip for
                                                      that stamp into <folder>, once the downloads have been tried
 
-The build number is the number of commits, so the whole history has to be there (fetch-depth: 0). The files are the ones
-git knows; nothing that only lies in the folder gets in. The notes of a version are the titles of its commits."""
+The build number counts the commits that changed the app itself, so the whole history has to be there (fetch-depth: 0),
+and a change to a test or to the workflow is no new version. The files are the ones git knows; nothing that only lies in
+the folder gets in. The notes of a version are the titles of those commits."""
 import datetime
 import gzip
 import hashlib
@@ -28,6 +29,7 @@ import extras_livestart
 
 NOTES = 60                           # titles kept in head.json: a copy further behind sees the newest of them
 STAMP = ROOT / 'engine' / extras_livestart.STAMP
+APP = ('engine', 'ui', 'vendor', *sorted(extras_live.TOP))      # what the app is made of: its folders, and the texts beside them
 
 
 def git(*args, root=ROOT):
@@ -35,8 +37,8 @@ def git(*args, root=ROOT):
 
 
 def listed(root=ROOT):
-    """The app's own files: what git holds in its folders, and the texts beside them."""
-    names = git('ls-files', '-z', '--', 'engine', 'ui', 'vendor', *sorted(extras_live.TOP), root=root).split('\0')
+    """The app's own files, as git holds them."""
+    names = git('ls-files', '-z', '--', *APP, root=root).split('\0')
     names = [n for n in names if n and (root / n).is_file()]
     bad = [n for n in names if not extras_live.safe(n)]
     if bad:
@@ -69,23 +71,28 @@ def repository(root=ROOT):
     return r
 
 
+def build(commit='HEAD', root=ROOT):
+    """The build number of a commit."""
+    return int(git('rev-list', '--count', '--full-history', commit, '--', *APP, root=root))
+
+
 def stamp(root=ROOT):
     """The build stamp of this checkout."""
     if git('rev-parse', '--is-shallow-repository', root=root).strip() == 'true':
         raise SystemExit('the build number needs the whole history (actions/checkout with fetch-depth: 0)')
     names = [n for n in listed(root) if n != 'engine/' + extras_livestart.STAMP]
-    return {'build': int(git('rev-list', '--count', 'HEAD', root=root)), 'commit': git('rev-parse', 'HEAD', root=root).strip(),
+    return {'build': build(root=root), 'commit': git('rev-parse', 'HEAD', root=root).strip(),
             'version': version(root), 'frame': extras_livestart.FRAME, 'repo': repository(root),
             'engine': python_side(names, root)}
 
 
 def notes(root=ROOT):
     """[[build, title], ...], newest first."""
-    titles = git('log', '--first-parent', '--no-merges', '-n', str(NOTES), '--format=%H%x00%s', root=root).splitlines()
+    titles = git('log', '--first-parent', '--no-merges', '-n', str(NOTES), '--format=%H%x00%s', 'HEAD', '--', *APP, root=root).splitlines()
     out = []
     for line in titles:
         commit, title = line.split('\0', 1)
-        out.append([int(git('rev-list', '--count', commit, root=root)), title.strip()])
+        out.append([build(commit, root), title.strip()])
     return out
 
 

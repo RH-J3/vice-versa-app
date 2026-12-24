@@ -3269,8 +3269,8 @@ values as below, so the page's update window is the same one. What differs:
   start and once an hour (`check_now`: at once). `engine/live-build.json`, written when the packages are made, says
   which repository and which build this is; without it (source code) `mode` is `notify`, `why` is `checkout`, nothing
   looks, and the page shows nothing about updates.
-- Versions are `<Save Garage version>.<build>`, as in `1.68.0.23`, also in the page's own addresses; the build is the
-  number of commits.
+- Versions are `<Save Garage version>.<build>`, as in `1.68.0.23`, also in the page's own addresses; the build
+  counts the commits that changed the app's own files.
 - Settings of its own in `config.json`: `liveLook` (`look`: whether it looks by itself, on), `liveAuto` (`auto`: whether
   a version goes in without a press, off) and `liveSkip` (`skip`). `/api/update/settings` takes `look` too.
 - `live` is true. `small` is true when the newest version only changes page files: `/api/update/restart` then answers

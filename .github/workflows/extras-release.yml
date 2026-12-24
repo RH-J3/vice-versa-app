@@ -1,6 +1,6 @@
 # EXTRAS: builds Vice Versa's release files the way Save Garage builds its own (scripts/package_release.sh, through
 # extras-tools/package_vv.sh): Windows x64 zip, macOS zip and Linux tar.gz, and the Windows app. PS5 and Xbox work as in
-# Save Garage. Every one of them is started and goes through extras-tools/live_try.py. Only when all of them pass, and
+# Save Garage. Every one of them is started and goes through extras-tools/live_try.py. Only when none of them fails, and
 # only on main, they go on the "vice-versa-latest" release, and the same version goes out as a live update for the
 # downloads that are already out there (the "vice-versa-live" release, engine/extras_live.py). Started by hand on another
 # branch, it builds and tries everything and puts nothing out.
@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0          # the build number is the number of commits (extras-tools/live_pack.py)
+          fetch-depth: 0          # the build number counts the commits (extras-tools/live_pack.py)
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -59,9 +59,20 @@ jobs:
           path: build_out/release
           retention-days: 3
   macos:
-    # the macOS zip on a Mac, with the Python and the packages it sets up for itself at its first start
+    # the macOS zip on a Mac with Apple's chip and on one with Intel's, with the Python and the packages it sets up for
+    # itself at its first start. When GitHub has no Mac free it gives the job up after a while; only a trial that ran and
+    # failed holds publish back
     needs: build
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {chip: apple, os: macos-latest}
+          - {chip: intel, os: macos-15-intel}
+    runs-on: ${{ matrix.os }}
+    outputs:
+      apple: ${{ steps.failed.outputs.apple }}
+      intel: ${{ steps.failed.outputs.intel }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,6 +88,9 @@ jobs:
         run: |
           mkdir build_out/mac && unzip -q build_out/release/*-macos.zip -d build_out/mac
           python3 extras-tools/live_try.py bash "$PWD/build_out/mac/ViceVersa/Start Vice Versa.command"
+      - id: failed
+        if: failure()
+        run: echo "${{ matrix.chip }}=failed" >> "$GITHUB_OUTPUT"
   windows-exe:
     # EXTRAS: a Windows app to double-click (ViceVersa.exe), built the way scripts/build_windows.bat builds Save Garage's.
     # The Windows zip from above is tried here too.
@@ -156,7 +170,9 @@ jobs:
           retention-days: 3
   publish:
     needs: [build, macos, windows-exe]
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.windows-exe.result == 'success'
+      && needs.macos.outputs.apple == '' && needs.macos.outputs.intel == ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -185,8 +201,11 @@ jobs:
             --notes "Unofficial, modified version of Save Garage by NotHGM (https://github.com/NotHGM/save-garage). PS5 and Xbox, as in Save Garage. Windows (easiest): download ViceVersa-<version>-windows-app.zip, unzip, open the ViceVersa folder, double-click ViceVersa.exe. Or the windows-x64 zip: unzip, double-click Start Vice Versa.bat. macOS: unzip, double-click Start Vice Versa.command. Linux: untar, run ./SaveGarage --open. After that the app shows an Update button when something new is out. Built from $GITHUB_SHA."
       - name: The live update, head.json last
         # A release of its own, a prerelease, so "Latest" stays the download. The files of the last three versions stay,
-        # for a copy that is fetching one right now.
+        # for a copy that is fetching one right now. Nothing new in the app: what is out stays as it is.
         run: |
+          build() { python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['build'])" "$1" 2> /dev/null || true; }
+          gh release download vice-versa-live -p head.json -D build_out/out 2> /dev/null || true
+          if [ "$(build build_out/out/head.json)" = "$(build build_out/live/head.json)" ]; then echo "This version is out already."; exit 0; fi
           gh release view vice-versa-live > /dev/null 2>&1 || gh release create vice-versa-live --prerelease --target "$GITHUB_SHA" \
             --title "Vice Versa live updates" \
             --notes "The files a running Vice Versa brings itself up to date with. Nothing to download by hand: get the app from the release named vice-versa-latest."
