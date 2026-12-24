@@ -175,6 +175,7 @@ body:not(.vv-edit) .vr { display: none; }
 .vr-more > summary::-webkit-details-marker { display: none; }
 .vr-more > summary .icon { width: 1.2rem; height: 1.2rem; opacity: .8; }
 .vr-more-in, .vr-more-in > * { display: grid; gap: 0; justify-items: stretch; margin: 0; }
+.vr-more-in > :is(.nav-links, .nav-prefs) { justify-content: stretch; }        /* over the header, a narrow screen sets them to the end */
 .vr-more-in { padding-block: .25rem .75rem; }
 #vv-tools#vv-tools .vr-more-in :is(.mast-pill, .lang) { position: relative; inset: auto; justify-content: flex-start; width: 100%; max-width: none; height: auto; min-height: 2.6rem; padding: .3rem .75rem; gap: .75rem; overflow: visible; font-size: .9375rem !important; }
 .vv-side .vr-more-in .mast-pill > .icon { flex: none; margin: 0; }
@@ -251,7 +252,7 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
   .vm-top { height: 5rem; padding-top: .8rem; }
   .vm-ti { grid-template-columns: auto minmax(0, 1fr); gap: 0 .5rem; max-width: calc(100% - 9rem); }
   .vm-crumb { grid-column: 1; } .vm-t { grid-area: 2 / 1 / auto / -1; } .vm-ti .risk { grid-area: 1 / 2; display: block; font-size: .75rem; line-height: 1.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vm-ti .risk .icon { vertical-align: -.2em; margin-inline-end: .3em; }
-  .vm-t { font-size: 1.75rem; white-space: nowrap; } .vm-crumb { min-height: 1.75rem; }
+  .vm-t { font-size: clamp(1rem, calc((100vw - 2 * var(--vm-x) - 10rem) / (var(--n, 1) * .46)), 1.75rem); white-space: nowrap; } .vm-crumb { min-height: 1.75rem; }
   .vm-cash { font-size: 1.25rem; } .vm-cash small { font-size: .8rem; }
   .vm-tabs { top: 5.15rem; inset-inline: 0; padding-inline: calc(var(--vm-x) + .3rem); }
   .vm-tabs button { min-height: 2.6rem; padding-inline: .85rem; font-size: 1.05rem; }

@@ -215,3 +215,12 @@ body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { dis
 .vm-on #panel#panel .ns-who-pick { display: flex; flex-wrap: nowrap; align-items: flex-start; }
 .vm-on #panel#panel .ns-who-pick .icon { flex: none; margin-block-start: .15em; }
 :not(.ns-pick) > .cl-mend { margin-block: 1rem; }
+
+/* Play as > Add a character: the box to paste into as wide as the page, the name under it */
+.vm-on #panel#panel .addc-form, .vm-on #panel#panel .addc-f { display: grid; gap: .4rem; }
+.vm-on #panel#panel .addc-form { gap: 1rem; margin-block: .5rem 1rem; } .vm-on #panel#panel .addc-form .btn { justify-self: start; }
+.vm-on #panel#panel .addc-f > span { font-weight: 600; }
+.vm-on #panel#panel .addc-f .ip { box-sizing: border-box; width: 100%; }
+.vm-on #panel#panel .addc-text { min-height: 7.5rem; padding: .7rem .8rem; resize: vertical; border: 1px solid var(--sg-input-border); border-radius: var(--sg-radius-md); background: var(--sg-input-bg); color: var(--sg-text-1); font: 500 .875rem/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.vm-on #panel#panel .addc-text::placeholder { color: var(--sg-text-3); opacity: 1; }
+.vm-on #panel#panel .addc-text:focus-visible { outline: none; border-color: var(--sg-input-border-focus); box-shadow: 0 0 0 3px rgb(255 104 155 / .3); }

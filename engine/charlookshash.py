@@ -64,6 +64,7 @@ STATES (Kerosene Plus, Boyley1996 local change): a kit the game draws in several
   experimental feature and never changes ALL_CACHE or any preset/look/restore write.
 
 EDIT {'experimental': True, who: {'custom': [{'part', 'hash', 'slot' (piece only), 'anyway' (unknown only), 'state'}],
+      'bare': True (1.69.0, npcoutfits.py: the character's own garments off where the pieces bring one),
       'hashes': [[hex, part] | [hex, 'piece', slot]]}}
   At most MAX entries, one per part ('overlay' and 'tattoo' as many as wanted, 'piece' one per slot). With a preset
   or body sliders in the same pick it is written after them (charlooks.apply runs it as a second pass).
@@ -134,6 +135,9 @@ def _who_codes(e):
     return {w for w, c in items.WHO_CODE.items() if c in (e.get('c') or '')}
 
 
+# Lucia's body piercings (bodypiercingsmulti_fr1_000, npcpiecedata.py), one kit with 21 versions: no look, shop or outfit
+# lists it, so until 1.69.0 it read as an unknown hash (GitHub #788: "can't find how to add body piercing")
+BODY_PIERCINGS = {'809a989f': 'Body piercings'}
 _INDEX = None
 
 
@@ -154,6 +158,12 @@ def _index():
                     if role:
                         e['roles'].add(role)
                     e['who'].add(p['who'])
+        import npcoutfits                          # 1.69.0: the outfits a character wears in one mission only
+        for (w, pid), xs in npcoutfits.EXTRA.items():
+            for k in {k for x in xs for k, _ in x['kits']}:
+                e = d.setdefault(k, {'roles': {'piece'}, 'who': {w}, 'name': L.PRESETS[(w, pid)].get('name'), 'role': 'piece'})
+                e['roles'].add('piece')
+                e['who'].add(w)
         _INDEX = d
     return _INDEX
 
@@ -221,6 +231,9 @@ def known(who, kit):
             body.add('lucia')
         elif '_mr1_' in n:
             body.add('jason')
+    if kit in BODY_PIERCINGS:
+        parts.add('piece')
+        body.add('lucia')
     if SH.is_style(h):
         roles.add('hair')
     for r in roles:
@@ -256,6 +269,8 @@ def name_of(who, kit):
     head"), the player's own kit, a garment the research named, or the hash database's name. Display only."""
     if not HEX8.match(kit or ''):
         return None
+    if kit in BODY_PIERCINGS:
+        return BODY_PIERCINGS[kit]
     h = int(kit, 16)
     try:
         import mmchar
@@ -334,12 +349,21 @@ def states_of(kit):
         return []
 
 
+def is_version(kit):
+    """Whether a hash no part knows is the code of a version (state) of other pieces, not a piece (1.69.0; players
+    paste 44E21C90, DAFF4881 and B8762806 as item codes): some drawing data lists it as a state and none is its own."""
+    if kit in L.CUSTOM_CACHE:
+        return False
+    b, s = b'"0x%s"' % kit.encode(), '"0x%s"' % kit
+    return any((b if isinstance(e, (bytes, bytearray)) else s) in e and kit in states_of(k) for k, e in L.CUSTOM_CACHE.items())
+
+
 # Boyley1996 (local change): where a kit goes, from the category its drawing data names ($0xb53667be), with the
 # category names Kerosene Plus uses (its wardrobe and slot names). where_of(kit) -> {'category', 'label', 'part',
 # 'slot'} or None: the Custom hash Part (and, for a piece, the Slot) that kit belongs in, or part None where no part
 # of Custom hash takes it (a body shape).
 WHERE_NAMES = {"041e206d": "proxybeltbuckles", "05028601": "altbras", "05dcc7a8": "proxybasetops", "0818a780": "althoodies", "0f334493": "altpiercings", "0f8c1911": "altsocks", "119f1244": "helmets", "121d2b2b": "proxybasebottoms", "123aa1ab": "proxyeyecaps", "12805080": "proxyarmorarm", "12e116b2": "altswimsuit", "156c4292": "altlingerie", "198c9a6e": "altbagstraps", "1b2ae76c": "piercings", "1b3e549c": "shirts", "1b59d99e": "althaircaps", "1c1dd8ce": "proxyshades", "1c25fcff": "proxybackpacks", "1d36a415": "proxytshirts", "1d4c528a": "pants", "1d59e7c9": "proxyaprons", "1d79b81c": "althats", "1ed4d745": "parachutes", "1fa32872": "swimsuit", "20aafa4d": "altfullbody", "23858dce": "armorarm", "2393dfc8": "altboots", "2406af37": "altbandanas", "2530336d": "alttshirts", "25ede02a": "proxywings", "284f1925": "necklaces", "29972bf5": "proxyheadphones", "2b7f9bc8": "skintone", "2bba24d3": "beltbuckles", "2bef17a5": "altholstersshoulder", "2caa4535": "altsweatshirts", "2f8556cd": "proxyfingernails", "332e92d8": "proxysweatshirts", "357638ea": "proxynecklaces", "3599a872": "proxygoggles", "35bc0933": "altbadges", "35c97fe3": "altaprons", "3620668e": "proxypins", "36f78b53": "bagstraps", "378ad10c": "heads", "38b84c7d": "hairstrands", "398a31b5": "proxywraps", "3abfc3ee": "proxybadges", "3c31d8bf": "proxyhairstrands", "3e3e663e": "altundies", "3e433b5f": "proxylights", "3efbf17a": "proxyholstersshoulder", "3f50f104": "tanktops", "3f7f3587": "badges", "423d8367": "proxyholstersleg", "424f80a0": "makeupeyeliner", "44d2709f": "beard", "46b0d46f": "altwings", "4835f342": "proxypiercings", "485ee834": "vests", "49c12ce0": "altshorts", "4b894c48": "altbodylowers", "507c807d": "proxysuspenders", "515c25f5": "althairaccessories", "52b16a2e": "altvests", "5374a87e": "patches", "53a7715f": "proxyeyes", "53d302d9": "proxyjackets", "5519b61a": "proxybandanas", "589ad0ae": "proxyhaircaps", "58fed40c": "proxygilets", "596dbab8": "costume", "5b72184a": "proxywatches", "5ca211d2": "altteeth", "5e03c64b": "proxyfullbody", "5fa93914": "proxyhandbags", "5fc29285": "neckwear", "6034e61e": "proxysocks", "61326bc9": "proxyheads", "67c09ec8": "proxyarmortorso", "690ffee0": "sweatshirts", "69be105f": "altgilets", "6a3525f3": "proxydufflebags", "6aa98185": "proxyhelmets", "6d7004fe": "altlights", "6ede472e": "altbasebottoms", "70d4be6a": "hoodies", "71c2ec23": "altbeltbuckles", "71d870ad": "proxybodyuppers", "7505ef42": "masks", "75060bed": "altparachutes", "768bc00a": "undies", "76f0e272": "aprons", "777ec6ef": "boots", "7939aa29": "rings", "7a4cdfc3": "goggles", "7b420f92": "socks", "7b434c9a": "proxyrings", "7c3689dc": "althair", "7c3c43e7": "proxyhoodies", "7c50ad43": "brows", "7fe84e9e": "watches", "804bc50d": "altrings", "81332d8c": "altsuspenders", "813b3d06": "proxyholstersarm", "83258230": "hairaccessories", "83a664e7": "lashes", "83bc550a": "haircolor", "85dc8364": "proxybeard", "864b03ae": "hair", "874e227f": "altbackpacks", "877a2cf7": "suspenders", "87bbf6b1": "alteyes", "8947a41c": "proxygloves", "8be5b104": "proxylingerie", "8cbffd53": "makeupeyeshadow", "8d150d40": "handbags", "8e88bcde": "armorleg", "917311a8": "shorts", "95c392b3": "altholstersarm", "96edae5c": "teeth", "98647411": "proxydress", "9899d996": "proxyparachutes", "98c1c4ce": "altpatches", "9925c067": "hats", "995b4f19": "proxyvests", "9b20585a": "altdufflebags", "9bd332fb": "holstersshoulder", "9debfcc2": "proxycoats", "9f7ce58f": "makeuplipstick", "9fa9b61d": "alteyelashes", "a0d27180": "backpacks", "a0e3ab7f": "skirts", "a478703e": "lights", "a684df51": "proxybodylowers", "a997270c": "bras", "abdef141": "proxyboots", "ac641c9a": "gilets", "ac82ad6b": "fullbody", "ad29236e": "altmasks", "ad664d61": "altjackets", "ae0cadf3": "proxypatches", "aed56539": "proxypants", "b094e700": "altbasetops", "b26e035d": "lingerie", "b57e3aa1": "dufflebags", "b699a081": "althandbags", "b6aa477f": "proxyslings", "b7174333": "tshirts", "b7f3eca1": "fingernails", "b82d0dba": "jackets", "b84db493": "altbeard", "b8f8d0ae": "bandanas", "bb5a1e47": "lashescolor", "bb96160d": "proxybagstraps", "bc5d1108": "browscolor", "bc87a0f7": "slings", "bcc9a791": "headphones", "bd36ae49": "altgoggles", "be054c73": "altshades", "bf41715d": "altgloves", "bf718b3a": "wraps", "c18815d6": "proxytanktops", "c348277e": "proxyteeth", "c43cd230": "altheads", "c4f25eb5": "proxyshirts", "c694e875": "altshoes", "c721c2ab": "altheadphones", "c78a7e1b": "proxyundies", "c9789984": "altnecklaces", "c97c0c01": "altfingernails", "c9a23663": "altpants", "cdc8e407": "alttanktops", "cdd4aeb5": "haircaps", "cdecc238": "althairstrands", "cfdff07d": "altbodyuppers", "d06bd5b2": "proxymasks", "d0c4e8d3": "altshirts", "d252b18f": "proxyhairaccessories", "d2f55047": "altwraps", "d49a5421": "shades", "d61925ee": "altarmortorso", "d7c6badd": "shoes", "d8814344": "proxyarmorleg", "dab87ace": "altskirts", "dbf778a1": "proxyswimsuit", "dcee8c18": "proxyhair", "dd786bf7": "proxyeyelashes", "de72533b": "eyelashes", "df42ddf8": "altarmorarm", "e067789f": "dress", "e06d30ce": "coats", "e193801e": "holstersleg", "e42fa6f7": "bracelets", "e55253e8": "proxyneckwear", "ea24b45e": "eyes", "eabe0032": "gloves", "eca1a362": "holstersarm", "ece2d351": "altcoats", "ee602204": "alteyecaps", "ef9f3dc2": "wings", "f31023b4": "altarmorleg", "f463f569": "altpins", "f5d208e9": "proxyshorts", "f6c29cf8": "altholstersleg", "f6d4976d": "cycling", "f6da9db6": "altdress", "f833735a": "pins", "f861e7ca": "proxyshoes", "f87ba513": "eyecaps", "f8b760f6": "proxybras", "f8bb65be": "armortorso", "f8f6ea7d": "altslings", "f9c3eb12": "proxyhats", "fa35111f": "altwatches", "fc12c26e": "althelmets", "fc364cf7": "proxyskirts", "fe75e818": "altneckwear"}
-WHERE_LABELS = {"0458b227": "Nipple Areola", "089b9d09": "Tattoo, Right Arm Sleeve", "0d1f1b4d": "Tattoo, Back", "0d9b4bc4": "Tattoo, Middle of Back", "12926679": "Tattoo, Front of Neck", "16af092e": "Tattoo, Chest (left)", "18c93acd": "Tattoo, Backs of Legs", "1b2ae76c": "Face Piercings", "1bf7abf8": "Hip Fat", "1f4b44fb": "Breast Size", "25c3fbe2": "Tattoo, Lower Back", "28286d14": "Tattoo, Chest (centre)", "2e3ff261": "Tattoo, Left Arm", "302a6ad5": "Tattoo, Right Ribs", "399a9c28": "Tattoo, Lower Belly #2", "509345d4": "Tattoo, Back of Right Calf", "560bfb65": "Nipple Orifices \"Tip\"", "5cd3731a": "Thigh Weight", "5cfb929b": "Tattoo, Lower Belly", "66dfdb06": "Tattoo, Left Thigh", "68a2bd50": "Tattoo, Chest (right)", "69057228": "Tattoo, Left Wrist / Forearm", "69dabb8b": "Tattoo, Chest (across breasts)", "6dd0c267": "Hip Related", "75eb5122": "Tattoo, Right Leg", "766ef65a": "Tattoo, Back & Backs of Arms", "767601ee": "Butt Related", "7bea1930": "Breast Lift", "7fea21f5": "Tattoo, Right Wrist / Forearm", "800930d2": "Body Piercings", "980c20e1": "Tattoo, Back of Neck", "9ab1c4de": "Tattoo, Left Upper Arm", "9f28e232": "Tattoo, Bum Cheek", "a87a2e0f": "Tattoo, Left Ribs", "b0ea2a38": "Tattoo, Right Thigh", "d37f7931": "Tattoo, Under Breasts", "d45cc3ce": "Makeup", "e52a2d00": "Breast Related", "ed13b364": "Tattoo, Right Thigh (front)", "f3a56b84": "Tattoo, Right Upper Arm", "fc5db08d": "Hip Height?"}
+WHERE_LABELS = {"4e347dc1": "Tights", "34596ce1": "Sleeves", "0458b227": "Nipple Areola", "089b9d09": "Tattoo, Right Arm Sleeve", "0d1f1b4d": "Tattoo, Back", "0d9b4bc4": "Tattoo, Middle of Back", "12926679": "Tattoo, Front of Neck", "16af092e": "Tattoo, Chest (left)", "18c93acd": "Tattoo, Backs of Legs", "1b2ae76c": "Face Piercings", "1bf7abf8": "Hip Fat", "1f4b44fb": "Breast Size", "25c3fbe2": "Tattoo, Lower Back", "28286d14": "Tattoo, Chest (centre)", "2e3ff261": "Tattoo, Left Arm", "302a6ad5": "Tattoo, Right Ribs", "399a9c28": "Tattoo, Lower Belly #2", "509345d4": "Tattoo, Back of Right Calf", "560bfb65": "Nipple Orifices \"Tip\"", "5cd3731a": "Thigh Weight", "5cfb929b": "Tattoo, Lower Belly", "66dfdb06": "Tattoo, Left Thigh", "68a2bd50": "Tattoo, Chest (right)", "69057228": "Tattoo, Left Wrist / Forearm", "69dabb8b": "Tattoo, Chest (across breasts)", "6dd0c267": "Hip Related", "75eb5122": "Tattoo, Right Leg", "766ef65a": "Tattoo, Back & Backs of Arms", "767601ee": "Butt Related", "7bea1930": "Breast Lift", "7fea21f5": "Tattoo, Right Wrist / Forearm", "800930d2": "Body Piercings", "980c20e1": "Tattoo, Back of Neck", "9ab1c4de": "Tattoo, Left Upper Arm", "9f28e232": "Tattoo, Bum Cheek", "a87a2e0f": "Tattoo, Left Ribs", "b0ea2a38": "Tattoo, Right Thigh", "d37f7931": "Tattoo, Under Breasts", "d45cc3ce": "Makeup", "e52a2d00": "Breast Related", "ed13b364": "Tattoo, Right Thigh (front)", "f3a56b84": "Tattoo, Right Upper Arm", "fc5db08d": "Hip Height?"}
 _WHERE_SLOT = {'undies': '75eb6957', 'lingerie': '75eb6957', 'bras': '3edc3c10', 'swimsuit': '2d09b655',
                'shirts': 'f3c4b861', 'tshirts': '025dd593', 'tanktops': '025dd593', 'basetops': '025dd593',
                'sweatshirts': '106d71ba', 'hoodies': '106d71ba', 'jackets': '022bd537', 'coats': '022bd537',
@@ -372,7 +396,7 @@ def where_of(kit):
     if label:
         if label.startswith('Tattoo') or label == 'Makeup':
             part = 'overlay'
-        elif label.endswith('Piercings'):
+        elif label.endswith('Piercings') or label in ('Tights', 'Sleeves'):
             part = 'piece'
     elif raw:
         base = raw[5:] if raw.startswith('proxy') else raw[3:] if raw.startswith('alt') else raw
@@ -425,6 +449,8 @@ def check(who, part, text, slot=None):
            'parts': (k or {}).get('parts', []), 'body': (k or {}).get('body', []), 'cache': kit in L.CUSTOM_CACHE,
            'worn': part in worn_parts(who), 'states': states_of(kit), 'where': where_of(kit),
            'lineState': line[1] if line else None}
+    if v == 'unknown' and is_version(kit):
+        out['version'] = True
     if part == 'piece':
         out['slot'] = piece_slot(kit, slot if isinstance(slot, str) else None)
     return out
@@ -579,9 +605,13 @@ def record(who, kits, custom, hashes):
     return out
 
 
-def worn(who, kits, custom, hashes):
-    """The worn record's kits with the custom parts that are drawn from it put in."""
+def worn(who, kits, custom, hashes, bare=False):
+    """The worn record's kits with the custom parts that are drawn from it put in; bare (1.69.0, npcoutfits.bare): the
+    character's own garments off first where the pieces bring something for that part of the body."""
     out = list(kits)
+    if bare:
+        import npcoutfits
+        out = npcoutfits.bare(who, out, custom)
     for e in custom:
         if e['part'] in worn_parts(who):
             out = _put(who, out, e, hashes, worn=True)

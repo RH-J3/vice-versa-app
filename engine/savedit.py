@@ -467,8 +467,9 @@ def apply(b, edits):
     {'kits': [[garment, state]]}}, a curated NPC garment worn now on the outfit the character has on, with its render-
     cache entry so the game can draw it, 1.66.0, experimental); 'fursuit' is fursuit.py's ({'experimental': True, 'jason':
     {'parts': {part: {'rows': [tints]}}, 'slot': hex}}, Jason's fursuit in any colours, experimental); 'restoreSafehouse' is safehouse.py's ({'experimental':
-    True}, GitHub #499: restore Jason's Key Lento house as an owned safehouse after Chapter 1 - own property 0x85e736e9
-    through the give machinery and switch the estate entry 0x4fdf20e8 on, experimental, idempotent); 'lookPiercings' is lookrepair.apply_piercings's
+    True}, GitHub #499 and #673: restore Jason's Key Lento house once the story is finished - own property 0x85e736e9
+    through the give machinery, switch the estate entry 0x4fdf20e8 on and have the game draw the house standing,
+    experimental, idempotent); 'lookPiercings' is lookrepair.apply_piercings's
     ({'experimental': True, 'lucia': True}, NPC swap's and Character looks' "Take the piercings out of every look record",
     1.62.0); 'mmChar' is mmchar.py's ({'experimental': True, 'lucia': {'add':
     [hex], 'drop': [hex]}, 'jason': {...}, 'model': hex}, the Wardrobe's Character glitches, expcodes' fork); 'fixInventory'
@@ -495,10 +496,6 @@ def _apply(b, edits, items0):
     if edits.get('fixInventory'):                    # first: a character's inventory repaired (invrepair.py, experimental), so the
         import invrepair                             # parts below that refuse a damaged inventory can work on the repaired one
         b, fix_log = _step('fixInventory', invrepair.apply, b, edits['fixInventory'])
-    if edits.get('gunGear'):                         # items taken out from under a gun, or a gun reset to its standard kit
-        import gungear                               # (gungear.py, GitHub #199): before the held weapons are read, so the
-        b, glog = _step('gunGear', gungear.apply, b, edits['gunGear'])   # rest of the edit must keep what is left
-        fix_log += glog
     import guns                                      # every weapon, kit and part the characters hold (after a repair), so the
     held = guns.held_weapons(b)                      # edit can be refused if any of them would be gone afterwards
     import npcdress                                  # 1.60.0 (npcdress): an NPC look the save has on, its pieces in the worn
@@ -516,6 +513,13 @@ def _apply(b, edits, items0):
         except Exception as e:                       # a path that no longer exists, for example
             raise SaveError('stale_item') from e
         log += rlog
+    if edits.get('gunGear'):                         # items taken out from under a gun, or a gun reset to its standard kit
+        import gungear                               # (gungear.py, GitHub #199). 1.69.0 (GitHub #666): after the ammo and
+        if not edits.get('raw'):                     # money edits, whose rows moved when these went first (save_stale_item);
+            guns.check_kept(held, guns.held_weapons(b), strict=False)    # so the weapons are checked up to here,
+        b, glog = _step('gunGear', gungear.apply, b, edits['gunGear'])   # and the rest of the edit must keep what is left
+        held = guns.held_weapons(b)
+        log += glog
     # 1.57.1: the parts that only take rows out go before every part that adds some (the Garage, guns, Wardrobe items,
     # consumables, ammo, outfits), so the room they make counts there (sviviid: removals and a car in one edit were
     # refused, the Garage checking the count from before the removals). They come after the ammo, money and Save data
@@ -536,10 +540,10 @@ def _apply(b, edits, items0):
         import garage                                # {'give': [...]}, 'remove': [...], 'replace': [...], 'experimental': bool}); before Completion
         b, glog = _step('garage', garage.apply, b, edits['garage'])
         log += glog
-    if edits.get('restoreSafehouse'):                # restore Jason's Key Lento house as an owned safehouse after Chapter 1
+    if edits.get('restoreSafehouse'):                # restore Jason's Key Lento house once the story is finished
         import safehouse                             # (safehouse.py, GitHub #499, experimental): own property 0x85e736e9 through
         b, hlog = _step('restoreSafehouse', safehouse.apply, b, edits['restoreSafehouse'])   # the give machinery and switch
-        log += hlog                                  # the estate entry 0x4fdf20e8 on; after the garage, idempotent
+        log += hlog                                  # the estate entry 0x4fdf20e8 on, and the house standing again (story finished only)
     if edits.get('guns'):                            # before the Completion parts: its compendium entries count there too
         import guns
         b, glog = _step('guns', guns.apply, b, edits['guns'])

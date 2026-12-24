@@ -62,6 +62,7 @@ TEETH = {'lucia': ['9a20772d', 'adb206b7'], 'jason': ['9bb292b4', 'bf43d9dd']}  
 BROWS = {'lucia': 'ed030e9a', 'jason': '95ca904f'}
 LASHES = {'lucia': '5305781b', 'jason': '73c1edb8'}
 HAIR, BROW, BEARD = '83bc550a', 'bc5d1108', '1a6f9d53'                      # places of the colours
+CUT = '864b03ae'                                                            # and the haircut's
 SHOWN, STYLE, LENGTH = '023e5a2f', 'a9473ab4', 'd35f809f'                   # what a haircut says of itself: which one stands in for it, ...
 BALD = 'hairbuzzcut_mr1_011_straight_l01_non_non_n_full'
 WORDS = (('dyed', 'neon|blue|green|pink|purple|violet|magenta|lilac|teal|pastel|orange|intense|platinum'), ('gray', 'gr[ae]y|white'), ('red', '^red|copper'),
@@ -271,7 +272,8 @@ class Cuts:
     # (and a crop painted on the skin under a combover, as a few of those files have, never is theirs: Cuts.bald)
     # a cut whose files have a few dozen long hairs that fly across the forehead of whoever wears it
     WILD = {'hairlob_fr1_000_wavy_l08_non_sb_m_full'}
-    BARE = {'hairlob_fr1_044_straight_l08_non_sm_n_full', 'hairflow_mr1_000_wavy_l03_non_sf_m_full', 'hairbob_fr1_000_straight_l05_non_sm_n_full'}
+    BARE = {'hairlob_fr1_044_straight_l08_non_sm_n_full', 'hairflow_mr1_000_wavy_l03_non_sf_m_full', 'hairbob_fr1_000_straight_l05_non_sm_n_full',
+            'hairhalfbun_fr1_003_wavy_l09_non_sm_n_full'}
 
     def __init__(self, data, names):
         self.d, self.names = data, {'%016x' % murmur64(n): n for n in names}
@@ -633,7 +635,7 @@ class People:
         sits, shapes = shapes['sits'], shapes['places']
         place = lambda k: (self.d.e(k) or {}).get('place')                       # noqa: E731
         draw = lambda k: (self.d.e(k) or {}).get('draw')                         # noqa: E731
-        face, hair, brows = (collections.defaultdict(list) for _ in range(3))
+        face, theirs, hair, brows = (collections.defaultdict(list) for _ in range(4))
         cuts, mine = Cuts(self.d, names), []
         torn, bare, wild = ({'%016x' % murmur64(n) for n in x} for x in (cuts.TORN, cuts.BARE, cuts.WILD))
         shop = {who: {d: f for d, f in fs.items() if d not in torn} for who, fs in shop.items()}
@@ -647,7 +649,7 @@ class People:
             ks = [k for g in ('face', 'hair') for k, _ in p[g]]
             of = lambda r: [k for k in ks if L.ROLES.get(k) == r]                # noqa: E731
             b = of('brows')
-            return {'head': of('head'), 'hair': of('hair'), 'beard': sorted(draw(k) for k in b if place(k) in FUR), 'brow':
+            return {'head': of('head'), 'hair': of('hair') or [k for k in ks if place(k) == CUT], 'beard': sorted(draw(k) for k in b if place(k) in FUR), 'brow':
                     sorted(draw(k) for k in b if place(k) not in FUR), 'fur': b, 'cols': {place(k): k for k in of('haircolour')},
                     'eyes': of('eyes')}
 
@@ -679,6 +681,8 @@ class People:
                 coloured(who, i, q, q)
                 if q['head'] and draw(q['head'][0]) in DRAWN and x['kind'] == 'people':       # with the player's own body
                     face[(who, self.d.face(q['head'][0]))].append(i)
+                elif q['head'] and x['kind'] != 'people':                        # a story character's own head, for another look of theirs
+                    theirs[(who, q['head'][0])].append(i)
                 q['hairs'] = sum(z['strands'] for z in x['hair']['pieces'] if z['slot'] == 'hair')
                 if q['hair']:
                     cuts.of(draw(q['hair'][0]), q['hair'][0])
@@ -714,12 +718,13 @@ class People:
                 n['on the list, as it was, one like it'] += 1
         new = [(x[0], x[2], {'face': [(k, '') for k in x[7]], 'hair': [(k, '') for k in x[8]]}) for x in self.looks]
         old = [(i, w, p) for (w, i), p in self.listed.items() if p.get('kind') and i not in index['looks'].get(w, {})]        # (listed, and not in the files)
-        for pid, who, p in new + old:
+        whole = [(i, w, p) for (w, i), p in L.library().items()]                 # (with a body of their own: engine/npclibrary.py)
+        for pid, who, p in new + old + whole:
             q = parts(p)
             if not q['head'] or not q['hair']:
                 n['no head or no hair of their own'] += 1
                 continue
-            at = face.get((who, self.d.face(q['head'][0])))
+            at = face.get((who, self.d.face(q['head'][0]))) or theirs.get((who, q['head'][0]))
             if not at:
                 n['no face'] += 1
                 continue

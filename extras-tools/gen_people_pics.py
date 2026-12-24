@@ -86,12 +86,12 @@ def codes(names):
     raw = lambda k: (L.CUSTOM_CACHE.get(k) or L.ALL_CACHE.get(k)) if k else None      # noqa: E731
     out, odd = {}, collections.Counter()
     letter = {s: x for (s, _), x in zip(STYLES, LETTERS)}
-    for (who, pid), p in L.PRESETS.items():
+    for (who, pid), p in {**L.PRESETS, **L.library()}.items():
         if pid == 'own':
             continue
         ks = [k for g in ('face', 'hair') for k, _ in p[g]]
         of = lambda r: [k for k in ks if L.ROLES.get(k) == r]                    # noqa: B023, E731
-        hair = of('hair')
+        hair = of('hair') or [k for k in ks if (d.e(k) or {}).get('place') == G.CUT]    # noqa: B023
         e = d.e(hair[0]) if hair else None
         x = cuts.of(e['draw'], hair[0]) if e else None
         cut = x[0].split('hair')[-1] if x else None if hair else ''
