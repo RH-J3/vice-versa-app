@@ -118,8 +118,19 @@ class Pictures(unittest.TestCase):
         self.assertEqual(self.doc['format'], 'vice-versa-people/1')
         self.assertEqual(set(self.doc['people']), {i for _, i in L.PRESETS} - {'own'})
         letters = [''.join(re.escape(x) for x, _ in self.doc[k]) for k in ('tones', 'groups', 'styles')]
-        code = re.compile('-?[%s][%s][.%s]b?[123]?x?' % tuple(letters))
+        code = re.compile('(?:[%s][%s][.%s]b?[1-7]?o?x?|-[%s][%s][.%s]b?s?)' % tuple(letters * 2))
         self.assertEqual([(i, c) for i, c in self.doc['people'].items() if not code.fullmatch(c)], [])
+
+    def test_who_has_no_picture_and_what_it_says_instead(self):
+        faces = json.loads((ROOT / 'extras-tools' / 'people_faces.json').read_text(encoding='utf-8'))
+        people = self.doc['people']
+        none = {i: c for i, c in people.items() if c[0] == '-'}
+        self.assertEqual(len(none), 3)                                                          # (nobody has a picture of the third)
+        self.assertEqual({i for i, c in none.items() if c.endswith('s')}, set(faces['story']))
+        for i in faces['own']:
+            self.assertIn('o', people[i][3:], i)
+        for i, n in faces['like'].items():
+            self.assertIn(str(n), people[i][3:], i)
 
     def test_the_pictures(self):
         """One for each person the list says has one, none for anybody else, all of one size, and none without a 3D model."""
@@ -136,7 +147,7 @@ class Pictures(unittest.TestCase):
 @unittest.skipUnless(NODE, 'Node.js is not installed')
 class Wall(unittest.TestCase):
     DOC = {'format': 'vice-versa-people/1', 'tones': [['k', 'Black'], ['y', 'Blonde']], 'groups': [['s', 'Short'], ['l', 'Long'], ['w', 'Mullet or mohawk']],
-           'styles': [['A', 'Afro'], ['Y', 'Mohawk'], ['Q', 'Quiff']], 'people': {'ann': 'yl.', 'bob': 'ksQb', 'cal': '-ywY', 'dan': 'kwY1', 'eve': 'yl.b3x'}}
+           'styles': [['A', 'Afro'], ['Y', 'Mohawk'], ['Q', 'Quiff']], 'people': {'ann': 'yl.', 'bob': 'ksQb', 'cal': '-ywY', 'dan': 'kwY1', 'eve': 'yl.b3x', 'fay': 'ksA5x', 'gus': 'yl.ox', 'hal': '-ksQs'}}
 
     def run_js(self, script):
         src = 'const P = require(%s), DOC = %s, out = {};\n' % (json.dumps(str(UI / 'extras-people.js')), json.dumps(self.DOC)) + script + '\nconsole.log(JSON.stringify(out));'
@@ -152,6 +163,7 @@ out.odd = P.read({...DOC, tones: [['k', 'Black'], ['yy', 'No'], 7, [1, 2]]}).ton
 P.use(DOC);
 out.tags = ['ann', 'bob', 'cal', 'dan', 'eve', 'zoe', 'constructor'].map(P.tags);
 out.url = ['ann', 'cal', 'zoe', '../ann', 'Ann'].map(P.url);
+out.more = ['fay', 'gus', 'hal'].map(id => { const t = P.tags(id); return [t.pic, t.view, t.like, t.how, t.beard]; });
 out.shows = ['ann', 'dan', 'cal', 'eve', 'zoe'].map(P.shows);
 out.order = P.order(['cal', 'zoe', 'ann', 'bob'].map(id => ({id}))).map(p => p.id);
 out.says = ['bob', 'cal', 'zoe'].map(P.says);''')
@@ -159,6 +171,8 @@ out.says = ['bob', 'cal', 'zoe'].map(P.says);''')
         self.assertEqual(out['none'], [None, '', '', '', 'cal,ann'])
         self.assertEqual(out['odd'], [['k', 'Black']])
         self.assertEqual([x and x.pop('view') for x in out['tags']], [True, True, False, True, False, None, None])
+        self.assertEqual([x and x.pop('how') for x in out['tags']], ['', '', '', '', '', None, None])
+        self.assertEqual(out['more'], [[True, False, 5, '', False], [True, False, 0, 'o', False], [False, False, 0, 's', False]])
         self.assertEqual(out['shows'], [True, True, False, False, False])                          # ("See in 3D")
         self.assertEqual(out['tags'], [{'pic': True, 'tone': 'y', 'group': 'l', 'cut': '', 'beard': False, 'like': 0}, {'pic': True, 'tone': 'k', 'group': 's', 'cut': 'Quiff', 'beard': True, 'like': 0},
                                        {'pic': False, 'tone': 'y', 'group': 'w', 'cut': 'Mohawk', 'beard': False, 'like': 0}, {'pic': True, 'tone': 'k', 'group': 'w', 'cut': 'Mohawk', 'beard': False, 'like': 1},
@@ -196,6 +210,8 @@ out.lucia = P.tools({}, 'lucia', all, 'all');''')
 P.use(DOC);
 out.names = ['Beach (F)', 'Golfer Sport (M, old)', 'Beach (F) #2', 'Kent Paul'].map(name => P.short({name}));
 out.notes = ['ann', 'dan', 'eve', 'cal'].map(id => P.note({id})).concat(P.note({id: 'zoe', custom: true}));
+out.more = ['fay', 'gus', 'hal'].map(id => P.note({id}));
+out.hid = [P.pic({id: 'hal'}), P.pic({id: 'cal'}), P.pic({id: 'gus'})].map(h => [h.includes('Story spoiler'), h.includes('is-none')]);
 const x = {st: 'untested', picked: false, now: false, from: 'F', tag: 'T', notes: '<p>N</p>', cov: 'C', act: '<button>A</button>'};
 out.tile = P.card({id: 'ann', name: '<i>Ann</i> (F)'}, x);
 out.proven = P.card({id: 'cal', name: 'Cal'}, {...x, st: 'proven', now: true});
@@ -206,6 +222,10 @@ out.folds = [P.folds('O', 'A', ['face', 'hair', 'body']), P.folds('O', 'A', [])]
         self.assertIn('a haircut like', out['notes'][1])
         self.assertIn('a haircut and a beard like', out['notes'][2])
         self.assertIn('no 3D model', out['notes'][3])
+        self.assertIn('a face and a haircut like', out['more'][0])
+        self.assertIn('no face of its own', out['more'][1])
+        self.assertIn('give away some of the story', out['more'][2])
+        self.assertEqual(out['hid'], [[True, True], [False, True], [False, False]])
         t = out['tile']
         self.assertTrue(t.startswith('<li class="ns-card is-untested" data-nsid="ann" data-key="ns-ann">'))
         self.assertIn('src="art/people/ann.webp"', t)
