@@ -63,7 +63,7 @@ const VERT_BODY = `#include <project_vertex>
   }`;
 const HEAD = `
 uniform float sgFade; uniform float sgFadeSide; uniform vec3 sgRim; uniform float sgTick;
-uniform sampler2D sgTile; uniform vec4 sgWeave; uniform vec4 sgFeel;
+uniform sampler2D sgTile; uniform vec4 sgWeave; uniform vec4 sgFeel; uniform vec3 sgLow;
 varying vec2 vSgUv; varying vec3 vSgAt; varying float vSgPush; vec3 sgFlatN; vec3 sgDots = vec3( 0.5 ); float sgHard = 0.0;
 float sgHash( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 float sgNoise( vec3 p ) {
@@ -416,7 +416,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
   { float sgH = fract( sgHash( gl_FragCoord.xy ) + sgTick ); if ( sgFadeSide < 0.5 ? sgH >= sgFade : sgH < sgFade ) discard; }`);
       // (between the lips, in a nostril, behind an ear: skin close to skin sees no lamp, and what little comes is red)
       if (skin) put('#include <opaque_fragment>', 'outgoingLight *= pow( vec3( 1.0 - 0.93 * vSgSeam.y ), vec3( 0.8, 1.05, 1.1 ) );\n  #include <opaque_fragment>');
-      put('#include <opaque_fragment>', 'outgoingLight += sgRim * pow( 1.0 - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) ), 2.5 );\n  #include <opaque_fragment>\n  #ifdef OPAQUE\n  gl_FragColor.a = 1.0 + vSgPush * 8.0;\n  #endif');      // (how far it was pushed back: viewer-film.js real)
+      put('#include <opaque_fragment>', 'outgoingLight *= mix( sgLow.x, 1.0, smoothstep( sgLow.y, sgLow.z, vSgAt.y ) );\n  outgoingLight += sgRim * pow( 1.0 - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) ), 2.5 );\n  #include <opaque_fragment>\n  #ifdef OPAQUE\n  gl_FragColor.a = 1.0 + vSgPush * 8.0;\n  #endif');      // (how far it was pushed back: viewer-film.js real)
       sh.fragmentShader = def + t;
     };
     m.customProgramCacheKey = () => `vvcoat-${kind}${scalp ? 's' : ''}${wash ? 'w' : ''}${worn ? 'e' : ''}${own ? 'o' : ''}`;

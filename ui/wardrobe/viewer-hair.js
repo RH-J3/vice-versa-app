@@ -294,6 +294,7 @@ void main() {
     float cp = dot(Lp, Vp) * inversesqrt(dot(Lp, Lp) * dot(Vp, Vp) + 1e-4), ch = sqrt(clamp(0.5 + 0.5 * cp, 0.0, 1.0));
     float bR = w2 + w * 0.4, bT = 0.5 * w2 + w * 0.4, bB = 2.0 * w2 + w * 0.4;
     vec3 S = vec3(0.25 * ch * sgF(sqrt(clamp(0.5 + 0.5 * dot(L, V), 0.0, 1.0))) * sgG(bR, h + 2.0 * tilt)) * mix(vec3(1.0), hue, 0.75) * 0.44 * sgSpec;
+    S *= mix(0.3, 1.0, smoothstep(-0.75, 0.15, dot(L, V)));      // (a lamp behind the head: hair lying on a shoulder is a mat, not a mirror)
     float a = 1.0 / (1.19 / cosD + 0.36 * cosD), hh = ch * (1.0 + a * (0.6 - 0.8 * cp)), f = sgF(cosD * sqrt(clamp(1.0 - hh * hh, 0.0, 1.0)));
     S += pow(col, vec3((0.24 + 0.3 * sqrt(max(0.0, 1.0 - hh * hh * a * a))) / cosD)) * (1.0 - f) * (1.0 - f) * exp(-3.65 * cp - 3.98) * sgG(bT, h - tilt) * thru;
     f = sgF(cosD * 0.5);

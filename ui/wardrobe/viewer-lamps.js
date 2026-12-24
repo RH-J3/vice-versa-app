@@ -154,7 +154,7 @@ export function createLamps(THREE, renderer, {phone = false, hd = true} = {}) {
   const two = {type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false};
   const map = keep(new THREE.WebGLRenderTarget(W, H, {...two, depthBuffer: false})), draw = keep(new THREE.WebGLRenderTarget(most, most, {...two, depthBuffer: true})), half = keep(new THREE.WebGLRenderTarget(most, most, {...two, depthBuffer: false}));
   map.scissorTest = draw.scissorTest = true;
-  const U = {sgKey: {value: new THREE.Vector4(0, 0, 1, 0.088)}, sgLampN: {value: 0}, sgAmb: {value: 0.3}, sgLampOff: {value: 0.002}, sgLampDir: {value: v4()}, sgLampCol: {value: v4()}, sgLampA: {value: v4()}, sgLampB: {value: v4()}, sgLampC: {value: v4()}, sgLampR: {value: v4()}, sgLampMap: {value: map.texture}};
+  const U = {sgLow: {value: new THREE.Vector3(1, 0, 1)}, sgKey: {value: new THREE.Vector4(0, 0, 1, 0.088)}, sgLampN: {value: 0}, sgAmb: {value: 0.3}, sgLampOff: {value: 0.002}, sgLampDir: {value: v4()}, sgLampCol: {value: v4()}, sgLampA: {value: v4()}, sgLampB: {value: v4()}, sgLampC: {value: v4()}, sgLampR: {value: v4()}, sgLampMap: {value: map.texture}};
   const deep = {value: 1}, res = new THREE.Vector2(512, 512);   // half the distance a lamp's picture spans; its size
   // ---- what casts: the body, the clothes and the hair, each drawn plainly
   const cast = (defines, uniforms = {}) => keep(new THREE.ShaderMaterial({vertexShader: CAST_VS, fragmentShader: CAST_FS, side: THREE.DoubleSide, blending: THREE.NoBlending, toneMapped: false, defines, uniforms: {sgDeep: deep, ...uniforms}}));
@@ -267,9 +267,18 @@ export function createLamps(THREE, renderer, {phone = false, hd = true} = {}) {
     into(camera);
     return n;
   }
+  // the lamps hang at the height of a head: whoever stands there is darker towards the floor. low: [the share of the light
+  // that is left, from which height down, up to which height there is all of it], in the files' own space. Seen from close
+  // by there is none of it: whoever looks at a shoe wants to see it
+  let low = null;
+  function sink(camera, e) {
+    const seen = 2 * Math.tan((camera.fov || 30) * Math.PI / 360) * Math.hypot(e[12], e[14]) / (camera.zoom || 1), k = THREE.MathUtils.smoothstep(seen, 0.6, 1.2);
+    if (low) U.sgLow.value.set(1 - (1 - low[0]) * k, low[1], low[2]); else U.sgLow.value.set(1, 0, 1);
+  }
   const dv = new THREE.Vector3(), put = (r, e, out) => out.set(r.x * e[0] + r.y * e[1] + r.z * e[2], r.x * e[4] + r.y * e[5] + r.z * e[6], r.x * e[8] + r.y * e[9] + r.z * e[10], r.x * e[12] + r.y * e[13] + r.z * e[14] + r.w);
   function into(camera) {
     const e = camera.matrixWorld.elements;
+    sink(camera, e);
     if (key) { const cs = Math.cos(turn), sn = Math.sin(turn); dv.set(key[0] * cs + key[2] * sn, key[1], key[2] * cs - key[0] * sn).transformDirection(camera.matrixWorldInverse); U.sgKey.value.set(dv.x, dv.y, dv.z, 0.088); }
     for (let i = 0; i < lamps.length; i++) {
       const l = lamps[i];
@@ -296,7 +305,7 @@ export function createLamps(THREE, renderer, {phone = false, hd = true} = {}) {
     });
   }
   return {U, map, res, deep, floor, floorNow, stand, set, frame, into, get lamps() { return lamps; }, get waiting() { return stale; }, get spun() { return spin; }, get angle() { return turn; },
-    set hair(f) { hair = f; }, set gain(g) { gain = g; }, turn(a) { turn = a; },
+    set hair(f) { hair = f; }, set gain(g) { gain = g; }, set low(l) { low = l; }, turn(a) { turn = a; },
     // the still picture: each time the lamps sit elsewhere on the light they stand for, so the average is one smooth light
     spin(i) { if (i !== spin) { spin = i; aim(); } },
     dispose() { for (const o of own.splice(0)) o.dispose(); }};

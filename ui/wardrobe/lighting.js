@@ -51,8 +51,9 @@ export const RIGS = Object.freeze({
     // the same room as soft lamps (viewer-lamps.js): the big lamp over the mirror, the pale ceiling, light off the floor
     // and off the wall in front, the window behind on one side and the closet's strips on the other. Little of it comes
     // from the front, so a face has a light and a dark side
-    lobes: [{c: '#fff6ec', e: 3.5, az: -52, el: 28, r: 14, n: 4, blur: 0.006, big: true}, {c: '#eef2ff', e: 0.42, az: 20, el: 84, r: 60, n: 3, blur: 0.03}, {c: '#e8edff', e: 0.22, az: 40, el: 5, r: 40, n: 2, blur: 0.024},
-      {c: '#cfe0ff', e: 2.2, az: 149, el: 26, r: 12, n: 2, blur: 0.012}, {c: '#ffbd80', e: 1.6, az: -143, el: 24, r: 10, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.12, az: 0, el: -62, r: 30, n: 1, blur: 0.03}]},
+    lobes: [{c: '#fff6ec', e: 2.8, az: -47, el: 26, r: 14, n: 4, blur: 0.006, big: true}, {c: '#eef2ff', e: 0.34, az: 20, el: 84, r: 60, n: 3, blur: 0.03}, {c: '#e8edff', e: 0.22, az: 40, el: 5, r: 40, n: 2, blur: 0.024},
+      {c: '#cfe0ff', e: 1.3, az: 149, el: 26, r: 12, n: 2, blur: 0.012}, {c: '#ffbd80', e: 1.4, az: -143, el: 24, r: 10, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.12, az: 0, el: -62, r: 30, n: 1, blur: 0.03}],
+    low: [0.6, -0.35, 0.56]},
   // the studio (1.57 studio pass): a large key (a touch warm) at the front left, a soft fill at the right, a cool and a warm rim
   // behind, a little top light; the viewer's studio environment (the same lamps as reflections) and Neutral tone mapping
   // (1.58: white balanced on the front and exposed so a front-lit fabric shows its own colour: a light gray T-shirt of
@@ -233,7 +234,7 @@ export function create(ctx = {}) {
     if (!rig) return;
     const {THREE, group} = rig, s = cur(), R = rigOf(s), soft = rig.viewer?.vvLamps;
     clearLights();
-    if (soft) { soft.set(lobesOf(R, s.lights.map(rigLight))); rig.dirty = true; return; }
+    if (soft) { soft.set(lobesOf(R, s.lights.map(rigLight))); soft.low = R.low || null; rig.dirty = true; return; }
     const shadows = !!rig.renderer?.shadowMap?.enabled, q = rig.viewer?.quality, sm = (photoOpen ? 2 : 1) * (SHADOW[q] || 1024);
     [...R.lights, ...s.lights.map(rigLight)].forEach((d, n) => {
       const L = d.spot ? new THREE.SpotLight(d.c, d.i, 0, d.spot.angle, d.spot.penumbra, 0) : new THREE.DirectionalLight(d.c, d.i);
