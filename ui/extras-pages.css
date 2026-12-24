@@ -189,3 +189,5 @@ body #panel#panel .rx select { max-width: 100%; }
 body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { display: none; }
 .pending .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--vv-pop) 80%, #fff); }
 .vv-edit:has(.pending:not([hidden])) .vm-bar { background: var(--vm-shade); }
+/* a save whose face the game took out (clMend): the card between who is changing and the sliders */
+.bs-view > .cl-mend { margin-block: 1rem; }
