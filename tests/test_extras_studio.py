@@ -180,7 +180,7 @@ def test_vice_studio_opens_over_the_whole_window_in_the_same_page():
     click = btn[btn.index("b.addEventListener('click'"):btn.index("b.addEventListener('pointerdown'")]
     # no new tab: a frame over the whole window, with the Edit car panel in it and a way back to the editor
     assert 'embed(kind)' in click and 'data-embed="full"' in btn and 'inset:0' in btn
-    assert "(X.leave || X.unembed)()" in js and 'id="sn-leave"' in (UI / 'studio-next.html').read_text('utf-8')
+    assert "getElementById('sn-leave')" in btn and "b?.addEventListener('click', leave)" in btn and 'id="sn-leave"' in (UI / 'studio-next.html').read_text('utf-8')
     assert "document.documentElement.dataset.embed ? window.parent : window.opener" in (UI / 'studio-edit.js').read_text('utf-8')
     # the turntable goes on after a change
     assert "controls.autoRotate = spin" in js
@@ -476,7 +476,7 @@ def test_a_car_seen_before_is_shown_in_a_few_frames():
 
 def test_the_last_cars_are_kept_and_come_back_at_once():
     js = (UI / 'studio-next.js').read_text('utf-8')
-    assert "const KEEP_CARS = Math.max(0, Math.min(6, +(QS.get('keepcars') ?? 3) || 0)), carsKept = new Map();" in js
+    assert "const KEEP_CARS = Math.max(0, Math.min(6, +(QS.get('keepcars') ?? (PHONE ? 0 : 3)) || 0)), carsKept = new Map();" in js
     assert 'const again = key && carsKept.get(key);' in js and "await stand(null, kind, o.label, {again," in js
     assert 'else if (old !== S.orig) retire(old);' in js
     assert '...[...carsKept.values()].map(c => c.used)' in js                      # tidy keeps what kept cars use
@@ -644,7 +644,7 @@ def test_explicit_model_transfer_overlaps_startup():
     js = (UI / 'studio-next.js').read_text('utf-8')
     assert js.index('incoming.set(k, fetch(') < js.index('await renderer.init()') < js.index('const data = await pending;')
     assert 'if (QS.get(k) || first?.kind === k || S[k]) continue;' in js
-    assert 'if (v?.vvBusy) return false;' in js
+    assert 'const coming = v => !!v.vvBusy ||' in js and 'if (!v || coming(v)) return false;' in js
 
 
 def test_photo_replaces_raster_only_material_nodes():

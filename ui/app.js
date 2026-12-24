@@ -7106,14 +7106,14 @@
   }
   // the 3D button of a row: null when the page doesn't know yet, '' for none
   // wear: open with the piece on the character (the dialog's "On Lucia" switch on), as Story hairstyles' buttons do
-  function m3dBtn(kind, key, {compact = true, title = '', sub = '', wear = false, config = null} = {}) {
+  function m3dBtn(kind, key, {compact = true, title = '', sub = '', wear = false, config = null, car = ''} = {}) {   // car: EXTRAS, the car it stands for in the Car Editor Studio
     const r = m3dFor(kind, key);
     if (r === undefined) return null;
     if (!r) return '';
     if (r.src || r.garage) {
       const t = kind === 'garment' && !title ? m3dGarmentText(key) : {title, sub};
       const label = compact ? '3D' : 'View in 3D', tip = 'View in 3D';
-      return `<button type="button" class="wd-3d-link${compact ? ' is-sm' : ''}" data-act="m3d" data-kind="${kind}" data-key="${esc(key)}" data-title="${esc(t.title)}" data-sub="${esc(t.sub)}"${wear ? ' data-wear="1"' : ''}${Number.isInteger(config) ? ` data-config="${config}"` : ''} title="${esc(T(tip))}" aria-label="${esc(`${T(tip)}: ${t.title}`)}" aria-haspopup="dialog"><span${compact ? ' data-no-i18n' : ''}>${esc(label)}</span></button>`;
+      return `<button type="button" class="wd-3d-link${compact ? ' is-sm' : ''}" data-act="m3d" data-kind="${kind}" data-key="${esc(key)}" data-title="${esc(t.title)}" data-sub="${esc(t.sub)}"${wear ? ' data-wear="1"' : ''}${Number.isInteger(config) ? ` data-config="${config}"` : ''}${car ? ` data-car="${esc(car)}"` : ''} title="${esc(T(tip))}" aria-label="${esc(`${T(tip)}: ${t.title}`)}" aria-haspopup="dialog"><span${compact ? ' data-no-i18n' : ''}>${esc(label)}</span></button>`;
     }
     return '';
   }
@@ -7145,6 +7145,7 @@
     d.className = 'dialog lightbox m3d';
     d.setAttribute('aria-labelledby', 'm3d-title');
     d.setAttribute('aria-describedby', 'm3d-sub m3d-keys');
+    if (info.car) d.dataset.car = info.car;               // EXTRAS: Edit car in Vice Studio (extras-studio.js)
     const veh = r.from === 'assets' && kind === 'vehicle';
     const wearable = kind === 'garment' && r.from === 'assets' && r.item && !!w3dChar(r.who);
     let turning = kind === 'garment' && motionOK(), wear = wearable && info.wear === '1';
@@ -16594,7 +16595,8 @@
   const gaPicImg = (m, v = null) => { const key = gaCarKey(m, null, v); if (key) return gaCarImg(key, 'ge-card-pic', ' class="ge-card-pic is-render"');
     const x = gaArt(m); return x ? `<img class="ge-card-pic" src="art/vehicles/${esc(x[1])}" alt="" width="${x[2]}" height="${x[3]}" loading="lazy" decoding="async">` : `<span class="ge-card-pic is-fallback">${ic(gaIcon(m))}</span>`; };
   // a vehicle's View in 3D button (the Save Garage assets' model of that model hash), or ''
-  const gaM3d = (m, config = null) => (m?.model ? m3dBtn('vehicle', m.model, {title: m.label || m.name || m.model, sub: m.class ? T(gaClass(m.class)) : '', config}) : '') || '';
+  // car (EXTRAS): the save's own car it is (v:<key>); any other opens in the Car Editor Studio as a model to try on
+  const gaM3d = (m, config = null, car = '') => (m?.model ? m3dBtn('vehicle', m.model, {title: m.label || m.name || m.model, sub: m.class ? T(gaClass(m.class)) : '', config, car: car || 'm:' + m.model}) : '') || '';
   const gaVehicles = (file, plan) => (S.garage[file].vehicles || []).length + Object.keys(gaDraft(file).add).length - Object.keys(gaDraft(file).remove || {}).length
     + Object.values(gaDraft(file).shared || {}).filter(x => x.spot).length;
 
@@ -18086,7 +18088,7 @@
             <span class="ga-spot-badge" id="${sid}-n">${esc(`Spot ${o.index + 1}`)}</span>
             ${badge ? `<div class="ga-vcard-badges">${badge}</div>` : ''}</div>
           <div class="ga-vcard-body">
-            <div class="ga-vcard-title">${carName(so ? {label: so.name} : m)}${subLine}${gaM3d(m, so?.config ?? null)}</div>
+            <div class="ga-vcard-title">${carName(so ? {label: so.name} : m)}${subLine}${gaM3d(m, so?.config ?? null, c?.v?.key ? 'v:' + c.v.key : '')}</div>
             ${rep ? `<div class="ga-repl-banner"><span class="vh">Will be replaced by</span>${ic('arrow-right', true)}${carName((rep.standout || rep.police || rep.policeSpec) ? {label: rep.label} : repM || {label: rep.label || rep.model})}</div>` : ''}
             ${meta}
             ${c?.v ? gaCarActions(s.file, c.v, o, sid) : c?.pick?.shared ? `<div class="ga-car-acts"><button class="btn small quiet" data-act="vsh-undo" data-uid="${esc(c.pick.shared.uid)}">${ic('restore')}Undo</button></div>`

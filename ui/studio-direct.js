@@ -162,6 +162,16 @@ function packLook(out) {
 // head under it is. The strands lie in a random order in the list, so a thick style is thinned by taking the first ones
 // and drawing them wider
 const HAIR_MOST = 70000;
+// THE HAIR'S COLOUR as the character view draws it (wardrobe/viewer-hair.js): the files' strand colours are a greyish
+// olive, turned warmer there at the same brightness; a strand takes in more light than a flat surface, and it is darker the
+// more hair lies over it and towards its root. Without this dark hair came out grey. dye: another colour picked for it
+const WARM = [1, 0.84, 0.7], luma = c => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+function strandColour(c, t, over, tone, dye) {
+  const y = luma(c), warm = y / Math.max(1e-5, luma([c[0], c[1] * WARM[1], c[2] * WARM[2]]));
+  const root = Math.min(1, Math.max(0, t / 0.4)), k = 0.55 * tone * (0.68 + 0.32 * root * root * (3 - 2 * root)) * over;
+  const lit = dye ? Math.min(2.2, Math.max(0.45, y / dye[3])) : 1;
+  for (let i = 0; i < 3; i++) c[i] = Math.min(1, dye ? lit * dye[i] : c[i] * WARM[i] * warm) * k;
+}
 function hairOf(o, used) {
   const g = o.geometry, dye = dyeOf(o), key = 'h' + g.uuid + ':' + dye;
   used.add(key);
@@ -176,9 +186,10 @@ function hairOf(o, used) {
   const get = (at, i, out) => { out[0] = at.getX(i); out[1] = at.getY(i); out[2] = at.getZ(i); };
   const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; };
   const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const tint = c => { if (!dye) return; const y = Math.min(2.2, Math.max(0.45, (c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722) / dye[3])); for (let k = 0; k < 3; k++) c[k] = Math.min(1, y * dye[k]); };
+  const tone = o.material?.uniforms?.sgTone?.value ?? 1, over = A.iO;
   for (let i = 0; i < n; i++) {
-    get(A.iA, i, a); get(A.iB, i, b); get(A.cA, i, ca); get(A.cB, i, cb); tint(ca); tint(cb);
+    get(A.iA, i, a); get(A.iB, i, b); get(A.cA, i, ca); get(A.cB, i, cb);
+    strandColour(ca, A.iW.getZ(i), over ? over.getX(i) : 1, tone, dye); strandColour(cb, A.iW.getW(i), over ? over.getY(i) : 1, tone, dye);
     const d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), out = [(a[0] + b[0]) / 2 - c0.x, (a[1] + b[1]) / 2 - c0.y, (a[2] + b[2]) / 2 - c0.z];
     const side = unit(cross(d, out)), up = unit(cross(side, d)), wa = A.iW.getX(i) * wide * 0.5, wb = A.iW.getY(i) * wide * 0.5;
     for (let q = 0; q < 2; q++) for (let v = 0; v < 4; v++) {
@@ -196,7 +207,7 @@ function hairOf(o, used) {
   return out;
 }
 let hairMat = null;
-const hairMaterial = () => (hairMat ||= Object.assign(new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.55, metalness: 0, side: THREE.DoubleSide}), {name: 'hair'}));
+const hairMaterial = () => (hairMat ||= Object.assign(new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.7, metalness: 0, envMapIntensity: 0.35, side: THREE.DoubleSide}), {name: 'hair'}));
 
 // CLOTHES OVER SKIN. The editor's view draws what lies under a piece a few millimetres further from the camera, so the skin
 // never comes through the cloth. Here the cloth itself is moved out by as much

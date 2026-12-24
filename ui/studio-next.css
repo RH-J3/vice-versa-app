@@ -31,7 +31,8 @@ html, body { margin: 0; height: 100%; background: #050608; color: #e9ecf2; font:
 .sn-file input { display: none; }
 .sn-tog { display: flex; gap: 8px; align-items: center; margin: 5px 0; cursor: pointer; }
 .sn-range { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 6px 0; }
-.sn-range input[type="range"] { flex: 1; }
+.sn-range input[type="range"] { flex: 1; min-width: 0; }
+.sn-range select { min-width: 0; }
 .sn-small { font-size: 12px; color: #9aa3b5; margin: 4px 0; }
 .sn-panel footer { margin-top: 16px; }
 .sn-panel a { color: #7fe9ff; }
@@ -42,7 +43,7 @@ input[type="color"] { width: 44px; height: 30px; border: 0; background: none; pa
 @media (max-width: 720px) { .sn-panel { top: auto; height: 46vh; left: 8px; right: 8px; width: auto; } .sn-split { right: 12px; } }
 .sn-top { position: absolute; top: 14px; left: 18px; display: flex; gap: 4px; align-items: center; }
 .sn-word { font: italic 900 21px/1 "Arial Narrow", "Helvetica Neue", Arial, sans-serif; letter-spacing: .02em; margin-right: 18px; text-shadow: 0 1px 8px rgb(0 0 0 / .6); }
-.sn-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: #cfd4df; font: 600 14px/1 system-ui, sans-serif; padding: 8px 10px; cursor: pointer; text-shadow: 0 1px 6px rgb(0 0 0 / .7); }
+.sn-tab { white-space: nowrap; background: none; border: 0; border-bottom: 2px solid transparent; color: #cfd4df; font: 600 14px/1 system-ui, sans-serif; padding: 8px 10px; cursor: pointer; text-shadow: 0 1px 6px rgb(0 0 0 / .7); }
 .sn-tab[aria-pressed="true"] { color: #fff; border-bottom-color: #ff4763; }
 .sn-tab:disabled { opacity: .38; cursor: default; }
 .sn-tab:focus-visible { outline: 2px solid #7fe9ff; outline-offset: 2px; }
@@ -51,6 +52,8 @@ input[type="color"] { width: 44px; height: 30px; border: 0; background: none; pa
 .sn-title b { font: 800 26px/1.1 system-ui, sans-serif; }
 .sn.bare .sn-top, .sn.bare .sn-title { display: none; }
 @media (max-width: 720px) { .sn-word { display: none; } .sn-title b { font-size: 20px; } }
+.sn-more-tab { display: none; }
+.sn-msg .sn-go { display: block; margin: 12px auto 0; }
 
 /* the Edit panel: the editor's own lists, docked on the left under the top bar, laid out by studio-dock.js
    (five tabs, tools, the car's counts; glass, hairlines, one accent gradient) */
@@ -311,7 +314,7 @@ body.sn-editing .sn-title { display: none; }
    under it, and Edit car as the one big button at the bottom while the panel is closed */
 @media (max-width: 760px) {
   [data-car-editor] {
-    & .sn-top { inset: 8px 8px auto; gap: 6px; flex-wrap: nowrap; }
+    & .sn-top { inset: 8px 8px auto; gap: 6px; flex-wrap: nowrap; isolation: isolate; }
     & .sn-top::before { content: ''; position: absolute; z-index: -1; inset: -8px -8px -64px; background: linear-gradient(rgb(5 8 18 / .85), rgb(5 8 18 / 0)); pointer-events: none; }
     & .sn-acts { flex: 1; min-width: 0; margin: 0; gap: 6px; flex-wrap: nowrap; }
     & .sn-acts > *, & .sn-leave { flex: none; }
@@ -335,5 +338,45 @@ body.sn-editing .sn-title { display: none; }
     & .sn-scene-pop { right: 0; }
     & .sn-sc-p { padding: 13px 14px; font-size: 15px; }
     & .vd-x { width: 44px; height: 44px; }
+  }
+}
+
+/* VICE STUDIO ON ITS OWN ON A PHONE HELD UPRIGHT (opened from a 3D view, not from the car editor): the same places as in
+   the car editor. One row that never wraps (way out, name of the place, Photo, More), the views in a row under it, Edit
+   car as the one big button at the bottom, and the panel as a sheet that More opens over the lower part of the picture */
+@media (max-width: 760px) {
+  html:not([data-car-editor]) {
+    & .sn-top { inset: 8px 8px auto; gap: 6px; height: 44px; isolation: isolate; }
+    & .sn-top::before { content: ''; position: absolute; z-index: -1; inset: -8px -8px -64px; background: linear-gradient(rgb(5 8 18 / .85), rgb(5 8 18 / 0)); pointer-events: none; }
+    & .sn-tab { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid #ffffff26; border-radius: 10px; background: rgb(10 14 24 / .81); color: #fff; font-size: 13px; text-shadow: none; }
+    & :is(.sn-leave, .sn-more-tab) { display: grid; place-items: center; width: 44px; padding: 0; font-size: 0; }
+    & :is(.sn-leave, .sn-more-tab)::before { content: ''; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+    & .sn-leave { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E"); }
+    & .sn-more-tab { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='2.6'/%3E%3Ccircle cx='8' cy='17' r='2.6'/%3E%3C/svg%3E"); }
+    & .sn-more-tab[aria-expanded="true"] { background: #fff; color: #0b0e16; }
+    & #sn-photo-tab { margin-left: auto; }
+    &[data-no-gpu] #sn-photo-tab { display: none; }
+    &[data-no-gpu] .sn-more-tab { margin-left: auto; }
+    /* a car and a character, to switch between: in the name's place */
+    & .sn-tab[data-show] { padding: 0 9px; }
+    & .sn-tab[data-show][aria-pressed="true"] { background: #fff; color: #0b0e16; border-color: #fff; }
+    & .sn-top:not(:has([data-show="both"]:enabled)) [data-show] { display: none; }
+    & .sn-top:has([data-show="both"]:enabled) ~ .sn-title { display: none; }
+    & .sn-title { top: 13px; left: 62px; }
+    & .sn-title b { font-size: 18px; }
+    & .sn-scene { display: flex; align-items: center; position: absolute; z-index: 6; top: 60px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 16px); padding: 3px; border-radius: 16px;
+      background: rgb(10 14 24 / .72); border: 1px solid rgb(255 255 255 / .12); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); }
+    & .sn:not(:has(.sn-tab[data-show]:enabled)) .sn-scene, & .sn.bare .sn-scene { display: none; }      /* nothing on show yet */
+    & .sn-scene-g { gap: 0; }
+    & .sn-scene-sep { margin: 0 1px; }
+    & .sn-scene-pop { right: 0; }
+    & .sn-sc { min-width: 0; width: 38px; height: 40px; padding: 0; justify-content: center; }
+    & .sn-sc span { display: none; }
+    & .sn-sc-p { padding: 13px 14px; font-size: 15px; }
+    & #sn-edit-tab { position: fixed; inset: auto 16px calc(18px + env(safe-area-inset-bottom)); height: 54px; border-radius: 14px; border: 0; background: #fff; color: #0b0e16; font-size: 17px; font-weight: 700; }
+    & .sn-hud { display: none; }
+    & .sn-panel { display: none; }
+    &[data-scene-open] .sn-panel { display: block; inset: auto 6px 6px; width: auto; height: 56%; z-index: 7; border-radius: 18px; background: rgb(12 14 20 / .92); }
+    &[data-scene-open] #sn-edit-tab { display: none; }
   }
 }

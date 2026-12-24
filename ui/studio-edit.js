@@ -301,7 +301,13 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
     }
   }
 
+  // the editor's lists are there to be copied, or the car on show can be opened in the editor (bridge.edit). A character,
+  // or a car of no garage: neither, and no button that leads nowhere. In a tab of its own the button stays: the car can
+  // be opened in the editor's tab at any time
+  const usable = () => { const b = opener()?.SGExtras3D.bridge; return !document.documentElement.dataset.embed || !!(b?.panel() || b?.car?.()); };
   async function show(on) {
+    if (on && !usable()) return;
+    if (on && document.documentElement.dataset.embed && !opener().SGExtras3D.bridge.panel()) { opener().SGExtras3D.bridge.edit(); return; }
     open = on;
     dock.hidden = !on;
     tab.setAttribute('aria-pressed', String(on));
@@ -311,8 +317,9 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
     if (!op) { tell('To edit here, open Vice Studio with the ✦ Vice Studio button in Vice Versa and keep that tab open. This page was opened by itself, so there is no car in an editor to change.'); return; }
     stampSeen = op.SGExtras3D.bridge.state()?.stamp ?? -1;
     // The first time the
-    // panel opens it starts on the list of cars (the one showing now is lit); a car picked there opens its parts
-    if (!asked && op.SGExtras3D.bridge.strip?.()) { asked = true; cars = true; }
+    // panel opens it starts on the list of cars (the one showing now is lit); a car picked there opens its parts. When
+    // the studio was opened on one car, it starts on that car's parts
+    if (!asked && op.SGExtras3D.bridge.strip?.()) { asked = true; cars = !op.SGExtras3D.bridge.chosen?.(); }
     if (first && !cars) chose = true;        // no list to choose from: the editor's car comes in at once
     await shell();
     draw(true);
@@ -331,6 +338,6 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
   }
   tab.addEventListener('click', () => show(!open));
   $('sn-edit-close').addEventListener('click', () => show(false));
-  tab.hidden = false;
+  tab.hidden = !usable();
   return {show, get open() { return open; }};
 }
