@@ -167,6 +167,10 @@ export function create(ctx = {}) {
   // once). npcWant: the look asked for at the last setCharacter (drawn or not); C.npc: the one drawn
   let npcIdx = null, npcWant = '';
   const npcNow = w => { try { return M?.N ? M.N.lookId(host.npcLook?.(w)) : (host.npcLook?.(w)?.id || ''); } catch { return ''; } };
+  // EXTRAS: the skin the body has (host.skinNow, viewer-npc.js skinWord), and the one that stands on the stage
+  let toneWas = '';
+  const toneNow = w => { try { return M?.N?.skinWord(host.skinNow?.(w), !!npcNow(w)) || ''; } catch { return ''; } };
+  const asNow = w => w === who && npcNow(w) === npcWant && toneNow(w) === toneWas;       // whether the stage has them as they are now
   function npcIndex() {
     const a = host.models3d?.()?.assets, b = typeof a?.base === 'string' ? a.base : '';
     if (!b || !M?.N) return Promise.resolve(null);
@@ -726,21 +730,23 @@ export function create(ctx = {}) {
   }
   // how light the skin is, for a body that borrows a picture (skinBody): the neck of the head, and each part of the body
   const bodyLayer = o => Object.entries(M.N.BODY_LAYERS).find(([g]) => o.name.startsWith(g))?.[1] || '';
+  const skinPart = o => bodyLayer(o) || (/_379efcef/.test([].concat(o.material)[0].name) ? 'head' : '');
   function tonesOf(obj) {
     const {THREE, L} = M, out = {};
     obj.traverse(o => {
       if (!o.isSkinnedMesh || !L.isSkin([].concat(o.material)[0])) return;
-      const part = bodyLayer(o) || (/_379efcef/.test([].concat(o.material)[0].name) ? 'head' : '');
-      if (part && !out[part]) out[part] = L.meanTone(THREE, o, part === 'head' ? 0.12 : 1);
+      const part = skinPart(o);
+      if (part && !out[part]) out[part] = L.toneOf(THREE, o, part === 'head' ? 0.12 : 1);
     });
     return out;
   }
   // a look's body without a skin picture of its own becomes the player's, in the look's own tone. Once per
-  // kept file, before it is copied onto the stage
+  // kept file, before it is copied onto the stage (EXTRAS: and one with a picture far too dark for the face, which would be all blocks as light as that)
   async function skinBody(e, tier, signal) {
     const {L, N} = M, bare = [];
     if (!C?.npc || e.root.userData.sgSkinned) return;
-    e.root.traverse(o => { const m = [].concat(o.material)[0]; if (o.isSkinnedMesh && m && !m.map && L.isSkin(m) && bodyLayer(o)) bare.push([o, m, bodyLayer(o)]); });
+    const want = N.skinOf(C, toneWas, e.tones), dark = l => !!want && !!e.tones?.[l] && want.some((x, i) => x > e.tones[l][i] * 2.2);
+    e.root.traverse(o => { const m = [].concat(o.material)[0], l = bodyLayer(o); if (o.isSkinnedMesh && m && l && L.isSkin(m) && (!m.map || dark(l))) bare.push([o, m, l]); });
     if (!bare.length) { e.root.userData.sgSkinned = true; return; }
     const own = charOf(who)?.base, src = own && (M.S.tiersFor(own, tier)[0]?.src || own.web);
     if (!src) return;
@@ -755,9 +761,10 @@ export function create(ctx = {}) {
       const own = from[layer];
       if (!own || own.skeleton.bones.some(b => !bones.has(b.name))) continue;
       const s = [].concat(own.material)[0], flat = m.color.toArray(), k = s.clone();
-      const gain = e.tones?.head || N.isGrey(flat) ? N.skinGain(e.tones?.head, p.tones?.head) : N.skinGain(flat, p.tones?.[layer]);
+      const gain = want ? N.skinGain(want, p.tones?.[layer], 0.05) : e.tones?.head || N.isGrey(flat) ? N.skinGain(e.tones?.head, p.tones?.head) : N.skinGain(flat, p.tones?.[layer]);
       for (const x of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'specularIntensityMap', 'specularColorMap']) if (s[x]) k[x] = L.borrowMap(s[x]);
       k.color.setRGB(s.color.r * gain[0], s.color.g * gain[1], s.color.b * gain[2]);
+      if (e.tones) e.tones[layer] = p.tones?.[layer]?.map((x, i) => x * gain[i]) || null;
       const made = new THREE.SkinnedMesh(own.geometry, k);
       made.name = own.name; made.userData = {...own.userData};
       made.position.copy(own.position); made.quaternion.copy(own.quaternion); made.scale.copy(own.scale);
@@ -766,6 +773,20 @@ export function create(ctx = {}) {
       made.bind(new THREE.Skeleton(own.skeleton.bones.map(b => bones.get(b.name)), own.skeleton.boneInverses), own.bindMatrix);
       o.parent.remove(o);
     }
+  }
+  // EXTRAS: the body in the skin the character has (viewer-npc.js skinOf). tones: how light each part of this file is as it comes
+  function inSkin(root, tones) {
+    root.traverse(o => {
+      const part = o.isSkinnedMesh && skinPart(o), want = tones?.[part] && M.N.skinOf(C, toneWas, tones, part);
+      if (!tones?.[part] || (part === 'head' && !want)) return;
+      const k = M.N.skinGain(want, tones[part], 0.05);
+      for (const m of [].concat(o.material)) {
+        if (!m?.color || !M.L.isSkin(m)) continue;
+        const was = m.userData.sgCame ||= m.color.toArray();
+        m.color.setRGB(...was.map((x, i) => x * k[i]));
+        m.userData.sgBase?.copy(m.color);
+      }
+    });
   }
   function freeTemplate(e) {
     for (const r of [e?.root, e?.brows]) r?.traverse(o => {
@@ -803,6 +824,7 @@ export function create(ctx = {}) {
   function instance(entry, U, {base: isBase = false, item = null, whole = false} = {}) {
     const {V, L, THREE, H} = M, c = V.copyScene(entry.root);
     V.shareGeometry(c);
+    if (isBase) inSkin(c, entry.tones);
     c.traverse(o => {
       if (!o.isMesh) return;
       o.userData.sgOwn = true;
@@ -822,9 +844,10 @@ export function create(ctx = {}) {
     return c;
   }
   const unpin = key => { if (key) cache?.unpin(key); perf.bytesDirty = true; };
-  // EXTRAS: other tattoos on the body that stands there, without making it again
+  // EXTRAS: other tattoos on the body that stands there, or another skin, without making it again
   async function reInk(w) {
-    const inks = inkNow(w);
+    const inks = inkNow(w), tone = toneNow(w);
+    if (base && view?.renderer && tone !== toneWas) { toneWas = tone; inSkin(view.base.root, cache.get(base.key)?.tones); redraw(); }
     if (!base || C?.npc || inks === inkKey) return;
     const job = charJob, pics = await M.Tt.load(w, inks.split(','));
     if (job !== charJob || w !== who || !base || !view?.renderer || inks !== inkNow(w)) return;
@@ -859,6 +882,7 @@ export function create(ctx = {}) {
     if (!(await ensureView())) return;
     // the NPC's own model in place of the player's, when the assets have it
     const nid = npcWant = npcNow(w);
+    toneWas = toneNow(w);
     if (nid) {
       const n = (await npcIndex())?.[w]?.[nid];
       if (w !== who || cj !== charJob) return;                  // another character was asked for meanwhile
@@ -909,6 +933,7 @@ export function create(ctx = {}) {
       if (want.length) await dressNow(want, ++dressJob);         // the list as it is now
       requestAnimationFrame(() => requestAnimationFrame(() => done()));
       startHd();
+      if (!asNow(w)) onHostUpdate();                             // EXTRAS: another look or skin was picked while this one was on its way
     } catch (e) {
       done();
       if (isAbort(e)) return;
@@ -2733,6 +2758,7 @@ export function create(ctx = {}) {
     if (hq !== quality && !(quality === 'hdp' && hq === 'hd')) setQuality(hq);
     // another model picked (NPC swap's look, or the own look back): the stage draws it (1.61.0)
     else if (who && base && !paused && npcNow(who) !== npcWant) setCharacter(who, {shape});
+    else if (who && base && !paused && !asNow(who)) reInk(who);                          // EXTRAS
   }
 
   // ---- stage (lane B), pictures, counters
@@ -2887,5 +2913,5 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {get live() { return live; }, mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, tattoo, tattoosChanged: () => (who ? reInk(who) : null), renderTo, settled, headToToe, stats, three, showLook, on, wear, dye, lend, prefetch, files, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
+  return {get live() { return live; }, mount, setCharacter, asNow, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, tattoo, tattoosChanged: () => (who ? reInk(who) : null), renderTo, settled, headToToe, stats, three, showLook, on, wear, dye, lend, prefetch, files, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
 }

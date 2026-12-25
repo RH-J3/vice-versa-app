@@ -134,10 +134,30 @@ export function charFor(player, npc) {
 // lightened or darkened for them. want: the look's own tone when it gives one (its colour isn't a grey), else the head's
 // near the neck; from: the same place on the player's own. Three linear numbers each
 export const isGrey = c => Math.max(...c) - Math.min(...c) < 0.02;
-export function skinGain(want, from) {
+export function skinGain(want, from, least = 0.12) {
   if (!want || !from) return [1, 1, 1];
-  return want.map((x, i) => Math.min(2.2, Math.max(0.12, x / Math.max(0.004, from[i]))));
+  return want.map((x, i) => Math.min(2.2, Math.max(least, x / Math.max(0.004, from[i]))));
 }
+// EXTRAS: the six colours of skin the game has for a body (engine/bodymatch.py TONES: porcelain, rose, sand, olive, brown, deep)
+export const TONES = Object.freeze(['c0a195', 'b58a7b', 'a98265', '9b7962', '624438', '4a362d'].map(h => [0, 2, 4].map(j => linear(h.slice(j, j + 2)))));
+// the skin a body has (skin: app.js ndSkin) as a word: its place in TONES, with an x behind it where another one goes with the face. '' where
+// it isn't known, and for the player's own
+export const skinWord = (skin, npc) => {
+  const b = skin?.body, goes = b === (skin?.face ?? (npc ? b : skin?.own));
+  return !TONES[b] || (goes && !npc) ? '' : b + (goes ? '' : 'x');
+};
+// the picture of the face in this man's file is another man's, and far lighter than he is: his place in TONES
+const FACES = {maleek_rivers: 4};
+const apart = (a, b) => a.some((x, i) => Math.max(x, b[i]) > 1.5 * Math.min(x, b[i]));
+// the colour a part of the body is drawn in. The files of the game's people have whichever skin their body came with, seldom their own: so it
+// is the one the word says, or the one of their neck (tones.head). null, as the file has it: the player's own, and a file with their own
+// (C.skin), but for a part of that which is far from the neck
+export const skinOf = (C, word, tones, part) => {
+  const own = !C?.npc || !!C.skin?.length, neck = tones?.head || null;
+  if (part === 'head') return TONES[FACES[C?.npc]] || null;
+  if (own && !word.endsWith('x')) return C?.npc && neck && tones[part] && apart(neck, tones[part]) ? neck : null;
+  return TONES[parseInt(word)] || (own ? null : neck);
+};
 
 // whether an outfit piece is left out under the NPC's own body skin (the player's skin piece of that part of the body)
 export function underSkin(C, g) {

@@ -108,6 +108,8 @@ version query (`new URL(import.meta.url).search`).
 | `pickModel(who, id)` | the model picker (npcdress-160): stages NPC swap's look `id`, or the character's own look for `''`/null, through Character looks' own actions (app.js ndPick, onCharLooks: the same edit NPC swap stages); a Promise of the actions sent |
 | `wearNow(who, kits)` | Wear it now over an NPC look (npcdress-160, engine npcdress.py): `kits` `[[id, state]]` (the builder's `target().kits`) go into the outfit the character has on when Save edits writes, the look's pieces kept there; null takes it back. Answers whether it was staged (false without an NPC look or with Experimental options off) |
 | `wornNow(who)` | what Wear it now has staged for the character, `[[id, state]]`, or null |
+| `skinNow(who)` | the skin of the character's face and body (EXTRAS, engine/bodymatch.py), a pick that isn't saved yet counted in: `{face, body, own}`, places in the game's six colours (0 porcelain, 1 rose, 2 sand, 3 olive, 4 brown, 5 deep; null: not known), `own` the player's; null for the player's own look and before the save's looks are read. The 3D view draws the body in it |
+| `matchSkin(who)` | stages "Match the body's skin" for the character (EXTRAS), as the button of that name in NPC swap does |
 | `close()` | turns the preview off and redraws |
 
 Lane H may add members (documented here first); nobody removes one while a module uses it.
@@ -617,7 +619,7 @@ breaks a caller.
              "write:done", "share:open", "toast", "announce", "error"],
   "host": ["contract", "version", "demo", "file", "who", "api", "T", "esc", "lang", "experimental", "platform", "models3d", "loadModels3d",
            "viewerModule", "quality", "setQuality", "guard", "toast", "outfitEditor", "editorDraft", "stageSlot", "lastCheck", "outfitSlots", "lost",
-           "charLooks", "useCharLook", "goTo", "close", "npcLook", "pickModel", "wearNow", "wornNow",
+           "charLooks", "useCharLook", "goTo", "close", "npcLook", "pickModel", "wearNow", "wornNow", "skinNow", "matchSkin",
            "bodyShape", "bodyPose", "takeEdit"],
   "strings": ["Try the new Wardrobe (preview)",
               "An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.",

@@ -7528,6 +7528,8 @@
       // sliders and buttons this page handles there too, and its amounts as a shape of the editor's 3D body
       bodyShape: who => nw3Body(who), bodyPose: (view, who, signal, redraw) => nw3BodyPose(view, who, signal, redraw),
       npcLook: who => { const x = ndLook(file(), who); return x ? {...x, label: ndLabel(who, x), pieces: [...(oeChar(file(), who)?.current?.lookPieces || [])]} : null; },
+      skinNow: who => ndSkin(file(), who),                         // EXTRAS
+      matchSkin: who => (['lucia', 'jason'].includes(who) ? onCharLooks('cl-skin', {dataset: {who}}).then(() => { if (ndSkin(file(), who)?.body === ndSkin(file(), who)?.face) toast(T(CL_SKIN_SAY[who].wait), 'ok'); }) : null),
       pickModel: (who, id) => ndPick(who, id || ''),
       wearNow: (who, kits) => { const f = file(); if (!f || !['lucia', 'jason'].includes(who)) return false; const ok = ndWear(f, who, kits); if (ok) wdRender(false); return ok; },
       wornNow: who => ndEdit(draftOf(file()).npcDress)[who]?.kits || null,
@@ -13047,6 +13049,18 @@
     if (L.now === 'mixed') return {mixed: true, staged: false};
     if (L.now === 'unlisted') return {unlisted: true, staged: false};   // EXTRAS
     return {own: true, staged: false};
+  }
+  // EXTRAS: the skin of the face and of the body as the game draws them, a pick that isn't saved yet counted in: {face, body}, places
+  // in its six colours (engine/bodymatch.py; null: not known, or none of them) and own, the player's. null: the player's own look, or not read yet
+  const ND_OWN_SKIN = {lucia: 3, jason: 1};
+  function ndSkin(f, who) {
+    const R = f && S.items[f]?.charLooks, s = f && slotOf(f), c = s && R?.characters ? clNowOf(s, R, who) : null;
+    const v = c && clPending(s, who) ? clEdit(draftOf(f).charLooks)[who] : null, look = id => R.presets?.[who]?.find(p => p.id === id);
+    if (!c?.skin || v?.restore || v?.preset === 'own' || v?.repair === 'own') return null;
+    const p = v?.preset ? look(v.preset) : null, parts = p ? v.parts || CL_PARTS : [], num = x => (Number.isInteger(x) ? x : null);
+    const face = num(v?.faceFrom ? look(v.faceFrom)?.tone : v?.repair === 'face' && clWas(c).id ? look(clWas(c).id)?.tone : parts.includes('face') ? p.tone : c.skin.face);
+    const brings = parts.includes('body') && (Number.isInteger(p.bodyTone) || clWhole(p) || p.rawworn);
+    return {face, body: v?.bodySkin === 'face' ? face : v?.ownSkin ? ND_OWN_SKIN[who] : num(brings ? p.bodyTone : c.skin.body), own: ND_OWN_SKIN[who]};
   }
   const ndNpc = x => !!x && !x.own;
   // the label both wardrobes show (the look's name is the game's, kept as it is)

@@ -28,7 +28,7 @@ export const PAGE = 40;                             // looks drawn at once in a 
 export const PICTURES_AT_ONCE = 12;                 // "Make pictures" dresses and renders at most this many in one go
 // EXTRAS: My looks is a wall of large pictures, head to toe: too large for localStorage, so they have a box of their own in
 // this browser (IndexedDB); and the file My looks are shared in
-export const WALL = Object.freeze({w: 450, h: 600, db: 'vv-looks', store: 'pics'});
+export const WALL = Object.freeze({w: 450, h: 600, db: 'vv-looks', store: 'pics', v: 2});
 export const LOOKS_FILE = Object.freeze({type: 'vice-versa-looks', v: 1, max: 1024 * 1024, pieces: 60});
 // what Randomise rolls, one piece each at most: [key (a data.CATEGORIES key), English label]
 export const ROLL = Object.freeze([['tops', 'Top'], ['bottoms', 'Bottoms'], ['full', 'One-piece'], ['shoes', 'Shoes'], ['hats', 'Hat or mask'],
@@ -642,8 +642,8 @@ export function create(ctx = {}) {
     const I = ctx.pictures !== undefined ? ctx.pictures : typeof indexedDB !== 'undefined' ? indexedDB : null;
     if (!I) { res(null); return; }
     try {
-      const r = I.open(WALL.db, 1);
-      r.onupgradeneeded = () => { try { r.result.createObjectStore(WALL.store); } catch { /* there already */ } };
+      const r = I.open(WALL.db, WALL.v);
+      r.onupgradeneeded = () => { const d = r.result; try { d.deleteObjectStore(WALL.store); } catch { /* the first time */ } d.createObjectStore(WALL.store); };
       r.onsuccess = () => res(r.result);
       r.onerror = r.onblocked = () => res(null);
     } catch { res(null); }

@@ -632,9 +632,10 @@ export async function uploadTextures(renderer, root, slicer) {
   return n;
 }
 
-// the mean colour of a mesh's picture where its vertices are (linear, times the material's colour), read from the picture
-// before the graphics card takes it. low: only the lowest share of the vertices (a head's neck). null: no picture
-export function meanTone(THREE, o, low = 1) {
+// the colour of a mesh's picture where its vertices are (linear, times the material's colour), read from the picture before
+// the graphics card takes it. low: the mean of only the lowest share of the vertices (a head's neck). Without it the middle one
+// of them all, so that a body's tattoos and palms don't count. null: no picture
+export function toneOf(THREE, o, low = 1) {
   const m = [].concat(o.material)[0], t = m?.map, im = t?.image, uv = o.geometry?.getAttribute(t?.channel ? `uv${t.channel}` : 'uv'), pos = o.geometry?.getAttribute('position');
   if (!im?.width || !uv || !pos || typeof document === 'undefined') return null;
   const N = 128, c = document.createElement('canvas');
@@ -644,7 +645,7 @@ export function meanTone(THREE, o, low = 1) {
   const px = g.getImageData(0, 0, N, N).data, v = new THREE.Vector2(), p = new THREE.Vector3(), ys = new Float32Array(pos.count);
   c.width = c.height = 0;
   for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i); if (o.bindMatrix) p.applyMatrix4(o.bindMatrix); ys[i] = p.y; }
-  const cut = low < 1 ? ys.slice().sort()[Math.floor((pos.count - 1) * low)] : Infinity, sum = [0, 0, 0], one = new THREE.Color();
+  const cut = low < 1 ? ys.slice().sort()[Math.floor((pos.count - 1) * low)] : Infinity, all = [0, 1, 2].map(() => new Float32Array(pos.count)), one = new THREE.Color();
   t.updateMatrix();
   let n = 0;
   for (let i = 0; i < pos.count; i++) {
@@ -652,9 +653,10 @@ export function meanTone(THREE, o, low = 1) {
     v.fromBufferAttribute(uv, i).applyMatrix3(t.matrix);
     const x = Math.min(N - 1, Math.floor((v.x - Math.floor(v.x)) * N)), y = Math.min(N - 1, Math.floor((v.y - Math.floor(v.y)) * N)), k = ((t.flipY ? N - 1 - y : y) * N + x) * 4;
     one.setRGB(px[k] / 255, px[k + 1] / 255, px[k + 2] / 255, THREE.SRGBColorSpace);
-    sum[0] += one.r; sum[1] += one.g; sum[2] += one.b; n++;
+    all[0][n] = one.r; all[1][n] = one.g; all[2][n++] = one.b;
   }
-  return n ? [sum[0] / n * m.color.r, sum[1] / n * m.color.g, sum[2] / n * m.color.b] : null;
+  const of = a => (low < 1 ? a.reduce((s, x) => s + x, 0) / n : a.subarray(0, n).sort()[n >> 1]);
+  return n ? [of(all[0]) * m.color.r, of(all[1]) * m.color.g, of(all[2]) * m.color.b] : null;
 }
 // the same picture for another material. It is already on the graphics card, and may be gone from the page, so the copy must
 // not count as a change of it

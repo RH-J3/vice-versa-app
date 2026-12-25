@@ -140,6 +140,7 @@ function shellHtml(who) {
       <div class="wdx-sum" data-wdx-sum aria-live="off"><p class="wdx-status" data-wdx-status>Try things on. Nothing changes in your save until you write it.</p><ul class="wdx-counts" data-wdx-counts></ul></div>
       <p class="wdx-load" data-wdx-load hidden><span class="wdx-load-t" data-wdx-load-t></span><span class="wdx-load-bar" aria-hidden="true"><span data-wdx-load-fill></span></span></p>
       <p class="wdx-fnote" data-wdx-fnote hidden></p>
+      <p class="wdx-skin" data-wdx-skin hidden><span>The face and the body have different skin colours.</span><button type="button" class="btn small" data-wdx-skin-go>Match the body’s skin</button></p>
       <div class="wdx-acts">
         <button type="button" class="btn quiet" data-wdx-share>${icon('share')}<span>Share</span></button>
         <button type="button" class="btn primary" data-wdx-write aria-haspopup="dialog">${icon('save')}<span data-wdx-write-t>Write to save</span></button>
@@ -662,7 +663,16 @@ const NPC_NOTE = 'The clothes here are the ones the character can buy in the gam
 const NPC_WEAR = 'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.';
 const NPC_3D = 'The 3D view keeps the player’s own model: there are no 3D models of the game’s other people yet.';
 function npcLook(ctx, who) { try { return ctx.host.npcLook?.(who) || null; } catch { return null; } }
+// EXTRAS: a face that was put on without its body's skin, in the save or picked: one line, with the button that puts it right
+function drawSkin(ctx) {
+  const el = q(ctx, '[data-wdx-skin]'), {host} = ctx;
+  if (!el) return;
+  let s = null;
+  try { s = host.matchSkin && charsInfo(ctx)?.experimental ? host.skinNow?.(ctx.store.get().who) : null; } catch { s = null; }
+  el.hidden = !Number.isInteger(s?.face) || !Number.isInteger(s.body) || s.face === s.body;
+}
 function drawNpc(ctx) {
+  drawSkin(ctx);
   const el = q(ctx, '[data-wdx-npc]'), tag = q(ctx, '[data-wdx-npc-tag]');
   if (!el) return;
   const who = ctx.store?.get().who === 'jason' ? 'jason' : 'lucia', L = charsInfo(ctx)?.who?.[who], x = npcLook(ctx, who);
@@ -1001,6 +1011,7 @@ export async function mount(root, host = {}) {
     if (t.closest?.('[data-wdx-write-allow]')) { writeAllow(ctx); return; }
     if (t.closest?.('[data-wdx-wear-now]')) { wearNow(ctx, true); return; }       // 1.60.0 (npcdress)
     if (t.closest?.('[data-wdx-wear-undo]')) { wearNow(ctx, false); return; }
+    if (t.closest?.('[data-wdx-skin-go]')) { host.matchSkin?.(ctx.store.get().who); return; }       // EXTRAS
     if (t.closest?.('[data-wdx-dlg-close]')) { t.closest('dialog')?.close(); return; }
     if (t.closest?.('[data-wdx-keys]')) { openKeys(ctx); return; }
     if (t.closest?.('[data-wdx-chars]')) { openChars(ctx); return; }
