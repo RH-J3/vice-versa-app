@@ -478,6 +478,11 @@
   // Steps that had no effect on Xbox are left out. Their engine edits in extras_tough.py stay, so an old draft or recipe
   // still applies.
   const TOUGH = [
+    {g: 'Stronger vest', vest: true, list: [
+      {id: 'V1', name: 'Armor 10,000', why: 'A player on a PS5 got more than 45 minutes of heavy fighting out of it.', e: {vest: BOTH(10000)}, vest: true},
+      {id: 'V2', name: 'Armor 10,000,000', why: 'The same with a much bigger number. Drains very slowly.', e: {vest: BOTH(10000000)}, vest: true},
+      {id: 'V3', name: 'Armor that doesn’t drain (1,099,511,627,776)', why: 'So big that a normal hit is rounded away. The PS5 player says shots and explosions took nothing off.', e: {vest: BOTH(2 ** 40)}, vest: true},
+      {id: 'V0', name: 'Put the normal 150 back', why: 'The game’s own armor, full.', e: {vest: BOTH(150)}, vest: true}]},
     {g: 'Vest', list: [
       {id: 'W', name: 'Load with the vest on', why: 'The game takes the vest off in most of its own saves, so a reload comes back without it (the armor number is kept). This puts it on in the save. It stays added with whichever step you pick.', e: {}}]},
     {g: 'Armor slots and the outfit lock (not proven). The save has 6 armor slots and the game uses 1. Put the vest on in the game before you make the save', list: [
@@ -515,11 +520,14 @@
     const kept = stable(tDraft() || null) === stable(((H().slotOf(R.file) || {}).applied || {}).extras?.tough || null);   // already saved on this computer
     const canWear = ['lucia', 'jason'].some(w => ((T.wear || {})[w] || {}).canWear && T.wear[w].state !== 'worn');
     const anyVest = ['lucia', 'jason'].some(w => vest(w) && vest(w).max > 0);
+    const off = ['lucia', 'jason'].filter(w => vest(w) && vest(w).max > 0 && ((T.wear || {})[w] || {}).state !== 'worn');
+    const vestNote = `<p class="detail">Sets the armor of the vest Lucia and Jason own. Reported to work on a PS5. On Xbox a vest of 300 went back to 150, but that vest was not on in the game when the save was made, so try it again with the vest on. Buying a new vest puts 150 back.</p>
+      ${off.length ? note('', `<strong>${off.map(W).join(' and ')}: the vest is off in this save.</strong> For a fair test, put it on in the game, make a new manual save and use that one.`) : ''}`;
     const body = `${note('danger', '<strong>Use a spare manual save, one step per save.</strong> These are untested. The game may set a value back, or a bad value could stop the save loading. Keep your backup.')}
       <ul class="rx-list" role="list">${rows.map(([a, b]) => `<li><div><b>${esc(a)}</b><p class="detail">${esc(b)}</p></div></li>`).join('')}</ul>
       ${(T.problems || []).length ? note('', esc(T.problems.join('; '))) : ''}
-      <p class="detail">No effect on Xbox, so not offered: a health bar past 100, a vest past 150, health above full or below 0, and regeneration. Adrenaline and food buffs are not kept in saves.</p>
-      ${TOUGH.map(grp => `<h4>${esc(grp.g)}</h4><ul class="rx-list" role="list">${grp.list.map(x => { const on = x.id === 'W' ? !!d.wearVest : picked && picked.id === x.id, dis = (x.vest && !anyVest) || (x.id === 'W' && !canWear);
+      <p class="detail">No effect on Xbox, so not offered: a health bar past 100, health above full or below 0, and regeneration. Adrenaline and food buffs are not kept in saves.</p>
+      ${TOUGH.map(grp => `<h4>${esc(grp.g)}</h4>${grp.vest ? vestNote : ''}<ul class="rx-list" role="list">${grp.list.map(x => { const on = x.id === 'W' ? !!d.wearVest : picked && picked.id === x.id, dis = (x.vest && !anyVest) || (x.id === 'W' && !canWear);
         return `<li><div><b>${esc(x.name)}</b>${on ? ` <span class="rx-tag rx-ok">${kept ? 'Saved on this computer. Ready to send to Xbox' : 'Added, not saved yet'}</span>` : ''}<p class="detail">${esc(dis ? (x.id === 'W' ? 'The vest is already on, or not in your wardrobe.' : 'Buy the Body Armor vest in the game first.') : x.why)}</p></div>
         <button type="button" class="btn small${on ? '' : ' primary'}" data-ra="${on ? 'tg-off' : 'tg-on'}" data-k="${x.id}" ${dis ? 'disabled' : ''}>${on ? `${ic('check')}Added (undo)` : 'Add'}</button></li>`; }).join('')}</ul>`).join('')}
       <ol class="rx-steps"><li>Add one step. Don’t change health or armor on the World tab in the same save. Save edits to this save, then Send to Xbox.</li>
@@ -937,7 +945,7 @@
       const e = JSON.parse(JSON.stringify(x.e));
       if (e.vest) for (const w of Object.keys(e.vest)) if (!(((T.vest || {})[w] || {}).max > 0)) delete e.vest[w];
       if (e.outfitLock) e.outfitLock = e.outfitLock.filter(w => ((T.vest || {})[w] || {}).max > 0);
-      const keepWear = 'ASK'.includes(x.id[0]) ? prev.wearVest || ('AK'.includes(x.id[0]) && wear.length ? wear : null) : null;   // the vest mark stays with armor steps only
+      const keepWear = 'VASK'.includes(x.id[0]) ? prev.wearVest || ('AK'.includes(x.id[0]) && wear.length ? wear : null) : null;   // the vest mark stays with armor steps only
       put({experimental: true, ...e, ...(keepWear ? {wearVest: keepWear} : {})});
       changed('Tough lab step ' + x.id + ' added.'); return; }
     if (a === 'tg-copy') {
