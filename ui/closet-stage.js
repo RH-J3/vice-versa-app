@@ -27,9 +27,10 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 // spare: who => [a plain top, plain trousers], worn when what is asked for has none that can be drawn
 // lent: {who: {style: people}}: hairstyles with no 3D model of their own, and which of the game's people wear the same one (viewer.js lend)
 // rush: nobody is looking (the wall's pictures), so everything goes in at once with no fades and no waiting for frames
+// idle: the person breathes, as in the Wardrobe editor; drawn: called after every picture of the view
 // the code of all this, fetched before it is needed
 export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-live', 'viewer-lamps', 'viewer-film', 'viewer-cloth', 'viewer-coat', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc', 'viewer-dress', 'viewer-style', 'viewer-fit', 'viewer-brow', 'viewer-muscle', 'viewer-tattoo', 'den'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
-export async function open(root, host, {who = 'lucia', light = 'body', spare = () => [], isTop = () => false, lent = {}, rush = false} = {}) {
+export async function open(root, host, {who = 'lucia', light = 'body', spare = () => [], isTop = () => false, lent = {}, rush = false, idle = false, drawn = null} = {}) {
   const v = query(), abort = new AbortController();
   const [Bus, Store, Viewer, Lighting] = await Promise.all(['bus', 'store', 'viewer', 'lighting'].map(n => import(`./wardrobe/${n}.js${v}`)));
   const ctx = {
@@ -41,7 +42,8 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
       document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="${new URL('wardrobe/' + name, import.meta.url).pathname + v}" data-wdx-css="${name}">`);
     },
     announce() {}, layout: () => (matchMedia('(max-width: 900px), (pointer: coarse)').matches ? 'phone' : 'desktop'),
-    prefs: {get: (k, d = null) => (k === 'idle' ? false : d), set() {}},   // its own light and camera; standing still, so the smooth still picture is drawn
+    prefs: {get: (k, d = null) => (k === 'idle' && !idle ? false : d), set() {}},   // its own light and camera; standing still, so the smooth still picture is drawn
+    drawn,
   };
   ctx.bus = (Bus.create || (() => Bus))(ctx);
   ctx.store = Store.create({bus: ctx.bus, session: null, initial: {who, file: '', quality: host.quality?.() || 'web'}});
@@ -98,6 +100,7 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
     get full() { return full(); },
     ready: (ms = 45000, signal) => until(full, ms, signal),            // and in the best one
     frame: (o, opts) => viewer.frame(o, opts),
+    spin(on) { ctx.store.set({camera: {...ctx.store.get().camera, turntable: !!on}}); },
     // a still picture as a Blob (JPEG), framed on its own; the view on screen goes back as it was
     async shot(o, w, h, back = null) {
       if (closed) return null;

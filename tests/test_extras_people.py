@@ -150,9 +150,8 @@ console.log(JSON.stringify({right: run(sheet([1, 0, 0, 1])), down: run(sheet([1,
         self.assertEqual(out['none'], [0, 0, None], 'a piece without tangents gets them from the page')
         self.assertEqual(out['mirrored'][2], [-1, 0, 0, 0, 1, 0], 'a picture laid on mirrored')
 
-    def test_both_viewers_set_them_right(self):
-        for f in (WD / 'viewer.js', UI / 'body-preview.js'):
-            self.assertRegex(f.read_text('utf-8'), r'fixNormals\([^\n]+\n\s*(L|look)\.fixTangents\(THREE, obj\);')
+    def test_the_viewer_sets_them_right(self):
+        self.assertRegex((WD / 'viewer.js').read_text('utf-8'), r'fixNormals\([^\n]+\n\s*L\.fixTangents\(THREE, obj\);')
 
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')

@@ -604,6 +604,7 @@ export function create(ctx = {}) {
     const now = performance.now();
     perf.draws.push(now);
     while (perf.draws.length && now - perf.draws[0] > 1000) perf.draws.shift();
+    ctx.drawn?.();                               // EXTRAS (closet-stage.js)
     if (dom.perf && !dom.perf.hidden) {
       const s = stats();
       dom.perf.textContent = `${s.fps} fps  ${s.frameMs.toFixed(1)} ms\n${s.drawCalls} calls  ${(s.triangles / 1000).toFixed(0)}k tris\n${(s.gpuBytes / 1048576).toFixed(0)} MB  ${s.tier}  HD ${s.hd.done}/${s.hd.total}`;
@@ -2650,7 +2651,7 @@ export function create(ctx = {}) {
   function moveTo(to, instant) {
     const from = {target: view.controls.target.clone(), position: view.camera.position.clone()};
     if (instant || reduced() || !framed) {
-      view.controls.target.copy(to.target); view.camera.position.copy(to.position); view.controls.update(); cam.tween = null; view.render();
+      view.controls.target.copy(to.target); view.camera.position.copy(to.position); view.controls.update(); cam.tween = null; live?.cut(); view.render();
       return;
     }
     cam.tween = {path: M.C.orbitPath(M.THREE, from, to), t0: performance.now(), ms: M.C.EASE_MS};
