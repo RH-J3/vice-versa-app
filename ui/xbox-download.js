@@ -2,6 +2,7 @@
 // Windows only (uses the Xbox app's own sign-in). A supported platform as of 1.68.0 (xboxstable-168); it first landed
 // tested on Xbox by players (LotteWS on an Xbox Series X, NeoK182, jays8043 and others). The automatic cloud-save
 // backup and Restore backup stay: they are data safety, not an experimental gate.
+// Vice Versa adds a Microsoft sign-in by code for a Mac (msa_broker.py), read only: Microsoft refuses its writes, so a Mac gets the edited saves as a file.
 (function (window, document) {
   'use strict';
   const steps = [['connect','Connect'],['signin','Sign in'],['download','Download'],['operations','Operations'],['edit','Edit'],['send','Send back']];
@@ -26,7 +27,7 @@
   // revocation check Windows couldn't make, a file that isn't the one expected
   const KEY_FETCH_CODE = c => /^xbox_keys_/.test(c||'') || c==='tls_revocation_check';
   const ACCOUNT_CODES = ['xbox_game_not_played', 'xbox_cloud_not_found', 'xbox_cloud_denied', 'xbox_game_missing'];
-  let requestPending = false, leaving = false;
+  let requestPending = false, leaving = false, mine = false;   // mine: this page had the Xbox editor open itself
   // Open a save from this computer (1.52.0, Pilliwinx): what /api/platform/inspect said of the file, folder or zip
   // (info), the save of it to use (save), the slot of this account to replace (container), and the read in progress
   let place = {};
@@ -36,9 +37,29 @@
   let kept = {state: '', list: [], others: 0}, ticked = {}, keptMore = false, keptRev = '', keptScroll = false;
   const KEPT_SHOWN = 5;
   const cloud = () => state.xboxCloud || {};
+  // Vice Versa: 'microsoft' where there is no Xbox app (a Mac): a Microsoft sign-in by code (engine/xbox_cloud/msa_broker.py)
+  const msRoute = () => cloud().route === 'microsoft';
+  // the code to type at microsoft.com/link, while the sign-in waits for it (the page shows the address itself)
+  function signinCode() {
+    const c=cloud().signin;
+    if(!c?.code)return '';
+    return `<div class="panel sgxb-mscode" role="status"><h2>Sign in with Microsoft</h2>
+      <p>On your phone or this computer, open <a href="https://www.microsoft.com/link" target="_blank" rel="noopener noreferrer">microsoft.com/link</a>, sign in with the Microsoft account that plays GTA VI, and type this code:</p>
+      <p class="sgxb-code" data-no-i18n><strong>${esc(c.code)}</strong></p>
+      <p class="note">Vice Versa never sees your password. The code works once, for about 15 minutes.</p>
+      <div class="row">${button('stop-wait','Cancel sign-in')}</div></div>`;
+  }
+  // a Mac can't send: the edited saves as one file, and how Vice Versa on Windows sends it
+  const macSend = () => `<div class="callout info sgxb-macsend"><p>Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. So a Windows PC does the sending, in one of two ways.</p>
+      <p><b>Send from this Mac’s screen:</b> on the PC, open Vice Versa and choose Use it from a Mac or phone on its first page. This Mac then opens the PC’s page in the browser, where you edit and press Send to Xbox.</p>
+      <p><b>Or move a file:</b></p>
+      <ol><li>Press Get my edited saves, and move the file to the PC.</li><li>On the PC, open Vice Versa, connect to Xbox and download your saves.</li><li>At the bottom of the editor, press Send a file from another computer. Choose the file and the slot, then Send to Xbox.</li></ol>
+      <p>Don’t play on the Xbox in between: the slot you choose is replaced.</p></div>`;
+  // the page of a PC's Vice Versa, open on another device (engine/extras_phone.py): what needs the PC's own files stays there
+  const AWAY = () => !['localhost','127.0.0.1','[::1]'].includes(window.location?.hostname||'localhost');
   const busy = () => requestPending || state.job?.status === 'running';
   function button(action, text, disabled=false) {
-    return `<button type="button" class="btn${['next','signin','confirm','download','editor','upload'].includes(action)?' primary':''}" data-xbox-action="${action}" ${disabled?'disabled':''}>${text}</button>`;
+    return `<button type="button" class="btn${['next','signin','confirm','download','editor','upload','edited'].includes(action)?' primary':''}" data-xbox-action="${action}" ${disabled?'disabled':''}>${text}</button>`;
   }
   // 1.57.0 (GitHub #209, #285, abxenq): where the steps ask for the key file, Load the file myself sits next to its
   // download, for networks where the download fails (a blocked revocation check, a broken proxy). The picker, its way
@@ -102,7 +123,7 @@
     const details=[b.folder,...b.saves.map(s=>`${s.slot}: ${s.container}`)].filter(Boolean).join('\n');
     return `<li class="sgxb-kept-item" data-kept-id="${esc(b.id)}"><div class="sgxb-kept-head"><strong class="sgxb-kept-when" data-no-i18n>${esc(when(b.createdAt)||b.id)}</strong> <span>${KEPT_KIND[b.kind]||KEPT_KIND.download}</span> <span class="dl-tags">${tags}</span></div>
       ${b.saves.length?`<ul class="sgxb-kept-saves">${b.saves.map(s=>keptSave(b,s)).join('')}</ul>
-      <div class="row">${`<button type="button" class="btn" data-xbox-action="put-back" data-kept-id="${esc(b.id)}" ${busy()||!c.connected||!picked.length?'disabled':''}>${ic('restore')}Put the ticked saves back on Xbox</button>`}</div>`
+      <div class="row">${msRoute()?'':`<button type="button" class="btn" data-xbox-action="put-back" data-kept-id="${esc(b.id)}" ${busy()||!c.connected||!picked.length?'disabled':''}>${ic('restore')}Put the ticked saves back on Xbox</button>`}</div>`
       :'<p class="note">No story save Save Garage can read is in this one.</p>'}
       <details class="log"><summary>Show details</summary><pre tabindex="0" data-no-i18n>${esc(details)}</pre></details></li>`;
   }
@@ -147,10 +168,11 @@
     finally{requestPending=false;keptRev='';bridge.refresh();}
   }
   function localPanel() {
-    return `<div class="callout info">Edits stay on this computer until you choose Send to Xbox.</div>`;
+    return `<div class="callout info">${msRoute()?'Edits stay on this computer.':'Edits stay on this computer until you choose Send to Xbox.'}</div>`;
   }
   function editorSend() {
-    return `${uploadNotice()}<div class="sgxb-editor-send">${button('send-edits','Send to Xbox',busy())}</div>`;
+    if(msRoute())return `${macSend()}<div class="sgxb-editor-send">${button('edited','Get my edited saves',busy())}</div>`;
+    return `${uploadNotice()}<div class="sgxb-editor-send">${button('send-edits','Send to Xbox',busy())}<button type="button" class="btn" data-vvs="place" ${busy()?'disabled':''} ${AWAY()?'hidden':''}>Send a file from another computer</button></div>`;
   }
   // Open a save from this computer: someone else's save (or the player's own from another platform) into one of this
   // account's cloud slots. The engine moves it into the slot (platforms.fit_slot); Send to Xbox sends it.
@@ -174,25 +196,26 @@
       <p>Only the slot’s name and number change, so the game accepts the save in this slot. The game data stays exactly as it is.</p>
       <p class="note">Xbox saves carry no account signature that Save Garage knows of: they are sealed with the game’s own key, which is the same for every player. If the game also checks inside the save who made it, that can’t be changed here. Tested on an Xbox by players: a heavily edited PS5 save put in a slot here loaded fine on a stock Xbox, with its 100% story, body changes, outfits and the Vicki look (the look needed the save loaded again, as on a PS5). Keep a copy of your save.</p>
       <div class="row">${!c.keys?button('keys','Download the key file',busy())+keysPicker(busy()):''}${button('place','Put it in this slot',off||!c.keys||!target)}</div>`:''}
+      ${c.pending&&!msRoute()?'<div class="row"><button type="button" class="btn primary" data-xbox-go="send">Go to Send back</button></div>':''}
     </div>`;
   }
   // Step 1: what this is, before anything happens. Nothing is contacted until "Check Xbox account" on step 2.
   function intro() {
     return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 1 of 6</span></span><h1>Xbox cloud saves</h1>
-      <p class="sgxb-tags"><span class="risk"><svg aria-hidden="true"><use href="#i-sign-caution"/></svg>Windows only, tested by players</span></p>
-      <p>Sign in to the Xbox app on this Windows PC. Your console does not need to be connected to this computer.</p>
+      <p class="sgxb-tags"><span class="risk"><svg aria-hidden="true"><use href="#i-sign-caution"/></svg>${msRoute()?'Experimental: a Mac downloads and edits, Windows sends':'Windows only, tested by players'}</span></p>
+      <p>${msRoute()?'Sign in with your Microsoft account by code: no Xbox app needed. Your console does not need to be connected to this computer.':'Sign in to the Xbox app on this Windows PC. Your console does not need to be connected to this computer.'}</p>
       <p>Close the game on Xbox and wait for cloud synchronisation before downloading or sending saves.</p>
       <details class="other-save adv st3-fold"><summary>${ic('chevron-down')}Who tested this</summary><div class="adv-body"><p class="note">Tested on Xbox by players: LotteWS on an Xbox Series X; NeoK182 on Windows x64, whose money edits and 1010 x Grotti Collab re-offer worked; jays8043, whose 1010 x Grotti Collab event worked through the send-back to Xbox; ViolenTech, whose heavily edited PS5 save (100% story, body changes, outfits, the Vicki look) loaded on a stock Xbox through Open a save from this computer; and other players who report that it works.</p></div></details></section>
       <div class="panel sgxb-about st3-ready">
         <h2 class="st3-ready-h">Before you start</h2>
         <ul>
-          <li>Save Garage uses the Xbox app’s own sign-in on this PC to read and replace GTA VI’s cloud saves. Microsoft doesn’t offer this to other apps, so it may stop working at any time.</li>
+          <li>${msRoute()?'Vice Versa signs in to Microsoft by code, the way a TV app does, to read GTA VI’s cloud saves. The sign-in stays in memory and ends when you close Vice Versa. Microsoft doesn’t offer this to other apps, so it may stop working at any time. Microsoft doesn’t let this sign-in write saves, so sending needs Vice Versa on a Windows PC.':'Save Garage uses the Xbox app’s own sign-in on this PC to read and replace GTA VI’s cloud saves. Microsoft doesn’t offer this to other apps, so it may stop working at any time.'}</li>
           <li>Only Microsoft is contacted: Save Garage reads your gamertag, finds GTA VI in your game history, and downloads or replaces GTA VI’s cloud saves. No password, token or other game’s saves are read or kept.</li>
           <li>Sending replaces your GTA VI cloud saves. Save Garage downloads a fresh backup of them first, and Restore backup puts them back.</li>
           <li>Known not to work on Xbox yet: 9,999 sticky bombs, and storing a police vehicle.</li>
         </ul>
         <p class="note">Keep a copy of your save before you send it back.</p>
-        <div class="row">${button('app','Open Xbox app')}${button('next','Continue')}</div>
+        <div class="row">${msRoute()?'':button('app','Open Xbox app')}${button('next','Continue')}</div>
       </div>${bridge.vodka?.()||''}`;
   }
   // Why Send to Xbox has nothing to send, in plain words, or '' when it has (1.53.0; Discord, 6 Dec 2026: "FAIL
@@ -201,10 +224,17 @@
     const c=cloud();
     if(!c.batch)return 'Download Xbox saves first (step 3), then edit them.';
     if(c.pending||(c.editorActive&&bridge?.hasDrafts?.()))return '';
+    if(msRoute())return 'Nothing to get yet: you haven’t changed anything in this download. Open the editor and make your edits first.';
     return errors[c.sent?'xbox_sent_already':'xbox_no_changes'];
   }
   function sendPage() {
     const c=cloud(), t=c.transfer, job=state.job||{};
+    if(msRoute()) {
+      const why=message?'':nothingToSend();
+      return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 6 of 6</span></span><h1>Get your edited saves</h1></section>
+        <div class="panel sgxb-send">${macSend()}${message?problemHtml():''}${why?`<p class="sgxb-status sgxb-hint" role="status">${ic('info')}${esc(why)}</p>`:''}
+          <div class="row">${button('edited','Get my edited saves',busy()||!!why)}<button type="button" class="btn quiet" data-xbox-go="platform">Choose your console</button></div></div>`;
+    }
     const sending = busy() && (requestPending || /^xbox-(upload|restore|putback)$/.test(job.kind||''));
     // 1.57.0: another device holds the cloud's lock, and the send waits to ask again (job.wait: the seconds left)
     const lockWait = sending && job.stage==='xbox_lock_wait' && t?.lockWait;
@@ -226,7 +256,7 @@
   function pageBody() {
     const c=cloud(), disabled=busy();
     if(step==='connect')return intro();
-    if(step==='signin')return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 2 of 6</span></span><h1>Sign in to Xbox</h1><p>Open the Xbox app to choose or change your account, then check the account here.</p><div class="row">${button('app','Open Xbox app')}${button('signin','Check Xbox account',disabled)}</div>${c.identity?`<div class="panel"><h2>Confirm your Xbox account</h2><p data-no-i18n>${esc(c.identity.gamertag)} · ${esc(c.identity.xuid)}</p><label for="xbox-title">Game</label><select id="xbox-title">${(c.games||[]).map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div class="row">${button('confirm','Use this account',disabled||!c.games?.length)}</div>${!c.games?.length?`<p>${errors.xbox_game_missing}</p>`:c.games[0].inHistory===false?'<p class="note">Save Garage didn’t find GTA VI in this account’s Xbox game history. If your Xbox privacy settings hide your game history or achievements, it can’t be seen there. When you choose Use this account, Save Garage looks for its GTA VI cloud saves anyway.</p>':''}</div>`:''}</section>`;
+    if(step==='signin')return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 2 of 6</span></span><h1>Sign in to Xbox</h1>${msRoute()?`<p>Sign in with the Microsoft account that plays GTA VI. Vice Versa shows a code to type at microsoft.com/link.</p><div class="row">${button('signin',c.identity?'Sign in again':'Sign in with Microsoft',disabled)}</div>${signinCode()}`:`<p>Open the Xbox app to choose or change your account, then check the account here.</p><div class="row">${button('app','Open Xbox app')}${button('signin','Check Xbox account',disabled)}</div>`}${c.identity?`<div class="panel"><h2>Confirm your Xbox account</h2><p data-no-i18n>${esc(c.identity.gamertag)} · ${esc(c.identity.xuid)}</p><label for="xbox-title">Game</label><select id="xbox-title">${(c.games||[]).map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div class="row">${button('confirm','Use this account',disabled||!c.games?.length)}</div>${!c.games?.length?`<p>${errors.xbox_game_missing}</p>`:c.games[0].inHistory===false?'<p class="note">Save Garage didn’t find GTA VI in this account’s Xbox game history. If your Xbox privacy settings hide your game history or achievements, it can’t be seen there. When you choose Use this account, Save Garage looks for its GTA VI cloud saves anyway.</p>':''}</div>`:''}</section>`;
     if(step==='download')return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 3 of 6</span></span><h1>Download Xbox saves</h1><p>Download a complete backup of this account’s GTA VI cloud saves.</p><div class="row">${button('download','Download saves',disabled||!c.connected)}</div></section><div class="sgxb-download-content"><button type="button" class="btn" data-xbox-action="folder" ${c.batch?'':'disabled'}>${ic('data')}Open download directory</button><div class="sgxb-timestamp" data-no-i18n>${esc(c.batch||'')}</div><p>${!c.batch?(c.otherDownloads?'No download of this account yet. Downloads of your other Xbox accounts stay on this PC: sign in with that account to see its last one.':'No download yet'):c.restored?'Last download, kept on this computer. Download saves again before you send if you played since.':'Download complete'}</p></div>${saveList()}${keptPanel()}`;
     if(step==='operations')return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 4 of 6</span></span><h1>Operations</h1><p>The original download is kept intact. Prepared files belong in its editable folder.</p><div class="row">${button('backup','Save timestamped backup',disabled||!c.batch)}${button('folder','Open download directory',!c.batch)}${button('backup-folder','Open backup directory',!c.backupFolder)}${button('kept-open','Restore an older save')}</div><p class="sgxb-path" data-no-i18n>${esc(c.backupFolder||c.folder||'')}</p><div class="row">${button('editor',c.keys?'Open editor':'Download format keys and open editor',disabled||!c.saves?.length)}${keysPicker(disabled)}</div></section>${saveList()}`;
     if(step==='edit')return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 5 of 6</span></span><h1>Edit</h1><p>${c.batch?'Open the downloaded story saves in the editor.':'Download Xbox saves first.'}</p><div class="row">${button('editor',c.keys?'Open editor':'Download format keys and open editor',disabled||!c.saves?.length)}${keysPicker(disabled)}</div></section>`;
@@ -236,7 +266,10 @@
     state=st;
     const c=cloud();
     revision=JSON.stringify([c,st.job?.id,st.job?.status,st.job?.stage,st.job?.stage==='xbox_lock_wait'?st.job?.wait:null,requestPending,message,understood]);
-    if(!active()&&st.xboxCloudSession&&st.job?.status!=='running'&&!leaving){
+    if(active()&&st.xboxCloudSession)mine=true;
+    // with another device on it (state.devices), a page that isn't on Xbox must not close the editor open on the other one
+    if(!active()&&st.xboxCloudSession&&st.job?.status!=='running'&&!leaving&&(mine||!st.devices)){
+      mine=false;
       leaving=true;
       bridge?.request('/api/xbox-cloud/leave',{}).finally(()=>{leaving=false;});
     }
@@ -268,8 +301,8 @@
     const act = err ? null : failure ? lastAction : jobErr ? j.kind.slice(5) : null;
     const retry = RETRYABLE.includes(act) ? [act, 'Try again'] : null;
     if(!P)return `<p class="sgxb-status sgxb-status--error" role="alert">${ic('danger')}${esc(errors[e.code]||message||errors.xbox_cloud_failed)}</p>${errorDetails()}${keys}`;
-    // os: the engine's (the Xbox flow runs only on Windows: cloud().supported), for the steps only Windows has (#264)
-    return P.card(e,{level,ctx:{kind:'xbox',retry,os:cloud().supported?'win':'',errText:c=>errors[c]||bridge?.errText?.(c)||(c==='xbox_cloud_failed'&&message)||errors.xbox_cloud_failed}})+keys;
+    // os: the engine's (the Xbox app route runs only on Windows; Vice Versa's Microsoft sign-in runs anywhere), for the steps only Windows has
+    return P.card(e,{level,ctx:{kind:'xbox',retry,os:cloud().supported?'win':'',route:cloud().route||'',errText:c=>errors[c]||bridge?.errText?.(c)||(c==='xbox_cloud_failed'&&message)||errors.xbox_cloud_failed}})+keys;
   }
   // whether what failed was the key file: an action that downloaded it (failure.keys, set in perform and loadKeys), a
   // key file code, or an editor job whose key download Windows stopped, while the key file still isn't set up
@@ -301,6 +334,7 @@
     if(requestPending)return;
     if(action==='place'){await placeSave();return;}
     if(action==='next'){if(understood)go('signin');return;}
+    if(action==='edited'){await getEdited();return;}
     if(['upload','send-edits'].includes(action)){await send(false);return;}
     if(action==='restore'){await send(true);return;}
     if(action==='kept-open'){openKept();return;}
@@ -386,6 +420,19 @@
       return;
     }
   }
+  // the saves with edits, as one zip in the browser's downloads (a Mac)
+  async function getEdited() {
+    if(busy())return;
+    if(nothingToSend()){message='';step='send';bridge.refresh();return;}
+    message='';failure=null;lastAction='edited';requestPending=true;bridge.refresh();
+    try {
+      if(cloud().editorActive)await bridge.save();
+      const out=await bridge.request('/api/xbox-cloud/edited',{});
+      const link=document.createElement('a'), url=URL.createObjectURL(new Blob([Uint8Array.from(atob(out.zip),c=>c.charCodeAt(0))],{type:'application/zip'}));
+      link.href=url;link.download=out.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    } catch(e){message=errText(e);failure=fail(e);step='send';}
+    finally{requestPending=false;bridge.refresh();}
+  }
   async function send(restore) {
     if(busy())return;
     // nothing to send: said on the Send back step, next to the button, before the warning about closing the game
@@ -402,6 +449,15 @@
   }
   const errors={
     xbox_windows_required:'Xbox cloud saves need Windows and the Xbox app.',
+    xbox_signin_cancelled:'Sign-in cancelled. Choose Sign in with Microsoft to start again.',
+    xbox_ms_code_expired:'The sign-in code ran out before it was used. Choose Sign in with Microsoft for a new code.',
+    xbox_ms_declined:'The sign-in was declined on the Microsoft page. Choose Sign in with Microsoft to start again.',
+    xbox_ms_signin_failed:'Microsoft sign-in didn’t work. Check this computer’s internet connection, then choose Sign in with Microsoft again. Show details says what went wrong.',
+    xbox_ms_no_send:'Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Get your edited saves as a file, then send them with Vice Versa on a Windows PC.',
+    xbox_ms_no_profile:'This Microsoft account has no Xbox profile yet. Sign in with the account you play GTA VI on.',
+    xbox_ms_child_account:'This is a child account. An adult in its Microsoft family has to allow it first, or sign in with the account you play GTA VI on.',
+    xbox_ms_region:'Xbox Live isn’t offered in this Microsoft account’s country.',
+    xbox_ms_adult_check:'Microsoft asks this account to confirm its age first. Sign in at xbox.com once, then try again.',
     xbox_game_missing:'Save Garage hasn’t checked an Xbox account for GTA VI yet. Choose Check Xbox account, then Use this account.',
     xbox_game_not_played:'GTA VI isn’t in this Xbox account’s game history, and its cloud has no GTA VI saves. Check that the Xbox app is signed in to the account you play GTA VI on, then choose Check Xbox account again. Downloads you already made stay on this PC.',
     xbox_not_connected:'Confirm your Xbox account first.',

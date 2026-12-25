@@ -83,7 +83,7 @@ class CalmPage(unittest.TestCase):
     def test_step_chip(self):
         self.assertIn('Step ${i + 1} of ${steps.length}', JS)
         self.assertEqual(JS.count('${stepChip('), 7)          # Connect, Sign in, Pair, Download and three Send back screens
-        self.assertEqual(len(re.findall(r'chip">Step [1-6] of 6<', XB)), 6)
+        self.assertEqual(len(re.findall(r'chip">Step [1-6] of 6<', XB)), 7)       # Send back has a screen of its own on a Mac
 
     def test_every_text_in_every_language(self):
         self.assertEqual(len(LANGS), 15)

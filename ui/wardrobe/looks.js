@@ -28,7 +28,7 @@ export const PAGE = 40;                             // looks drawn at once in a 
 export const PICTURES_AT_ONCE = 12;                 // "Make pictures" dresses and renders at most this many in one go
 // EXTRAS: My looks is a wall of large pictures, head to toe: too large for localStorage, so they have a box of their own in
 // this browser (IndexedDB); and the file My looks are shared in
-export const WALL = Object.freeze({w: 450, h: 600, db: 'vv-looks', store: 'pics'});
+export const WALL = Object.freeze({w: 450, h: 600, db: 'vv-looks', store: 'pics', v: 2});
 export const LOOKS_FILE = Object.freeze({type: 'vice-versa-looks', v: 1, max: 1024 * 1024, pieces: 60});
 // what Randomise rolls, one piece each at most: [key (a data.CATEGORIES key), English label]
 export const ROLL = Object.freeze([['tops', 'Top'], ['bottoms', 'Bottoms'], ['full', 'One-piece'], ['shoes', 'Shoes'], ['hats', 'Hat or mask'],
@@ -642,8 +642,8 @@ export function create(ctx = {}) {
     const I = ctx.pictures !== undefined ? ctx.pictures : typeof indexedDB !== 'undefined' ? indexedDB : null;
     if (!I) { res(null); return; }
     try {
-      const r = I.open(WALL.db, 1);
-      r.onupgradeneeded = () => { try { r.result.createObjectStore(WALL.store); } catch { /* there already */ } };
+      const r = I.open(WALL.db, WALL.v);
+      r.onupgradeneeded = () => { const d = r.result; try { d.deleteObjectStore(WALL.store); } catch { /* the first time */ } d.createObjectStore(WALL.store); };
       r.onsuccess = () => res(r.result);
       r.onerror = r.onblocked = () => res(null);
     } catch { res(null); }
@@ -839,6 +839,18 @@ export function create(ctx = {}) {
   function picHtml(l) {
     const url = l.thumb?.url || thumbs.get(pk(l));
     return `<span class="wdx-lk-pic">${url && SAFE_URL.test(url) ? `<img src="${esc(url)}" alt="" decoding="async" loading="lazy">` : layHtml(l) || SILHOUETTE}</span>`;
+  }
+  // EXTRAS: a small picture shows whoever stood on the stage when it was taken. With somebody else there, or in another skin,
+  // Lucia's or Jason's are taken again (not the saved looks' own, which are kept)
+  const stood = new Map();                              // who -> the person and the skin on the stage
+  function standsThere(w) {
+    let is = '';
+    try { const s = ctx.viewer?.stats?.(); is = JSON.stringify([s?.asked || '', s?.model || '', host.skinNow?.(w) || '']); } catch { return; }
+    if (stood.get(w) === is) return;
+    stood.set(w, is);
+    let n = 0;
+    for (const m of [thumbs, askedFor]) for (const k of [...m.keys()]) if (k.startsWith(`${w}|`) && !big.has(k.slice(w.length + 1))) { m.delete(k); n++; }
+    if (n && alive) draw();
   }
   // EXTRAS: pictures that cost nothing: the outfit wall's (Saved outfits took them already), and what is worn now, which the
   // stage shows
@@ -1433,6 +1445,7 @@ export function create(ctx = {}) {
     if (bus && !listening) {
       listening = true;
       offs.push(bus.on('char:change', () => { view.q = ''; view.tag = ''; view.shown = PAGE; view.hdLook = null; pool = null; closeCompare(); draw(); }));
+      offs.push(bus.on('viewer:ready', d => standsThere(WHO.includes(d?.who) ? d.who : who())));     // EXTRAS
       offs.push(bus.on('host:update', () => { const f = host.file?.() || ''; if (f !== lastFile) { lastFile = f; cache.save = {}; cache.story = {}; thumbs.clear(); askedFor.clear(); tried.clear(); for (const l of mine()) if (big.has(l.id)) thumbs.set(pk(l), big.get(l.id)); } pool = null; draw(); }));
       offs.push(bus.on('item:fav', d => { if (d?.id && d.from !== NAME) favourite('item', d.id, d.on !== false, WHO.includes(d.who) ? d.who : who()); }));
       offs.push(bus.on('item:try', d => { if (d?.id) remember('item', d.id); }));

@@ -55,6 +55,10 @@
 /* who is dressed, and the few buttons of the bar */
 .vv-room .wdx-bar { z-index: 6; align-self: start; padding-block-start: .15rem; pointer-events: none; }
 .vv-room .wdx-bar > * { pointer-events: auto; }
+/* who is dressed as whom stands on a line of its own, so that Undo, Redo and More stay above the light button */
+.vv-room .wdx-shell[data-wdx-layout="desktop"] .wdx-bar:has(> .wdx-npc-tag:not([hidden]))::after { content: ""; order: 1; flex-basis: 100%; block-size: 0; }
+.vv-room .wdx-bar > .wdx-npc-tag { order: 2; max-inline-size: 100%; }
+.vv-room .wdx-npc-tag > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .vv-room .wdx-who, .vv-room .wdx .wdx-lt-bar, .vv-room .wdx-cams-tools { padding: 0; gap: 3px; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .vv-room :is(.wdx-who-b, .wdx-chars-b, .wdx-bar .wdx-sb, .wdx .wdx-lt-btn, .wdx .wdx-cam-i.btn, .wdx .wdx-cam-m.btn) { border-radius: 0; background: rgb(20 16 25 / .62); color: #fff; transform: skewX(-8deg); }
 .vv-room :is(.wdx-who-b, .wdx-chars-b, .wdx-bar .wdx-sb, .wdx .wdx-lt-btn, .wdx .wdx-cam-i.btn, .wdx .wdx-cam-m.btn) > * { transform: skewX(8deg); }

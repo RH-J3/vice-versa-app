@@ -7,6 +7,7 @@
 // The two pages run different versions of three.js, so nothing of the editor's is put into this page's scene: each
 // mesh, material and texture is made here, from the plain numbers and pictures of the editor's.
 import * as THREE from 'three/webgpu';
+import {gone, pixelsOf} from './studio-pictures.js';
 
 const QS = new URLSearchParams(location.search || (() => { try { return window.parent !== window ? window.parent.location.search : ''; } catch { return ''; } })());
 const ARRAYS = {Float32Array, Float64Array, Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array};
@@ -40,7 +41,7 @@ const TEX = ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'flipY', 
 // what was made before, by what it was made from: a geometry or a texture of the editor's that hasn't changed is not
 // made (and not sent to the graphics card) a second time
 const cache = new Map();
-let waiting = [];
+let waiting = [], from = null;           // from: the renderer of the view that is being taken over
 
 const skip = o => !o.visible || o.userData?.sgRef || (o.userData?.mmPrint && ![].concat(o.material)[0]?.userData?.mmPr);
 // strand hair (wardrobe/viewer-hair.js) is drawn by the editor from a list of short pieces of strand; hairOf makes shapes of them
@@ -288,7 +289,7 @@ function textureOf(t, used) {
   // page's own (the picture is already unpacked, so this is quick). Until it is there the material is plain
   if (!raw) {
     out.flipY = false;
-    waiting.push(createImageBitmap(img, {premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: t.flipY ? 'flipY' : 'from-image'})
+    waiting.push(createImageBitmap(gone(t) ? pixelsOf(from, t) : img, {premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: t.flipY ? 'flipY' : 'from-image'})
       .then(b => { out.image = b; out.needsUpdate = true; }));
   }
   for (const k of ['offset', 'repeat', 'center']) if (t[k]) out[k].set(t[k].x, t[k].y);
@@ -337,6 +338,7 @@ function materialOf(m, used, done) {
 // THE MODEL ON SHOW in an editor's 3D view, made for this page: one flat group, each mesh where the editor has it.
 // used: what it is made of (for tidy); pieces: how many meshes; fresh: how many of them had to be made anew
 export async function take(viewer) {
+  from = viewer.renderer;
   const top = viewer.root, used = new Set(), done = new Map(), root = new THREE.Group();
   top.updateMatrixWorld(true);
   top.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.update(); });

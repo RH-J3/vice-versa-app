@@ -82,7 +82,7 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
       if (!host.models3d?.()) host.loadModels3d?.();
       await until(() => { const m = host.models3d?.(); return m?.manifest || m?.failed || m?.error; }, 30000);
       if (closed) return;
-      if (w !== viewer.stats().char) await viewer.setCharacter(w);
+      if (!viewer.asNow(w)) await viewer.setCharacter(w);              // EXTRAS: also for another look or skin of the same one
       if (!lentOnce.has(w)) { lentOnce.add(w); await viewer.lend(w, lent[w]); }
       if (closed) return;
       viewer.dye(dye || {});

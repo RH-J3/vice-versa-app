@@ -172,6 +172,19 @@ out.jason = tile(r.el.body.innerHTML, 'save:current'); out.asked = asked;
     assert [a[0] for a in out['asked']] == ['lucia'] * 3 + ['jason'] * 3
 
 
+@pytest.mark.skipif(not shutil.which('node'), reason='needs node')
+def test_the_small_pictures_change_with_the_person_on_the_stage():
+    out = looks_page('''
+let n = 0, skin = 'light';
+const r = await rail({skinNow: () => skin, outfitPicture: async who => `data:image/webp;base64,${who === 'lucia' ? 'LU' : 'JA'}${String(n).padStart(2, '0')}`});
+const pic = () => /base64,(\\w+)/.exec(tile(r.el.body.innerHTML, 'save:current'))?.[1], stage = async who => { n++; r.a.bus.emit('viewer:ready', {who}); await rest(); };
+await stage('lucia'); out.first = pic(); await stage('lucia'); out.same = pic(); skin = 'dark'; await stage('lucia'); out.other = pic();
+r.a.store.set({who: 'jason'}); r.a.bus.emit('char:change', {who: 'jason'}); await stage('jason'); out.jason = pic(); skin = 'light'; await stage('lucia'); out.his = pic();
+''')
+    assert out['same'] == out['first'] != out['other'], out
+    assert out['his'] == out['jason'], "Lucia's change leaves Jason's pictures alone"
+
+
 def test_a_picture_is_of_someone_dressed_with_nothing_half_way_on():
     v = (UI / 'wardrobe' / 'viewer.js').read_text('utf-8')
     assert 'async function renderTo(w, h, opts = {}) { return settled(() => renderNow(w, h, opts)); }' in v
@@ -276,3 +289,14 @@ def test_every_mission_has_a_picture():
     js = (UI / 'app.js').read_text('utf-8')
     fn = js[js.index('    // (EXTRAS: a mission the list has no picture of shows its chapter'):][:700]
     assert 'MS.art?.[m.chapter]?.sm' in fn and "alt=\"${own ? esc(m.title) : ''}\"" in fn
+
+
+def test_the_name_of_the_look_has_a_line_of_its_own():
+    """In the bar it pushed Undo, Redo and More down onto the light button as soon as somebody was dressed as another character."""
+    css = (UI / 'extras-wardrobe.css').read_text('utf-8')
+    rule = css[css.index('.wdx-bar:has(> .wdx-npc-tag:not([hidden]))::after {'):].split('}')[0]
+    assert 'order: 1' in rule and 'flex-basis: 100%' in rule
+    assert '.vv-room .wdx-bar > .wdx-npc-tag { order: 2;' in css
+    page = (UI / 'wardrobe' / 'index.js').read_text('utf-8')
+    bar = page[page.index('<header class="wdx-bar"'):page.index('</header>')]
+    assert bar.index('class="wdx-who"') < bar.index('class="wdx-npc-tag"') < bar.index('class="wdx-bar-end"')

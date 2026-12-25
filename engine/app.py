@@ -109,6 +109,8 @@ PORT =int(os.environ.get('SAVEGARAGE_PORT', '7283'))          # 7283 spells SAVE
 # the SAVEGARAGE_HOST address.
 import extras_native                             # EXTRAS: native jsonedit scanner when its library is there (extras_native.py), else Python
 extras_native.install()
+import extras_phone_boot                         # EXTRAS: phone mode as a saved switch; sets the settings read below
+extras_phone_boot.run(DATA)
 BIND = os.environ.get('SAVEGARAGE_HOST', '127.0.0.1')
 ALLOW_NETS = [ipaddress.ip_network(n.strip(), strict=False) for n in os.environ.get('SAVEGARAGE_ALLOW', '127.0.0.0/8').split(',') if n.strip()]
 OK_HOSTS = ['127.0.0.1', 'localhost'] + ([BIND] if BIND not in ('', '0.0.0.0', '127.0.0.1', 'localhost') else [])
@@ -10842,6 +10844,8 @@ class H(BaseHTTPRequestHandler):
         phone = extras_phone.phone_ok(client, path, getattr(self, 'command', ''), ALLOW_NETS, bool(TOKEN), lambda: self._has_token())   # EXTRAS
         if phone:
             REQUEST.loopback = True                 # EXTRAS: the token-carrying phone is treated like this computer
+        if extras_phone.ON and not client.is_loopback and extras_phone.never(path):
+            return False                            # EXTRAS
         if not client.is_loopback and not phone and (path.startswith(('/api/local-', '/api/xbox-cloud/', '/api/worker/', '/api/mymods/hq')) or path in
                 ('/api/open-history', '/api/recover-slot', '/api/offline-backups', '/api/open-backup-slot', '/api/signout')
                 or (getattr(self, 'command', '') == 'POST' and path.startswith('/api/outfit-art'))   # writes to the data folder
@@ -10950,6 +10954,13 @@ class H(BaseHTTPRequestHandler):
         path = url.path
         if TOKEN and path == '/' and 'sg_token' in parse_qs(url.query):
             return self._start_session(parse_qs(url.query)['sg_token'][0])
+        if extras_phone.ON and TOKEN and path == '/pair':      # EXTRAS: a device gets the key for a code the PC's page shows (extras_phone.py)
+            if not self._local_only(token=False):
+                return self._send(403, {'error': 'forbidden'})
+            code = parse_qs(url.query).get('code')
+            if code and extras_phone.pair_check(code[0]):
+                return self._start_session(TOKEN)
+            return self._send(403 if code else 200, raw=extras_phone.pair_page(bool(code)), ctype='text/html; charset=utf-8')
         if not self._local_only():
             if TOKEN and not path.startswith('/api/') and self._local_only(token=False):
                 return self._send(403, raw=CLOSED_PAGE, ctype='text/html; charset=utf-8')
@@ -11030,6 +11041,7 @@ class H(BaseHTTPRequestHandler):
             state = public_state(polling=parse_qs(url.query).get('verifyBackup') != ['1'])
             if extras_phone.away(self.client_address[0]):
                 state['update'] = None                  # EXTRAS
+            state['devices'] = extras_phone.ON          # EXTRAS: another device may have this open too (ui/xbox-download.js)
             return self._send(200, state)
         if path == '/api/savedata':                     # browse any section of the save
             q = parse_qs(url.query)
@@ -11270,7 +11282,10 @@ class H(BaseHTTPRequestHandler):
                 here = False
             if not here:
                 return self._send(403, {'error': 'forbidden'})
-            return self._send(200, extras_phone.link(PORT, TOKEN))
+            link = extras_phone.link(PORT, TOKEN)
+            return self._send(200, {'on': link['on'], 'reason': link.get('reason'), 'host': link.get('host'), 'port': PORT,
+                                    'saved': extras_phone_boot.load(DATA).get('on') is True, 'can': not MAC, 'windows': os.name == 'nt',
+                                    'ours': bool(os.environ.get(extras_phone_boot.MARK))})
         if path in ('/api/extras/read', '/api/extras/vault', '/api/extras/vault/summary', '/api/extras/restore'):   # EXTRAS: extras_layer.py (read only)
             q = parse_qs(url.query)
             try:
@@ -11696,7 +11711,7 @@ class H(BaseHTTPRequestHandler):
                 xbox_multi = STATE.get('xboxCloudSession') and path in ('/api/patch-many', '/api/copy-edits')
                 if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
                                 '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
-                                '/api/update/ok', '/api/update/back',      # EXTRAS
+                                '/api/update/ok', '/api/update/back', '/api/extras/phone',      # EXTRAS
                                 '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/wear-outfit/check', '/api/extras/outfits/plan', '/api/garage/share', '/api/charlooks/check',
                                 '/api/charlooks/custom',   # 1.65.0 (kerosene-165): session store only, nothing written to the save
                                 '/api/garage/import', '/api/garage/remove-preview', '/api/garage/recover-preview', '/api/garage/buildpresets',
@@ -11836,6 +11851,30 @@ class H(BaseHTTPRequestHandler):
                     RESTART.set()
                 save_config(liveSkip=was)
                 self._send(200, {'ok': True})
+                threading.Thread(target=lambda: (time.sleep(0.3), SRV['s'].shutdown()), daemon=True).start()
+                return
+            if path == '/api/extras/phone':            # EXTRAS: the phone mode switch, or a pairing code: this computer only
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                    return self._send(403, {'error': 'forbidden'})
+                if body.get('pair') is True:
+                    if not (extras_phone.ON and TOKEN):
+                        raise Fail('phone_off')
+                    return self._send(200, extras_phone.pair_new())
+                if body.get('firewall') is True:       # Windows asks for permission itself
+                    return self._send(200, {'result': extras_phone_boot.firewall(FW_PROGRAM, PORT)})
+                if not isinstance(body.get('on'), bool) or MAC:
+                    raise Fail('bad_request')
+                if extras_phone.ON and not os.environ.get(extras_phone_boot.MARK):
+                    raise Fail('phone_outside')
+                if body['on'] and not extras_phone_boot.lan_address():
+                    raise Fail('phone_no_network')
+                with LOCK:
+                    if JOB['status'] == 'running' or RESTART.is_set() or not SRV['s']:
+                        raise Fail('busy')
+                    c = extras_phone_boot.save(DATA, body['on'])
+                    RESTART.set()
+                own = TOKEN and os.environ.get(extras_phone_boot.MARK) != 'token'      # a key this start was given stays the key
+                self._send(200, {'ok': True, 'open': '/?sg_token=%s' % (TOKEN if own else c['token']) if c['on'] else '/'})
                 threading.Thread(target=lambda: (time.sleep(0.3), SRV['s'].shutdown()), daemon=True).start()
                 return
             if path == '/api/update/install':          # the update prompt's Update and restart: get the latest version ready
@@ -12467,7 +12506,7 @@ def main():
         pass
     import extras_livestart                     # EXTRAS: the address is open: this version starts (extras_livestart.py)
     extras_livestart.up()
-    print('Save Garage running: ' + url, flush=True)
+    print('Save Garage running: ' + url.partition('?')[0], flush=True)      # EXTRAS: never the key
     pagecheck.problems(UI, fresh=True, say=say_log)     # the page's own files missing: said in the log at once
     if DEV_KEY:
         print('Using the worker key in %s (development and tests only).' % garlic.DEV_KEY_ENV, flush=True)

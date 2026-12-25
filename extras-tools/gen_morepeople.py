@@ -17,6 +17,8 @@ generated list (tools/gen_charlooksnpc.py) doesn't have. Made from public tables
                    ui/wardrobe/npc-more.json (People.shown)
 --shophair         one path a line: the same host's hair files (wardrobe/<who>/hair/<piece>_<drawing>.glb)
 --shapes           extras-tools/headshapes.mjs's list: where 160 places of the head, the eyes and the mouth are on every face of those files
+--faces            people_faces.json beside this file, its part 'made': whose head no 3D file has, the file their body and eyes come from,
+                   and where their head's shape and skin are (People.shown)
 --cuts             one a line: the game's names of the haircuts and beards (vi-data; the ones of story characters are 'cs_', their name
                    and a name like the others', found by trying which one has the hash)
 
@@ -64,6 +66,7 @@ LASHES = {'lucia': '5305781b', 'jason': '73c1edb8'}
 HAIR, BROW, BEARD = '83bc550a', 'bc5d1108', '1a6f9d53'                      # places of the colours
 CUT = '864b03ae'                                                            # and the haircut's
 SHOWN, STYLE, LENGTH = '023e5a2f', 'a9473ab4', 'd35f809f'                   # what a haircut says of itself: which one stands in for it, ...
+INDUCTION = 'cce8414e'                                                      # Jason's own shaved cut: the barber's file of it leaves the front of the head bare, the one with his hair doesn't
 BALD = 'hairbuzzcut_mr1_011_straight_l01_non_non_n_full'
 WORDS = (('dyed', 'neon|blue|green|pink|purple|violet|magenta|lilac|teal|pastel|orange|intense|platinum'), ('gray', 'gr[ae]y|white'), ('red', '^red|copper'),
          ('blonde', 'blonde'), ('brown', 'brown|chestnut|dark'), ('black', 'black'))
@@ -612,19 +615,25 @@ class People:
         return got
 
     # ------------------------------------------------------------ the 3D view
-    def shown(self, index, shop, shapes, names):
+    def shown(self, index, shop, shapes, names, made=None, barber=None):
         """What the wardrobe needs to show people in 3D (ui/wardrobe/npc-more.json), and how many it can.
         people: {who: {id: [face, hair, brows, marks]}}, the looks of the 3D files' own list whose head, whose hair, and whose
-          brows and beard are this person's ('wardrobe/...glb' for a haircut of the barber's files). The marks, added up: 1 the
+          brows and beard are this person's ('wardrobe/...glb' for a haircut of the barber's files, 'characters/...glb' for the
+          player's own, which a few of them wear too). The marks, added up: 1 the
           haircut is only one like theirs, 2 the beard is, 4 the hair painted on that face is of another haircut, 8 the
           haircut has a bare place to fill, 16 it has hairs that fly across the forehead. Someone whose face no file has isn't in it; someone on the list whose file has
           another haircut than theirs, or none, is. 0: the file the list has for them can't be drawn.
+          Two more for someone whose head no file has (made, people_faces.json): '' (what gen_haircuts.py does to a haircut) and
+          how the page puts their face on the head of the file named first (ui/wardrobe/viewer-face.js). skin: the picture of it.
+          to, from: the shape of their head and of the one in that file, in the 3D library. head: another file of the list that has
+          their head. like: nobody has that shape, so it goes by the places of theirs in shapes.
         hair: {who: {id: [hair, beard, brows]}}, for them and for everyone the files have: the row of ramps with the colour
           of each, as the strands in the files have the colour the haircut comes with, or none at all; ~row when it is
-          that very colour, so that a file which has it keeps it.
+          that very colour, so that a file which has it keeps it. Jason's own shaved cut in his own colour is his.
           A fourth number is the row of irises the person's eyes have, a fifth the one the file shows, when that isn't the
           first.
-        ramps: four 'rrggbb' in one, root to tip (engine/haircolours.py). shop: {who: {drawing: file}}.
+        ramps: four 'rrggbb' in one, root to tip (engine/haircolours.py). shop: {who: {drawing: file}}. barber: {who: {piece: file}}, where the
+          drawing has another name in the data than in the file.
         shapes: {who: {'mean': [...], id: ...}}, the shape of each face of those files ('own' the player's, which the shop's hair
           is made on): the same 160 places on each, x, y, z; the mean in tenths of a millimetre, then one signed byte each in
           quarters of one, from there. Hair made on another face is moved onto the person's with them, and of several
@@ -633,6 +642,7 @@ class People:
           where the files have it."""
         packed = lambda xs, mean, parts: base64.b64encode(bytes(max(-127, min(127, round((a - m / 10) * parts))) & 255 for a, m in zip(xs, mean))).decode()      # noqa: E731
         sits, shapes = shapes['sits'], shapes['places']
+        made = {who: {i: {**x, **all_[x['as']]} if 'as' in x else x for i, x in all_.items()} for who, all_ in (made or {}).items()}
         place = lambda k: (self.d.e(k) or {}).get('place')                       # noqa: E731
         draw = lambda k: (self.d.e(k) or {}).get('draw')                         # noqa: E731
         face, theirs, hair, brows = (collections.defaultdict(list) for _ in range(4))
@@ -642,7 +652,7 @@ class People:
         ramps, tint, out = {}, {'lucia': {}, 'jason': {}}, {'lucia': {}, 'jason': {}}
 
         def far(who, a, b):                                                      # how unlike two faces are, millimetres
-            p, q = (shapes[who].get('own' if x.startswith('wardrobe/') else x) for x in (a, b))
+            p, q = (shapes[who].get('own' if x.endswith('.glb') else x) for x in (a, b))
             return sum(math.dist(p[i:i + 3], q[i:i + 3]) for i in range(0, len(p), 3)) * 3 / len(p) if p and q else 9.0
 
         def parts(p):
@@ -666,7 +676,8 @@ class People:
             for k, on in ((top, (q['hair'] or [None])[0]), (c.get(BEARD) or c.get('435c1aa9') or top, fur[0]), (c.get(BROW) or top, fur[1])):
                 name, stops = H.of(k, raw(k), raw(on))
                 n = ramps.setdefault(''.join(x[1:] for x in H.ramp(stops)), len(ramps))
-                out.append(~n if name and name == H.of(None, None, raw(on))[0] else n)
+                own = on == INDUCTION and k in C.OWN[who]
+                out.append(~n if own or name and name == H.of(None, None, raw(on))[0] else n)
             to, has = iris(q), 0 if who == 'jason' else iris(file)
             tint[who][pid] = out + ([] if None in (to, has) or to == has else [to] if not has else [to, has])
         for who, looks in index['looks'].items():
@@ -691,7 +702,7 @@ class People:
                     if has:
                         hair[(who, has)].append((i, q))
                 brows[(who, tuple(q['beard']))].append((i, q))
-        n = collections.Counter()
+        n, faces = collections.Counter(), {}
         for who in shop:
             for d in shop[who]:
                 hair.setdefault((who, d), [])
@@ -699,8 +710,12 @@ class People:
         def cut(who, at, q):
             """(how unlike it is, the file) of the haircut most like a person's: the barber's, else the one with the most hair on
             the face most like theirs."""
-            d = draw(q['hair'][0])
+            d, file = draw(q['hair'][0]), (barber or {}).get(who, {}).get(q['hair'][0])
             cuts.of(d, q['hair'][0])
+            if q['hair'][0] == INDUCTION:
+                return 0, 'characters/jason/base_hair.glb'
+            if file and not file.endswith(f'_{d}.glb'):
+                return 0, file
             _, d, off = min((cuts.unlike(d, k), k, cuts.unlike(d, k)) for w, k in hair if w == who)
             if d in shop.get(who, {}):
                 return off, shop[who][d]
@@ -717,28 +732,35 @@ class People:
                 out[who][i] = [i, i, i, 1]
                 n['on the list, as it was, one like it'] += 1
         new = [(x[0], x[2], {'face': [(k, '') for k in x[7]], 'hair': [(k, '') for k in x[8]]}) for x in self.looks]
-        old = [(i, w, p) for (w, i), p in self.listed.items() if p.get('kind') and i not in index['looks'].get(w, {})]        # (listed, and not in the files)
+        old = [(i, w, p) for (w, i), p in self.listed.items() if p.get('kind') and (i not in index['looks'].get(w, {}) or i in made.get(w, {}))]       # (listed, and not in the files)
         whole = [(i, w, p) for (w, i), p in L.library().items()]                 # (with a body of their own: engine/npclibrary.py)
         for pid, who, p in new + old + whole:
             q = parts(p)
             if not q['head'] or not q['hair']:
                 n['no head or no hair of their own'] += 1
                 continue
-            at = face.get((who, self.d.face(q['head'][0]))) or theirs.get((who, q['head'][0]))
+            at, new_ = face.get((who, self.d.face(q['head'][0]))) or theirs.get((who, q['head'][0])), None
+            if not at and pid in made.get(who, ()):
+                new_ = made[who][pid]
+                at = [new_['lend']]
             if not at:
                 n['no face'] += 1
                 continue
-            off, own = cut(who, at[0], q)
+            mine_ = pid if new_ else at[0]                                       # whose places are on that face
+            off, own = cut(who, mine_, q)
             want, fur = tuple(q['beard']), brows.get((who, tuple(q['beard'])))
             if not fur:                                                          # a beard no file has: one like it
                 for k in q['fur']:
                     cuts.of(draw(k))
                 want = min((b for w, b in brows if w == who and len(b) == len(want)), key=lambda b: (sum(map(cuts.unlike, want, b)), b))
                 fur = brows[(who, want)]
-            two = min(fur, key=lambda x: (x[1]['brow'] != q['brow'], far(who, at[0], x[0]) + 3 * (x[0] != own), x[0]))      # noqa: B023
+            two = min(fur, key=lambda x: (x[1]['brow'] != q['brow'], far(who, mine_, x[0]) + 3 * (x[0] != own), x[0]))      # noqa: B023
             like = (off > 0) + 2 * (want != tuple(q['beard']))
             out[who][pid] = [at[0], own, two[0]] + [like] * (like > 0)
             coloured(who, pid, q, parts(self.listed[(who, at[0])]))
+            if new_:
+                faces[(who, pid)] = ({k: v for k, v in new_.items() if k not in ('lend', 'as')}, draw(q['hair'][0]))
+                n['with a face put together'] += 1
             n['shown'] += 1
             n['of them with a haircut like theirs'] += off > 0
             n['of them with a beard like theirs'] += like > 1
@@ -749,25 +771,27 @@ class People:
             if worn[(who, i)][1] in bare | wild or cuts.bald(worn[(who, i)][1]):
                 out[who].setdefault(i, [i, i, i])
         for who, people in out.items():
-            for x in people.values():
+            for i, x in people.items():
                 if not x:
                     continue
-                mark, cut_ = x[3] if len(x) > 3 else 0, re.search(r'_([0-9a-f]{16})\.glb$', x[1])
-                has, painted = cut_[1] if cut_ else worn.get((who, x[1]), (0, 0))[1], worn.get((who, x[0]), (0,))[0]
+                mark, cut_, own_ = x[3] if len(x) > 3 else 0, re.search(r'_([0-9a-f]{16})\.glb$', x[1]), faces.get((who, i))
+                has, painted = cut_[1] if cut_ else worn.get((who, x[1]), (0, 0))[1], own_[1] if own_ else worn.get((who, x[0]), (0,))[0]
                 mark += 4 * bool(has and (cuts.bald(has) or painted and cuts.unlike(painted, has) > 0.6)) + 8 * bool(not cut_ and has in bare) + 16 * bool(not cut_ and has in wild)
-                x[3:] = [mark] if mark else []
+                x[3:] = [mark, '', own_[0]] if own_ else [mark] if mark else []
                 n['with hair painted for another cut'] += bool(mark & 4)
                 n['with a bare place to fill'] += bool(mark & 8)
                 n['with hairs across the forehead'] += bool(mark & 16)
         forms = {}
         for who, people in out.items():
-            ids = sorted({'own' if i.startswith('wardrobe/') else i for x in people.values() if x for i in x[:3]} & set(shapes[who]))
+            used = lambda new_: {'own' if i.endswith('.glb') else i for k, x in people.items() if x and ((who, k) in faces) == new_ for i in x[:3]} & set(shapes[who])      # noqa: B023, E731
+            ids = sorted(used(False))
             mean = [round(sum(c) / len(ids) * 10) for c in zip(*(shapes[who][i] for i in ids))]
-            forms[who] = {'mean': mean, **{i: packed(shapes[who][i], mean, 4) for i in ids}}
+            forms[who] = {'mean': mean, **{i: packed(shapes[who][i], mean, 4) for i in sorted({*ids, *used(True), *(i for w, i in faces if w == who)})}}
         places = {}
-        for who, faces in sits.items():
-            mean = [round(sum(c) / len(faces) * 10) for c in zip(*faces.values())]
-            places[who] = {'mean': mean, **{i: packed(x, mean, 8) for i, x in sorted(faces.items())}}
+        for who, all_ in sits.items():
+            some = [x for i, x in all_.items() if (who, i) not in faces]
+            mean = [round(sum(c) / len(some) * 10) for c in zip(*some)]
+            places[who] = {'mean': mean, **{i: packed(x, mean, 8) for i, x in sorted(all_.items())}}
         return {'format': 'vice-versa-npc/1', 'ramps': list(ramps), 'irises': list(IRIS.values()), 'hair': tint, 'people': out, 'shapes': forms, 'sits': places}, n
 
 
@@ -844,6 +868,7 @@ def main():
     a.add_argument('--shophair', type=Path)
     a.add_argument('--shapes', type=Path)
     a.add_argument('--cuts', type=Path)
+    a.add_argument('--faces', type=Path, default=Path(__file__).with_name('people_faces.json'))
     a.add_argument('--out', type=Path, default=ROOT / 'engine' / 'morepeople.py')
     a.add_argument('--shown', type=Path, default=ROOT / 'ui' / 'wardrobe' / 'npc-more.json')
     a = a.parse_args()
@@ -851,10 +876,12 @@ def main():
     for w, n in sorted(p.make().items(), key=lambda x: -x[1]):
         print('%5d %s' % (n, w))
     if a.index:
-        shop = {'lucia': {}, 'jason': {}}
+        shop, barber = {'lucia': {}, 'jason': {}}, {'lucia': {}, 'jason': {}}
         for f in a.shophair.read_text(encoding='utf-8').split() if a.shophair else ():
-            shop[f.split('/')[1]][Path(f).stem.split('_')[-1]] = f
-        shown, n = p.shown(json.loads(a.index.read_text(encoding='utf-8')), shop, json.loads(a.shapes.read_text(encoding='utf-8')), a.cuts.read_text(encoding='utf-8').split())
+            piece_, drawing = Path(f).stem.split('_')
+            shop[f.split('/')[1]][drawing] = barber[f.split('/')[1]][piece_] = f
+        shown, n = p.shown(json.loads(a.index.read_text(encoding='utf-8')), shop, json.loads(a.shapes.read_text(encoding='utf-8')), a.cuts.read_text(encoding='utf-8').split(),
+                            json.loads(a.faces.read_text(encoding='utf-8')).get('made'), barber)
         a.shown.write_text(json.dumps(shown, separators=(',', ':')) + '\n', encoding='utf-8')
         print('in 3D: %s; %d colours' % (dict(n), len(shown['ramps'])))
     kits = write(p, a.out)

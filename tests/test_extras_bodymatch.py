@@ -219,9 +219,11 @@ STEPS = r"""
   ctx.S.wd.exp = true; ctx.S.wd.nsLimit = 5000;
   const {brown, sand, olive} = R.ids;
   out.none = box(page()).length;
-  await A.onNpcSwap('ns-use', at(brown)); out.on = pick(); out.box = box(page()); out.tones = tones(out.box[0]); out.html = page();
+  const drawn = () => { const x = A.ndSkin('f', who); return x && [x.face, x.body, x.own]; };           // what the 3D view is told
+  out.drawn = [drawn()];
+  await A.onNpcSwap('ns-use', at(brown)); out.drawn.push(drawn()); out.on = pick(); out.box = box(page()); out.tones = tones(out.box[0]); out.html = page();
   out.review = A.clReview(ctx.D.charLooks, 'f').map(x => x.label);
-  A.onCharLooksBodySkin({checked: false, dataset: {who}}); out.off = pick(); out.offTones = tones(box(page())[0]); out.offHtml = page();
+  A.onCharLooksBodySkin({checked: false, dataset: {who}}); out.drawn.push(drawn()); out.off = pick(); out.offTones = tones(box(page())[0]); out.offHtml = page();
   A.onCharLooksPart({checked: false, dataset: {who, clPart: 'hair'}}); out.stays = pick();             // the same face: it stays as it was
   A.onCharLooksPart({checked: true, dataset: {who, clPart: 'hair'}});
   await A.onNpcSwap('ns-use', at(sand)); out.next = pick();                                              // and off for the next one too
@@ -229,14 +231,15 @@ STEPS = r"""
   await A.onNpcSwap('ns-use', at(brown)); out.again = pick();
   await A.onNpcSwap('ns-use', at(olive)); out.fits = pick(); out.fitsBox = box(page()).length; out.fitsHtml = page();
   ctx.S.wd.clParts = {};                                                                                // (the boxes as they start)
-  await A.onNpcSwap('ns-use', at('mandy')); out.body = pick(); out.bodyBox = box(page()).length;
+  await A.onNpcSwap('ns-use', at('mandy')); out.drawn.push(drawn()); out.body = pick(); out.bodyBox = box(page()).length;
   A.onCharLooksPart({checked: false, dataset: {who, clPart: 'body'}}); out.noBody = pick();             // her body stays out: its skin comes
   await A.onNpcSwap('ns-unpick', at('mandy')); out.gone = pick();
   // somebody is on already
-  c.skin = {face: 4, body: 3}; c.now = brown;
-  out.line = page(); await A.onCharLooks('cl-skin', at()); out.lone = pick(); out.lineOn = page(); out.loneReview = A.clReview(ctx.D.charLooks, 'f').map(x => x.label);
+  c.skin = {face: 4, body: 3}; c.now = brown; out.drawn.push(drawn());
+  out.line = page(); await A.onCharLooks('cl-skin', at()); out.drawn.push(drawn()); out.lone = pick(); out.lineOn = page(); out.loneReview = A.clReview(ctx.D.charLooks, 'f').map(x => x.label);
   out.count = A.nsCount(ctx.D);
   await A.onCharLooks('cl-skin-x', at()); out.loneOff = pick();
+  await A.onNpcSwap('ns-own', at()); out.drawn.push(drawn()); ctx.D = {};
   ctx.S.wd.exp = false; await A.onCharLooks('cl-skin', at()); out.locked = pick();
   out.sent = [A.clSent({feature: 'charlooks', character: 'lucia', look: 'repair', label: 'Body skin matched to the face (Lucia)', parts: [], bodySkin: {tone: 'brown'}}), A.clSentSkin({feature: 'charlooks', character: 'jason', look: 'missy', parts: ['face'], bodySkin: {tone: 'rose'}}), A.clSentSkin({feature: 'charlooks', character: 'jason', look: 'missy', parts: ['face']})];
   console.log(JSON.stringify(out));
@@ -249,7 +252,7 @@ class Page(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         js = NS.PAGE_JS[:NS.PAGE_JS.index('  // Experimental options off: the switch')] + STEPS
-        js = js.replace('clEdit, MC, NS_FILTERS}', 'clEdit, clSentSkin, onCharLooksBodySkin, onCharLooksPart, MC, NS_FILTERS}')
+        js = js.replace('clEdit, MC, NS_FILTERS}', 'clEdit, clSentSkin, onCharLooksBodySkin, onCharLooksPart, ndSkin, MC, NS_FILTERS}')
         cls.ids = {t: plain('lucia', t) for t in ('brown', 'sand', 'olive')}
         got = json.dumps({**L.read(T.save()), 'ids': cls.ids})
         proc = subprocess.run(['node', '-e', js, str(UI / 'app.js'), '/dev/stdin'], input=got, capture_output=True, text=True, encoding='utf-8', timeout=120)
@@ -288,6 +291,11 @@ class Page(unittest.TestCase):
         self.assertRegex(r['lineOn'], r'Lucia’s body gets the skin colour of the face when you save\.[\s\S]*?data-act="ns-skin-x"')
         self.assertNotIn('cl-skin-line', r['lineOn'])
 
+    def test_what_the_3d_view_is_told(self):
+        """The skin of the face and of the body, with the pick that isn't saved yet; nothing for the player's own look."""
+        mandy = M.entry({**L.PRESETS['lucia', 'mandy'], 'who': 'lucia'})
+        self.assertEqual(self.r['drawn'], [[None, 3, 3], [4, 4, 3], [4, 3, 3], [mandy['tone'], mandy['bodyTone'], 3], [4, 3, 3], [4, 4, 3], None])
+
     def test_the_list_of_what_is_sent(self):
         a, b, none = self.r['sent']
         self.assertEqual((a['label'], b['label'], none), ('Lucia’s body gets the skin colour of the face', 'Jason’s body gets the skin colour of the face', None))
@@ -298,6 +306,51 @@ class Page(unittest.TestCase):
         for f in sorted((UI / 'i18n').glob('*.json')):
             words = json.loads(f.read_text(encoding='utf-8'))
             self.assertEqual([x for x in said if not words.get(x)], [], f.name)
+
+
+@unittest.skipUnless(NS.shutil.which('node'), 'Node.js is not installed')
+class View(unittest.TestCase):
+    """The body on the stage has the skin it has in the save (ui/wardrobe/viewer-npc.js): the public 3D files give most people any other."""
+    @classmethod
+    def setUpClass(cls):
+        js = """const fs = require('node:fs'), src = f => fs.readFileSync(process.argv[1] + '/' + f, 'utf8');
+import('data:text/javascript;base64,' + Buffer.from(src('wardrobe/viewer-npc.js')).toString('base64')).then(N => {
+  const word = (face, body, own, npc) => N.skinWord({face, body, own}, npc), of = (C, w) => { const x = N.skinOf(C, w, {head: 'neck'}); return x === 'neck' ? x : x && N.TONES.indexOf(x); };
+  const npc = {npc: 'a', skin: []}, whole = {npc: 'b', skin: ['lower', 'upper']}, me = {};
+  const cl = src('closet.js'), i = cl.indexOf('const bodyOf = '), pic = (id, s) => new Function('host', cl.slice(i, cl.indexOf('\\n', i)) + ' return bodyOf("lucia");')({base: {npcLook: () => ({id}), skinNow: () => s}});
+  console.log(JSON.stringify({
+    light: N.TONES.map(c => c[0] * .2126 + c[1] * .7152 + c[2] * .0722),
+    words: [word(4, 4, 3, true), word(4, 3, 3, true), word(null, 3, 3, true), word(null, 3, 3, false), word(4, 4, 3, false), word(4, 3, 3, false), word(null, 4, 3, false), word(4, null, 3, true), word(4, -1, 3, true), N.skinWord(null, true)],
+    npc: ['', '4', '3x'].map(w => of(npc, w)), whole: ['', '4', '3x'].map(w => of(whole, w)), me: ['', '4x'].map(w => of(me, w)),
+    legs: [[whole, 0.5], [whole, 0.7], [whole, 1.4], [whole, 1.6], [me, 0.5]].map(([C, x]) => N.skinOf(C, C === me ? '' : '4', {head: [1, 1, 1], lower: [1, x, 1]}, 'lower')?.join() || ''),
+    head: ['maleek_rivers', 'a', ''].map(id => N.TONES.indexOf(N.skinOf({npc: id, skin: []}, '4', {head: [1, 1, 1]}, 'head'))),
+    pics: [pic('', {face: null, body: 3, own: 3}), pic('a', {face: 4, body: 4, own: 3}), pic('a', {face: 4, body: 3, own: 3}), pic('', {face: 4, body: 3, own: 3}), pic('a', null)],
+  }));
+});"""
+        proc = subprocess.run(['node', '-e', js, str(UI)], capture_output=True, text=True, encoding='utf-8', timeout=60)
+        assert proc.returncode == 0, proc.stderr[-3000:]
+        cls.r = json.loads(proc.stdout)
+
+    def test_the_six_colours(self):
+        light = self.r['light']
+        self.assertEqual((len(light), light), (len(M.TONES), sorted(light, reverse=True)))
+
+    def test_which_skin_is_meant(self):
+        self.assertEqual(self.r['words'], ['4', '3x', '3', '', '', '3x', '4x', '', '', ''])
+
+    def test_what_it_is_drawn_in(self):
+        self.assertEqual(self.r['npc'], ['neck', 4, 3])                # the save's skin, or the one of the neck
+        self.assertEqual(self.r['whole'], [None, None, 3])             # a file with their own skin, unless the save has another one
+        self.assertEqual(self.r['me'], [None, 4])                      # the player
+
+    def test_a_part_of_their_own_skin_far_from_the_neck(self):
+        self.assertEqual(self.r['legs'], ['1,1,1', '', '', '1,1,1', ''])
+
+    def test_the_one_file_with_another_mans_face(self):
+        self.assertEqual(self.r['head'], [4, -1, -1])
+
+    def test_a_kept_picture_belongs_to_a_skin(self):
+        self.assertEqual(self.r['pics'], ['', 'a:4', 'a:3', ':3', 'a'])
 
 
 if __name__ == '__main__':

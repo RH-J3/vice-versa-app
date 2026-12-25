@@ -336,6 +336,8 @@
 .wdx-load-bar { position: relative; inline-size: 3.5rem; block-size: 4px; border-radius: 2px; background: var(--sg-surface-3); overflow: hidden; }
 .wdx-load-bar > span { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 0; border-radius: inherit; background: var(--wdx-tube); box-shadow: 0 0 8px var(--wdx-tube); transition: inline-size var(--sg-dur-base) var(--sg-ease-out); }
 .wdx-fnote { flex-basis: 100%; order: 5; margin: 0; font-size: var(--sg-text-small); color: var(--sg-sign-yellow-text); }
+.wdx-skin { flex-basis: 100%; order: -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .9rem; margin: 0; font-size: var(--sg-text-small); color: var(--sg-text-1); }   /* EXTRAS */
+.wdx-skin[hidden] { display: none; }
 .wdx-acts { display: flex; align-items: center; gap: var(--sg-space-2); margin-inline-start: auto; }
 .wdx-acts .btn.primary { padding-inline: 1.25rem 1.4rem; }
 .wdx-acts [aria-disabled="true"] { opacity: .55; }

@@ -3,6 +3,7 @@
 import atexit
 import base64
 import copy
+import io
 import json
 from datetime import datetime, timezone
 import math
@@ -11,7 +12,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
+from os import environ as _environ   # kept apart from os: tests stand in for os.name
 import uuid
+import zipfile
 
 from . import backup, discovery, errors, uploads, workspaces
 from .common import GTA6_TITLE_ID, ToolError, read_json, require_gta6, safe_file, sha
@@ -74,6 +78,8 @@ class Controller:
         self.found = {}                         # what the sign-in's discovery found (discovery.discover's report)
         self.others = 0                         # downloads of other Xbox accounts kept in the data folder (restore_last)
         self.target = None
+        self.session = None                     # the Microsoft sign-in (msa_broker), where there is no Xbox app
+        self.signin_code = None                 # the code to type at microsoft.com/link, while a sign-in waits for it
         self.batch = None
         self.saves = []
         self.editor = None
@@ -97,9 +103,23 @@ class Controller:
             self.broker.close()
         self.storage = self.broker = None
 
+    def route(self):
+        """How Vice Versa reaches Xbox cloud saves: 'xbox-app' (the Xbox app's own sign-in on Windows, Save Garage's way) or
+        'microsoft' (a Microsoft sign-in by code, msa_broker.py; no Xbox app). A Mac takes 'microsoft'; anywhere else,
+        VV_XBOX_SIGNIN=microsoft picks it (and VV_XBOX_SIGNIN=xbox-app keeps a Mac off it)."""
+        wanted = _environ.get('VV_XBOX_SIGNIN', '').strip().lower()
+        if wanted == 'microsoft' or (wanted != 'xbox-app' and sys.platform == 'darwin'):
+            return 'microsoft'
+        return 'xbox-app'
+
+    def supported(self):
+        """Where the Xbox transfer can work: Windows (the Xbox app) or the Microsoft sign-in route."""
+        return os.name == 'nt' or self.route() == 'microsoft'
+
     def public(self):
         with self.app.LOCK:
-            return {'supported': os.name == 'nt', 'experimental': True, 'tested': False, 'identity': self.identity,
+            return {'supported': self.supported(), 'route': self.route(), 'canSend': self.route() == 'xbox-app', 'signin': copy.deepcopy(self.signin_code),
+                    'experimental': True, 'tested': False, 'identity': self.identity,
                     'games': [{'id': g['id'], 'name': g['name'], 'inHistory': bool(g.get('inHistory'))} for g in self.games],
                     'otherDownloads': self.others if self.batch is None else 0,
                     'connected': self.storage is not None, 'batch': self.batch.name if self.batch else None,
@@ -116,8 +136,34 @@ class Controller:
                     'pending': len(self.pending()), 'sent': bool(self.batch and self.sent)}
 
     def broker_for(self, target=None):
+        if self.route() == 'microsoft':
+            from .msa_broker import MicrosoftBroker
+            if self.session is None or not self.session.signed_in():
+                raise errors.CodedError('xbox_signin_expired', 'no Microsoft sign-in in this session; sign in again')
+            return MicrosoftBroker(target, session=self.session)
         from . import native_bridge
         return native_bridge.start(target, data_dir=self.root, scripts_dir=Path(__file__).parent / 'windows', log=self.app.log)
+
+    def microsoft_sign_in(self):
+        """A new Microsoft sign-in by code (msa_broker.py): the page shows the code until the player has used it at
+        microsoft.com/link, or Cancel. Tokens stay in memory only."""
+        from .msa_broker import MicrosoftSignIn
+        if self.session is not None:
+            self.session.forget()
+        self.session = None
+        session = MicrosoftSignIn()
+        prompt = session.start()
+        with self.app.LOCK:
+            self.signin_code = {'code': prompt['code'], 'url': prompt['url'],
+                                'expiresAt': time.time() + prompt['expiresIn']}
+        self.app.stage('xbox_signin_code')
+        try:
+            session.wait(cancelled=self.app.CANCEL.is_set)
+        finally:
+            with self.app.LOCK:
+                self.signin_code = None
+        self.session = session
+        self.app.log('Xbox sign-in: Microsoft sign-in by code done')
 
     def sign_in(self):
         # Sign-in never silently selects or confirms the account used for writing.
@@ -129,6 +175,8 @@ class Controller:
         self.batch = self.editor = self.exported = self.restore_point = self.transfer = None
         self.saves = []
         self.restored = self.sent = False
+        if self.route() == 'microsoft':
+            self.microsoft_sign_in()
         self.app.stage('xbox_signing_in')
         broker = self.broker_for()
         try:
@@ -434,6 +482,22 @@ class Controller:
         if not save:
             raise ToolError('xbox_no_such_slot')
         return save
+
+    def edited_files(self):
+        """Every save with edits, sealed as an Xbox save, in one zip: {'name', 'zip' (base64), 'saves'}. For a Mac, whose
+        sign-in may read cloud saves but not write them: Open a save from this computer takes the zip on Windows."""
+        if not self.batch:
+            raise ToolError('xbox_no_download')
+        chosen = self.prepare_edits()
+        if not chosen:
+            raise ToolError('xbox_sent_already' if self.sent else 'xbox_no_changes')
+        out = io.BytesIO()
+        saves = [s for s in self.saves if s['container'] in chosen]
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+            for s in saves:
+                z.writestr(s['slot'], safe_file(self.batch, s['dataPath']).read_bytes())
+        return {'name': 'edited-xbox-saves-%s.zip' % stamp(), 'zip': base64.b64encode(out.getvalue()).decode('ascii'),
+                'saves': [s['slot'] for s in saves]}
 
     def import_prepared(self, container, raw):
         """A prepared ASAV for one of the downloaded slots. Since 1.52.0 one made for another slot or platform (someone
@@ -768,6 +832,8 @@ class Controller:
         in the same process (so it shares Save Garage's elevation) to raise it to the foreground, the way the page's own
         choosers get a front-most owned dialog from the app window (filepick), and turns a dialog that cannot be shown
         into a clear failure instead of a long hang."""
+        if os.name != 'nt' and self.route() == 'microsoft':
+            return self._ask_backup_dir_mac()
         script = ("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); "
                   "Add-Type -AssemblyName System.Windows.Forms; "
                   "$owner=New-Object System.Windows.Forms.Form; $owner.StartPosition='Manual'; "
@@ -782,6 +848,26 @@ class Controller:
                                     stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8',
                                     timeout=BACKUP_DIALOG_SECONDS, creationflags=self.app.NOWIN)
         except subprocess.TimeoutExpired:
+            raise ToolError('xbox_folder_failed') from None
+        if result.returncode:
+            raise ToolError('xbox_folder_failed')
+        return result.stdout.strip() or None
+
+    def _ask_backup_dir_mac(self):
+        """Vice Versa on a Mac (the Microsoft sign-in route): the system's own folder chooser, through osascript. None when
+        the person cancelled; xbox_folder_failed where there is no chooser (Linux) or it failed."""
+        if sys.platform != 'darwin':
+            raise ToolError('xbox_folder_failed')
+        script = ('try\n'
+                  'activate\n'
+                  'return POSIX path of (choose folder with prompt "Choose a backup directory")\n'
+                  'on error number -128\n'
+                  'return ""\n'
+                  'end try')
+        try:
+            result = subprocess.run(['/usr/bin/osascript', '-e', script], stdin=subprocess.DEVNULL, capture_output=True,
+                                    text=True, encoding='utf-8', timeout=BACKUP_DIALOG_SECONDS)
+        except (OSError, subprocess.TimeoutExpired):
             raise ToolError('xbox_folder_failed') from None
         if result.returncode:
             raise ToolError('xbox_folder_failed')
@@ -816,9 +902,11 @@ class Controller:
         if action == 'backups':                 # what is kept on this computer: read only, answered at once
             with self.app.LOCK:
                 return self.history()
-        if os.name != 'nt':
+        if not self.supported():                # Windows (the Xbox app), or the Microsoft sign-in route (a Mac)
             raise self.app.Fail('xbox_windows_required')
         if action == 'app':
+            if self.route() != 'xbox-app' or os.name != 'nt':      # no Xbox app to open: the Microsoft sign-in needs none
+                raise self.app.Fail('xbox_windows_required')
             # 1.57.0 (jaycippedits, Discord, 1.56.0: Open Xbox app gave "Problem: internal ... FileNotFoundError(2, 'The
             # system cannot find the file specified')"): Windows has no Xbox app for this Windows user (not installed, or
             # its install is broken), so it can't open it. Its own card, with what Windows couldn't open in the details.
@@ -833,6 +921,17 @@ class Controller:
             if body.get('which') not in ('download', 'backup'):
                 raise self.app.Fail('bad_request')
             return self.open_folder(body.get('which'))
+        if action == 'edited':                  # the edited saves as a file: answered at once, nothing is sent
+            with self.app.LOCK:
+                if self.app.JOB['status'] == 'running':
+                    raise self.app.Fail('busy')
+                try:
+                    return self.edited_files()
+                except ToolError as e:
+                    raise self.app.Fail(*errors.classify(e)) from None
+        # Xbox cloud storage refuses this sign-in's writes (the lock: HTTP 403, code 2016, platform restriction policies)
+        if action in ('upload', 'restore', 'putback') and self.route() == 'microsoft':
+            raise self.app.Fail('xbox_ms_no_send')
         operations = {'signin': self.sign_in, 'confirm': lambda: self.confirm(str(body.get('titleId', ''))),
                       'download': self.download, 'editor': lambda: self.open_editor(body.get('fetchKeys') is True),
                       'upload': self.upload, 'restore': lambda: self.upload(True), 'backup': self.choose_backup,
@@ -847,7 +946,7 @@ class Controller:
             raise self.app.Fail('xbox_confirm_needed')
         def run():
             try:
-                if os.name != 'nt':
+                if not self.supported():
                     raise ToolError('xbox_windows_required')
                 operations[action]()
             except ToolError as e:
@@ -855,11 +954,12 @@ class Controller:
                 # anything else is still xbox_cloud_failed, with the reason in the job log's details.
                 # 1.57.0 (#264): whether Save Garage runs elevated goes in the details too (two players got past a link
                 # to the Xbox app that kept stopping by running it as administrator; the card reads this line)
-                from .native_bridge import admin_line
-                try:
-                    self.app.log(admin_line(self.storage.http.broker if self.storage else self.broker))
-                except Exception:
-                    pass
+                if self.route() == 'xbox-app':
+                    from .native_bridge import admin_line
+                    try:
+                        self.app.log(admin_line(self.storage.http.broker if self.storage else self.broker))
+                    except Exception:
+                        pass
                 raise self.app.Fail(*errors.classify(e)) from None
             except self.app.xboxsave.XboxSaveError as e:
                 raise self.app.Fail(e.code, e.detail) from None

@@ -61,7 +61,7 @@ export function readIndex(doc, base) {
 // four colours, root to tip (linear). Someone the files don't have is put together from those that have the same face,
 // the same haircut and the same brows and beard (hairs: each file's place, and the kinds of strands taken from it)
 export const MORE = 'npc-more.json';
-const RAMP = /^[0-9a-f]{24}$/, CUT = /^wardrobe\/(lucia|jason)\/hair\/[0-9a-f]{8}_[0-9a-f]{16}\.glb$/, FUR = Object.freeze(['brows', 'beard', 'lashes']);
+const RAMP = /^[0-9a-f]{24}$/, CUT = /^(?:wardrobe\/(?:lucia|jason)\/hair\/[0-9a-f]{8}_[0-9a-f]{16}|characters\/(?:lucia|jason)\/base_hair)\.glb$/, FUR = Object.freeze(['brows', 'beard', 'lashes']);
 const IRIS = /^[0-9a-f]{30}$/;
 const linear = h => { const x = parseInt(h, 16) / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
 export const rampOf = s => (RAMP.test(s || '') ? [0, 6, 12, 18].map(i => [0, 2, 4].map(j => linear(s.slice(i + j, i + j + 2)))) : null);
@@ -84,6 +84,16 @@ export function placesOf(mean, s, parts = 4) {
   const b = atob(s);
   return b.length === mean.length ? Float32Array.from(mean, (m, i) => m / 10000 + ((b.charCodeAt(i) << 24) >> 24) / (1000 * parts)) : null;
 }
+// EXTRAS: where the parts of a face come from that is put on the head of another file (viewer-face.js): x, the last number of a row of
+// people in npc-more.json. id: whose; had: the list; places: theirs and those of the file's own face. null when it isn't one
+const LIB = '/api/extras/more/file?src=lp&p=', SKIN = '/api/extras/more/file?src=skin&p=', PART = /^[a-z0-9_]{1,80}$/;
+export function faceOf(x, id, had, places) {
+  if (!x || typeof x !== 'object' || !HEX16.test(x.skin || '')) return null;
+  const shape = n => ({url: LIB + encodeURIComponent(`models/ped_head/${n}.glb`), size: 0, meshopt: true}), out = {key: id, skin: {url: `${SKIN}${x.skin}.png`, size: 0}}, by = places ? {places} : {};
+  if (PART.test(x.to || '') && PART.test(x.from || '')) return {...out, to: shape(x.to), from: shape(x.from), ...by};
+  if (x.head) return had[x.head] ? {...out, head: had[x.head].base.web, ...by} : null;
+  return x.like ? (places ? {...out, ...by} : null) : out;
+}
 export function withMore(index, doc, base) {
   if (!index || doc?.format !== 'vice-versa-npc/1') return index;
   const ramps = (Array.isArray(doc.ramps) ? doc.ramps : []).map(rampOf), out = {};
@@ -98,15 +108,21 @@ export function withMore(index, doc, base) {
     for (const [id, x] of Object.entries(doc.people?.[who] || {})) {
       if (x === 0) delete all[id];                                // (a file that comes to pieces)
       if (!ID.test(id) || !Array.isArray(x)) continue;
-      const face = had[x[0]], fur = had[x[2]]?.hair?.web;
+      let face = had[x[0]], at = x[0];
+      const fur = had[x[2]]?.hair?.web;
       const cut = typeof x[1] === 'string' && CUT.test(x[1]) ? {url: new URL(x[1], base).href, size: 0, meshopt: true} : had[x[1]]?.hair?.web;
       if (!face || !fur || !cut) continue;
-      const shop = CUT.test(x[1]), whole = x[1] === x[2];
+      if (x[5]) {                                                 // (nobody's file has their head: the one of that file is made theirs)
+        const {onto: p} = onto(x[0], id), own = faceOf(x[5], id, index[who], p && {from: p.from, to: p.to}), sit = sits[id] && placesOf(sits.mean, sits[id], 8);
+        if (!own) continue;
+        face = {...face, base: {web: {...face.base.web, face: own, ...(sit ? {sit} : {})}, hd: null}}; at = id;
+      }
+      const shop = CUT.test(x[1]), whole = x[1] === x[2], mine = shop && x[1].startsWith('characters/');       // (mine: the character's own haircut, out of the file with all of their hair)
       // (4: the hair painted on that face is of another cut; 8: the hair has a bare place to fill)
       // (x[4]: what is done to that haircut to make it more like their own: viewer-recut.js)
       const full = {...(x[3] & 8 ? {full: true} : {}), ...(x[3] & 16 ? {wild: true} : {}), ...(x[4] ? {turn: x[4]} : {})};
-      all[id] = {...face, id, ...(x[3] & 4 ? {paint: true} : {}), hair: null, hairs: whole ? [{slot: 'base-hair', src: had[x[1]].hair, only: null, ...full, ...onto(x[1], x[0])}]
-        : [{slot: shop ? 'base-cut' : 'base-hair', src: {web: cut, hd: shop ? {...cut, url: new URL(`hd/${x[1]}`, base).href} : null}, only: shop ? null : ['hair'], ...full, ...onto(x[1], x[0])}, {slot: 'base-face', src: {web: fur, hd: null}, only: FUR, ...onto(x[2], x[0])}]};
+      all[id] = {...face, id, ...(x[3] & 4 ? {paint: true} : {}), hair: null, hairs: whole ? [{slot: 'base-hair', src: had[x[1]].hair, only: null, ...full, ...onto(x[1], at)}]
+        : [{slot: shop ? 'base-cut' : 'base-hair', src: {web: cut, hd: shop && !mine ? {...cut, url: new URL(`hd/${x[1]}`, base).href} : null}, only: shop && !mine ? null : ['hair'], ...full, ...onto(x[1], at)}, {slot: 'base-face', src: {web: fur, hd: null}, only: FUR, ...onto(x[2], at)}]};
     }
     for (const [id, x] of Object.entries(doc.hair?.[who] || {})) {
       if (!all[id] || !Array.isArray(x)) continue;
@@ -134,10 +150,30 @@ export function charFor(player, npc) {
 // lightened or darkened for them. want: the look's own tone when it gives one (its colour isn't a grey), else the head's
 // near the neck; from: the same place on the player's own. Three linear numbers each
 export const isGrey = c => Math.max(...c) - Math.min(...c) < 0.02;
-export function skinGain(want, from) {
+export function skinGain(want, from, least = 0.12) {
   if (!want || !from) return [1, 1, 1];
-  return want.map((x, i) => Math.min(2.2, Math.max(0.12, x / Math.max(0.004, from[i]))));
+  return want.map((x, i) => Math.min(2.2, Math.max(least, x / Math.max(0.004, from[i]))));
 }
+// EXTRAS: the six colours of skin the game has for a body (engine/bodymatch.py TONES: porcelain, rose, sand, olive, brown, deep)
+export const TONES = Object.freeze(['c0a195', 'b58a7b', 'a98265', '9b7962', '624438', '4a362d'].map(h => [0, 2, 4].map(j => linear(h.slice(j, j + 2)))));
+// the skin a body has (skin: app.js ndSkin) as a word: its place in TONES, with an x behind it where another one goes with the face. '' where
+// it isn't known, and for the player's own
+export const skinWord = (skin, npc) => {
+  const b = skin?.body, goes = b === (skin?.face ?? (npc ? b : skin?.own));
+  return !TONES[b] || (goes && !npc) ? '' : b + (goes ? '' : 'x');
+};
+// the picture of the face in this man's file is another man's, and far lighter than he is: his place in TONES
+const FACES = {maleek_rivers: 4};
+const apart = (a, b) => a.some((x, i) => Math.max(x, b[i]) > 1.5 * Math.min(x, b[i]));
+// the colour a part of the body is drawn in. The files of the game's people have whichever skin their body came with, seldom their own: so it
+// is the one the word says, or the one of their neck (tones.head). null, as the file has it: the player's own, and a file with their own
+// (C.skin), but for a part of that which is far from the neck
+export const skinOf = (C, word, tones, part) => {
+  const own = !C?.npc || !!C.skin?.length, neck = tones?.head || null;
+  if (part === 'head') return TONES[FACES[C?.npc]] || null;
+  if (own && !word.endsWith('x')) return C?.npc && neck && tones[part] && apart(neck, tones[part]) ? neck : null;
+  return TONES[parseInt(word)] || (own ? null : neck);
+};
 
 // whether an outfit piece is left out under the NPC's own body skin (the player's skin piece of that part of the body)
 export function underSkin(C, g) {

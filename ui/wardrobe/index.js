@@ -140,6 +140,9 @@ function shellHtml(who) {
       <div class="wdx-sum" data-wdx-sum aria-live="off"><p class="wdx-status" data-wdx-status>Try things on. Nothing changes in your save until you write it.</p><ul class="wdx-counts" data-wdx-counts></ul></div>
       <p class="wdx-load" data-wdx-load hidden><span class="wdx-load-t" data-wdx-load-t></span><span class="wdx-load-bar" aria-hidden="true"><span data-wdx-load-fill></span></span></p>
       <p class="wdx-fnote" data-wdx-fnote hidden></p>
+      <p class="wdx-skin" data-wdx-skin hidden><span>The face and the body have different skin colours.</span><button type="button" class="btn small" data-wdx-skin-go>Match the body’s skin</button></p>
+      <p class="wdx-skin" data-wdx-stay="lucia" hidden><span>The 3D view can’t show this look, so you see Lucia.</span></p>
+      <p class="wdx-skin" data-wdx-stay="jason" hidden><span>The 3D view can’t show this look, so you see Jason.</span></p>
       <div class="wdx-acts">
         <button type="button" class="btn quiet" data-wdx-share>${icon('share')}<span>Share</span></button>
         <button type="button" class="btn primary" data-wdx-write aria-haspopup="dialog">${icon('save')}<span data-wdx-write-t>Write to save</span></button>
@@ -655,14 +658,31 @@ function charsCard(ctx) {
 }
 // 1.60.0 (npcdress; the owner: dress the NPC swap models in the Wardrobe too): which model the character is dressed as
 // ("Dressing Lucia as Mandy", in the bar and at the top of Looks), the model picker (the character's own look and NPC
-// swap's looks: host.pickModel, Character looks' own actions, as NPC swap stages them) and the notes. The 3D view keeps
-// the player's own model: the 3D assets have no models of the game's other people. Wear it now is in the Write sheet.
+// swap's looks: host.pickModel, Character looks' own actions, as NPC swap stages them) and the notes. Wear it now is in
+// the Write sheet.
 const NPC_GROUPS = [['confirmed', 'Confirmed by working saves'], ['story', 'Story characters'], ['people', 'Other people']];
 const NPC_NOTE = 'The clothes here are the ones the character can buy in the game. Pieces only NPCs wear can’t go into a saved outfit: the game leaves that outfit empty. To wear the NPC’s own clothes, tick the look’s clothes option in NPC swap.';
 const NPC_WEAR = 'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.';
-const NPC_3D = 'The 3D view keeps the player’s own model: there are no 3D models of the game’s other people yet.';
 function npcLook(ctx, who) { try { return ctx.host.npcLook?.(who) || null; } catch { return null; } }
+// EXTRAS: a face that was put on without its body's skin, in the save or picked: one line, with the button that puts it right
+function drawSkin(ctx) {
+  const el = q(ctx, '[data-wdx-skin]'), {host} = ctx;
+  if (!el) return;
+  let s = null;
+  try { s = host.matchSkin && charsInfo(ctx)?.experimental ? host.skinNow?.(ctx.store.get().who) : null; } catch { s = null; }
+  el.hidden = !Number.isInteger(s?.face) || !Number.isInteger(s.body) || s.face === s.body;
+}
+// EXTRAS: a look the 3D view has no model of (a mix, someone who isn't on the list): it says that it shows the player's own
+function drawStay(ctx) {
+  const who = ctx.store?.get().who, x = npcLook(ctx, who);
+  let s = null;
+  try { s = x && !x.own ? ctx.viewer?.stats?.() : null; } catch { s = null; }
+  const own = !!s && s.char === who && !s.making && s.asked === (x.id || '') && !s.model;       // asked: not while it still shows the look before
+  for (const w of ['lucia', 'jason']) { const el = q(ctx, `[data-wdx-stay="${w}"]`); if (el) el.hidden = !own || w !== who; }
+}
 function drawNpc(ctx) {
+  drawSkin(ctx);
+  drawStay(ctx);
   const el = q(ctx, '[data-wdx-npc]'), tag = q(ctx, '[data-wdx-npc-tag]');
   if (!el) return;
   const who = ctx.store?.get().who === 'jason' ? 'jason' : 'lucia', L = charsInfo(ctx)?.who?.[who], x = npcLook(ctx, who);
@@ -674,9 +694,7 @@ function drawNpc(ctx) {
   }
   if (!L || !Array.isArray(L.presets)) { el.hidden = true; el.textContent = ''; delete el.dataset.wdxNpcKey; return; }
   const exp = !!charsInfo(ctx)?.experimental, sel = npc && x.id ? x.id : '', g = p => p.confirmed ? 'confirmed' : p.kind === 'people' ? 'people' : 'story';
-  // (1.61.0, wdx3d: lane A's hook) the "keeps the player's own model" note only while the stage doesn't draw the NPC's own
-  const m3 = !!sel && (() => { try { return ctx.viewer?.stats?.()?.model === sel; } catch { return false; } })();
-  const key = JSON.stringify([who, label, sel, exp, !!x?.staged, L.presets.length, m3]);
+  const key = JSON.stringify([who, label, sel, exp, !!x?.staged, L.presets.length]);
   el.hidden = false;
   if (el.dataset.wdxNpcKey === key) return;                  // the same: no redraw (keeps the picker's focus)
   el.dataset.wdxNpcKey = key;
@@ -689,7 +707,6 @@ function drawNpc(ctx) {
     ${exp ? '' : '<p class="wdx-fine">Turn on Experimental options to pick a model.</p>'}
     ${npc && x.staged ? '<p class="wdx-fine">Not in the save yet: it goes in when you press Save edits.</p>' : ''}
     <details class="wdx-npc-more"><summary>About dressing a model</summary>
-      ${npc && !m3 ? `<p class="wdx-fine">${E(NPC_3D)}</p>` : ''}
       <p class="wdx-fine" id="wdx-npc-note">${E(NPC_NOTE)}</p></details>`;
 }
 function drawChars(ctx) {
@@ -969,6 +986,7 @@ export async function mount(root, host = {}) {
     B.on('announce', d => ctx.announce(d?.text)),
     B.on('toast', d => { if (!d?.text) return; if (d.undo) snack(ctx, ctx.t(d.text), d.kind); else host.toast?.(ctx.t(d.text), d.kind || 'info'); }),
     B.on('viewer:progress', d => drawLoad(ctx, d)),
+    B.on('viewer:ready', () => setTimeout(() => { if (current === me) drawNpc(ctx); })),        // EXTRAS (the save's looks can be read later than the page is there)
     B.on('viewer:lost', () => { const t = 'The 3D view stopped and switched to Simple quality.'; note(ctx, t); ctx.announce(t); }),
     B.on('photo:open', () => setUi(ctx, {photo: true})),
     B.on('photo:close', () => setUi(ctx, {photo: false})),
@@ -1001,6 +1019,7 @@ export async function mount(root, host = {}) {
     if (t.closest?.('[data-wdx-write-allow]')) { writeAllow(ctx); return; }
     if (t.closest?.('[data-wdx-wear-now]')) { wearNow(ctx, true); return; }       // 1.60.0 (npcdress)
     if (t.closest?.('[data-wdx-wear-undo]')) { wearNow(ctx, false); return; }
+    if (t.closest?.('[data-wdx-skin-go]')) { host.matchSkin?.(ctx.store.get().who); return; }       // EXTRAS
     if (t.closest?.('[data-wdx-dlg-close]')) { t.closest('dialog')?.close(); return; }
     if (t.closest?.('[data-wdx-keys]')) { openKeys(ctx); return; }
     if (t.closest?.('[data-wdx-chars]')) { openChars(ctx); return; }

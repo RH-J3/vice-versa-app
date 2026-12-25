@@ -133,8 +133,10 @@ class Pictures(unittest.TestCase):
         self.assertEqual({i for i, c in none.items() if c.endswith('s')}, set(faces['story']))
         for i in faces['own']:
             self.assertIn('o', people[i][3:], i)
-        for i, n in faces['like'].items():
-            self.assertIn(str(n), people[i][3:], i)
+        for who in json.loads((ROOT / 'ui' / 'wardrobe' / 'npc-more.json').read_text(encoding='utf-8'))['people'].values():   # what is only like theirs
+            for i, r in who.items():
+                n = (r[3] & 3 if len(r) > 3 else 0) + 4 * bool(r[5:] and r[5].get('like')) if r and i in people and people[i][0] != '-' else 0
+                self.assertEqual(re.sub('[^1-7]', '', people[i][3:]), str(n or ''), i)
 
     def test_the_pictures(self):
         """One for each person the list says has one, none for anybody else, all of one size, and none without a 3D model."""

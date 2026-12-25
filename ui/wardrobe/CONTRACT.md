@@ -108,6 +108,8 @@ version query (`new URL(import.meta.url).search`).
 | `pickModel(who, id)` | the model picker (npcdress-160): stages NPC swap's look `id`, or the character's own look for `''`/null, through Character looks' own actions (app.js ndPick, onCharLooks: the same edit NPC swap stages); a Promise of the actions sent |
 | `wearNow(who, kits)` | Wear it now over an NPC look (npcdress-160, engine npcdress.py): `kits` `[[id, state]]` (the builder's `target().kits`) go into the outfit the character has on when Save edits writes, the look's pieces kept there; null takes it back. Answers whether it was staged (false without an NPC look or with Experimental options off) |
 | `wornNow(who)` | what Wear it now has staged for the character, `[[id, state]]`, or null |
+| `skinNow(who)` | the skin of the character's face and body (EXTRAS, engine/bodymatch.py), a pick that isn't saved yet counted in: `{face, body, own}`, places in the game's six colours (0 porcelain, 1 rose, 2 sand, 3 olive, 4 brown, 5 deep; null: not known), `own` the player's; null for the player's own look and before the save's looks are read. The 3D view draws the body in it |
+| `matchSkin(who)` | stages "Match the body's skin" for the character (EXTRAS), as the button of that name in NPC swap does |
 | `close()` | turns the preview off and redraws |
 
 Lane H may add members (documented here first); nobody removes one while a module uses it.
@@ -617,7 +619,7 @@ breaks a caller.
              "write:done", "share:open", "toast", "announce", "error"],
   "host": ["contract", "version", "demo", "file", "who", "api", "T", "esc", "lang", "experimental", "platform", "models3d", "loadModels3d",
            "viewerModule", "quality", "setQuality", "guard", "toast", "outfitEditor", "editorDraft", "stageSlot", "lastCheck", "outfitSlots", "lost",
-           "charLooks", "useCharLook", "goTo", "close", "npcLook", "pickModel", "wearNow", "wornNow",
+           "charLooks", "useCharLook", "goTo", "close", "npcLook", "pickModel", "wearNow", "wornNow", "skinNow", "matchSkin",
            "bodyShape", "bodyPose", "takeEdit"],
   "strings": ["Try the new Wardrobe (preview)",
               "An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.",
@@ -736,8 +738,8 @@ breaks a caller.
   Lucia as Mandy" in the bar (`data-wdx-npc-tag`, not on tablets and phones) and at the top of Looks with the model
   picker (`data-wdx-npc`, `data-wdx-model`: the own look and NPC swap's looks; Experimental, not tested on a PS5 yet)
   and the clothing note; the Write sheet gains Wear it now for an NPC look (`data-wdx-wear-now`, `-wear-undo`). The 3D
-  view keeps the player's own model: the assets have no models of the game's other people (manifest `characters` holds
-  lucia and jason only). Words: dev_scratch/i18n/delta_160_npcdress.py.
+  view kept the player's own model then: the assets had no models of the game's other people (viewer-npc.js draws them
+  since 1.61.0). Words: dev_scratch/i18n/delta_160_npcdress.py.
 
 - Contract 1, wdxnext-160 (the default-readiness pass and the players' feedback, additions only):
   - Wearing strip (builder): one low row of chips (about 56 px: picture, name, status, way of wearing, pinned and hidden
@@ -810,6 +812,10 @@ breaks a caller.
   redo), `looks.randomise({mood})` ('calm': quiet colours that go together, few extras; 'wild': any colour, more extras;
   'colours': the same clothes in other colours; every mood keeps the locked pieces and takes only what the save takes),
   host `bodyShape(who)` and `bodyPose(viewer, who, signal, redraw)`; worn-wrap.js, the clothes over the shaped body.
+- Contract 1, Extras (additions only): viewer-face.js (a private part of viewer.js): people of the game whom no 3D file has
+  stand on the body, eyes and mouth of someone alike (`ui/wardrobe/npc-more.json`, a row's 6th part), with their own skin and head shape
+  put on at run time. Viewer `stats().asked`: the look asked for (`model`: the one drawn, '' for the player's own). For a look
+  that can't be shown (a mix, someone who isn't on the list) the footer says so (`data-wdx-stay`).
 
 ## 16. Switch-over plan (later; not done in the preview)
 

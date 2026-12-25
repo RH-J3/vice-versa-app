@@ -1244,6 +1244,23 @@
     xbox_cloud_timeout: {title: 'Xbox cloud storage didn’t answer in time', why: 'Save Garage asked Xbox cloud storage, and no answer came back in time. The connection is slow or dropping, or Xbox cloud storage is slow right now.',
       steps: ['Wait a minute.', 'Use a cable, or move closer to the router, and pause big downloads or streams on this network.', 'Try again.'], fix: {retry: true}},
     xbox_service_busy: {title: 'Xbox cloud storage is busy', why: 'Xbox cloud storage is busy or down right now.', steps: PB_WAIT_TRY},
+    // Vice Versa: the Microsoft sign-in by code, where there is no Xbox app (a Mac; engine/xbox_cloud/msa_broker.py)
+    xbox_signin_cancelled: {tone: 'warn', title: 'Sign-in stopped', why: 'You stopped the Microsoft sign-in before it finished. Nothing was downloaded or changed.', steps: ['Choose Sign in with Microsoft when you’re ready.'], fix: {retry: true}},
+    xbox_ms_code_expired: {tone: 'warn', title: 'The sign-in code ran out', why: 'Microsoft’s sign-in code works for about 15 minutes, and it wasn’t used in time.',
+      steps: ['Choose Sign in with Microsoft again to get a new code.', 'Open microsoft.com/link and type the new code soon after.'], fix: {retry: true}},
+    xbox_ms_declined: {tone: 'warn', title: 'The sign-in was turned down', why: 'Microsoft says the sign-in was declined on the microsoft.com/link page, so Vice Versa didn’t get access.',
+      steps: ['Choose Sign in with Microsoft again.', 'On microsoft.com/link, sign in with the account that plays GTA VI and allow access.'], fix: {retry: true}},
+    xbox_ms_signin_failed: {title: 'Microsoft sign-in didn’t work', why: 'Microsoft or Xbox Live didn’t accept the sign-in. This can be brief, or this account may need a step on xbox.com first.',
+      steps: ['Wait a minute and try again.', 'Sign in once at xbox.com with the same account, then try again.'], fix: {retry: true}},
+    xbox_ms_no_send: {tone: 'warn', title: 'A Mac can’t send to Xbox', why: 'Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.',
+      steps: ['Press Get my edited saves, and move the file to a Windows PC.', 'Send it from there with Vice Versa.']},
+    xbox_ms_no_profile: {title: 'This account has no Xbox profile', why: 'The Microsoft account you signed in with has never been used on Xbox, so it has no cloud saves.',
+      steps: ['Sign in with the account your Xbox uses for GTA VI.'], fix: {retry: true}},
+    xbox_ms_child_account: {title: 'A parent needs to allow this', why: 'This is a child account, and Xbox needs a parent to allow sign-ins from other apps.',
+      steps: ['A parent can allow it in the Microsoft Family Safety settings for this account.', 'Then try again.'], fix: {retry: true}},
+    xbox_ms_region: {title: 'Xbox Live isn’t available for this account here', why: 'Xbox Live says it isn’t available in the country or region this account is set to.', steps: PB_UNKNOWN_STEPS},
+    xbox_ms_adult_check: {title: 'Xbox needs a check on this account first', why: 'Xbox asks for an adult check on this account (some countries need one) before it lets apps sign in.',
+      steps: ['Sign in once at xbox.com with the same account and finish the check.', 'Then try again.'], fix: {retry: true}},
     // 1.57.0 (fxtment, 1gorixxx, Discord, 10 Dec 2026): the account checked is named under Why (problemOf: e.account),
     // with what to do, and that downloads already made stay on this PC. GTA VI in the account's game history but no saves
     // in its cloud is xbox_cloud_not_found; neither is xbox_game_not_played, most often another account in the Xbox app
@@ -1619,6 +1636,11 @@
     if (raw === 'xbox_broker_closed' && ctx.os === 'win' && /a new link to the Xbox app for each try/.test(xbHistory)
         && !/Save Garage as administrator: yes/.test(xbHistory)) p.steps.push(PB_XBOX_ADMIN);
     if (raw === 'xbox_helper_failed' && /Save Garage as administrator: yes/.test(xbHistory)) p.steps = p.steps.filter(s => s !== PB_XBOX_ADMIN);
+    // Vice Versa: on the Microsoft sign-in route (a Mac) there is no Xbox app to open; the sign-in is Vice Versa's own
+    if (raw === 'xbox_signin_expired' && ctx.route === 'microsoft') {
+      p.title = 'The Microsoft sign-in ran out'; p.why = 'Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.';
+      p.steps = ['Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.', 'Try again.'];
+    }
     // ... and how long the send waited for it first (uploads.take_lock, 1.57.0)
     const lockWaited = raw === 'xbox_cloud_locked' && /still locked after waiting (\d+) min/.exec(e.detail || '');
     if (lockWaited) p.why += ` Save Garage waited ${lockWaited[1]} minutes for it, and it stayed locked.`;
@@ -7506,6 +7528,8 @@
       // sliders and buttons this page handles there too, and its amounts as a shape of the editor's 3D body
       bodyShape: who => nw3Body(who), bodyPose: (view, who, signal, redraw) => nw3BodyPose(view, who, signal, redraw),
       npcLook: who => { const x = ndLook(file(), who); return x ? {...x, label: ndLabel(who, x), pieces: [...(oeChar(file(), who)?.current?.lookPieces || [])]} : null; },
+      skinNow: who => ndSkin(file(), who),                         // EXTRAS
+      matchSkin: who => (['lucia', 'jason'].includes(who) ? onCharLooks('cl-skin', {dataset: {who}}).then(() => { if (ndSkin(file(), who)?.body === ndSkin(file(), who)?.face) toast(T(CL_SKIN_SAY[who].wait), 'ok'); }) : null),
       pickModel: (who, id) => ndPick(who, id || ''),
       wearNow: (who, kits) => { const f = file(); if (!f || !['lucia', 'jason'].includes(who)) return false; const ok = ndWear(f, who, kits); if (ok) wdRender(false); return ok; },
       wornNow: who => ndEdit(draftOf(file()).npcDress)[who]?.kits || null,
@@ -13026,13 +13050,24 @@
     if (L.now === 'unlisted') return {unlisted: true, staged: false};   // EXTRAS
     return {own: true, staged: false};
   }
+  // EXTRAS: the skin of the face and of the body as the game draws them, a pick that isn't saved yet counted in: {face, body}, places
+  // in its six colours (engine/bodymatch.py; null: not known, or none of them) and own, the player's. null: the player's own look, or not read yet
+  const ND_OWN_SKIN = {lucia: 3, jason: 1};
+  function ndSkin(f, who) {
+    const R = f && S.items[f]?.charLooks, s = f && slotOf(f), c = s && R?.characters ? clNowOf(s, R, who) : null;
+    const v = c && clPending(s, who) ? clEdit(draftOf(f).charLooks)[who] : null, look = id => R.presets?.[who]?.find(p => p.id === id);
+    if (!c?.skin || v?.restore || v?.preset === 'own' || v?.repair === 'own') return null;
+    const p = v?.preset ? look(v.preset) : null, parts = p ? v.parts || CL_PARTS : [], num = x => (Number.isInteger(x) ? x : null);
+    const face = num(v?.faceFrom ? look(v.faceFrom)?.tone : v?.repair === 'face' && clWas(c).id ? look(clWas(c).id)?.tone : parts.includes('face') ? p.tone : c.skin.face);
+    const brings = parts.includes('body') && (Number.isInteger(p.bodyTone) || clWhole(p) || p.rawworn);
+    return {face, body: v?.bodySkin === 'face' ? face : v?.ownSkin ? ND_OWN_SKIN[who] : num(brings ? p.bodyTone : c.skin.body), own: ND_OWN_SKIN[who]};
+  }
   const ndNpc = x => !!x && !x.own;
   // the label both wardrobes show (the look's name is the game's, kept as it is)
   const ndLabel = (who, x) => !ndNpc(x) ? '' : x.unlisted ? (who === 'jason' ? 'Dressing Jason as someone who isn’t on the list' : 'Dressing Lucia as someone who isn’t on the list') : x.mixed ? (who === 'jason' ? 'Dressing Jason with a mix of looks' : 'Dressing Lucia with a mix of looks')
     : `Dressing ${whoName(who)} as ${x.name}`;
   const ND_NOTE = 'The clothes here are the ones the character can buy in the game. Pieces only NPCs wear can’t go into a saved outfit: the game leaves that outfit empty. To wear the NPC’s own clothes, tick the look’s clothes option in NPC swap.';
   const ND_WEAR = 'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.';
-  const ND_3D = 'The 3D view keeps the player’s own model: there are no 3D models of the game’s other people yet.';
   // which of Character looks' actions a pick in the model picker sends, in order (the ones NPC swap's buttons send):
   // an NPC look: 'cl-use'; the own look: the pick taken back, then the own look put back when the save has another
   // (with the kept copy: 'cl-restore', else 'cl-own')
@@ -33814,7 +33849,7 @@
       ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${platState('local').result?.target === 'vodka' ? 'The save is in VODKA’s saves.' : 'VODKA doesn’t have them yet. Close VODKA, then put the save in VODKA’s saves.'}</small></div>
          ${platState('local').result?.target === 'vodka' ? '' : `<div class="row"><button class="btn primary" data-act="vodka-goto">${ic('pc')}Put it in VODKA’s saves</button></div>`}`
       : st.localEdit && !isDirty
-      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
+      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? (S.state.xboxCloud?.canSend === false ? 'Edit another save, or get them as a file below.' : 'Edit another save, or send them back to Xbox.') : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
       : !n && s.modified && !isDirty
       ? `<div class="sum"><span id="pending-title">Edits waiting to be sent</span>${slotLine(s)}<small>They were saved earlier. Send them to the PS5, or undo them on the Send back step.</small></div>
          <div class="row">${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}<button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`
@@ -33823,7 +33858,7 @@
          <div class="row"><button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>
            <button class="btn quiet" data-act="discard">Discard</button>${copyButton(st)}${saveAllButton(st, busy)}
            <button class="btn primary" data-act="save" ${busy ? 'disabled' : ''}${saving ? ' aria-busy="true"' : ''}>${ic(saving ? 'spinner' : 'save')}${saving ? 'Saving…' : 'Save edits to this save'}</button></div>`
-      : `<div class="sum"><span id="pending-title">Edits saved</span>${slotLine(s)}<small>${n === 1 ? '1 change.' : `${n} changes.`} ${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Edit another save, or send them back to the PS5.'}</small></div>
+      : `<div class="sum"><span id="pending-title">Edits saved</span>${slotLine(s)}<small>${n === 1 ? '1 change.' : `${n} changes.`} ${xboxUI() ? (S.state.xboxCloud?.canSend === false ? 'Edit another save, or get them as a file below.' : 'Edit another save, or send them back to Xbox.') : 'Edit another save, or send them back to the PS5.'}</small></div>
          <div class="row"><button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}${copyButton(st)}${saveAllButton(st, busy)}
            <button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`;
     const review = !S.reviewOpen ? '' : globalThis.SGExtrasReview ? globalThis.SGExtrasReview.html(list, s, d, c => c.plain != null ? c.plain : `${fmtChange(c.value)} to ${fmtChange(c.newValue)}`, isDirty)   // EXTRAS: Check before saving (ui/extras-review.js)

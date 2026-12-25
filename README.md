@@ -48,7 +48,7 @@ Everything in Save Garage, plus an **Extras** section in the editor:
 | Outfits people wear | Closet > Outfits people wear: a wall of 1,098 outfits that 271 of the game's people wear, each as a picture on a dressed body, Lucia's and Jason's apart. Pick a theme (police and security, chefs and waiters, office, party, beach, bikers and more), a colour, or search a name or a job. One tap puts it on: what was on comes off, face and hair stay. You can also take only the top, the bottoms, the shoes, or the hat and glasses. Where a save has no room for a piece, the shop garment most like it is worn instead. | Not tested on a console yet |
 | Face and body, piece by piece | Crew > Face and body: eyebrows, lashes, beard, eyes, teeth, nails, body hair, piercings, make-up, freckles and scars, each on its own with pictures, on top of whoever Lucia or Jason is right now. | Not tested on a console yet |
 | Photo mode, outfits and hair with the new look | The Outfit editor's Photo mode draws its picture exactly like the stage, up to 4096 pixels, with clean hair edges on a see-through background. Saved outfits and the Barber show Lucia and Jason in the lit dressing room, and every cut, dye and beard has a new picture. | Looks only, no save is touched |
-| Phone mode | Use the editor from a phone on your home Wi-Fi while the PC runs it (`scripts/extras_phone.bat`). | Untested |
+| Use it from a Mac or phone | The PC runs Vice Versa and stays signed in to Xbox; a Mac or phone on the same home network shows the page, so you edit and press Send to Xbox there. Turn it on under **Use it from a Mac or phone** on the first page, open the address it shows on the other device, and type the 8-digit code once. Off by default. Only this home network, only paired devices; turning it off unpairs them all. | Editing from a phone worked on a real PC; sending that way isn't confirmed on a console yet |
 
 **A look of its own.** Everything outside Vice Studio is redesigned. Home is the game's cover art as a menu: slanted panels
 that open wide and show what the save holds. Inside, a section works like the game's own menus: a list on the left, the
@@ -98,7 +98,7 @@ The [Releases page](https://github.com/RH-J3/vice-versa-app/releases/tag/vice-ve
 - macOS: `ViceVersa-<version>-macos.zip`. Unzip it and double-click `Start Vice Versa.command`.
 - Linux: `ViceVersa-<version>-linux-x64.tar.gz`. Untar it and run `./SaveGarage --open`.
 
-Xbox works on Windows only, as in Save Garage.
+Xbox works on Windows through the Xbox app, as in Save Garage. On a Mac, Vice Versa signs in to Microsoft with a code (at microsoft.com/link) and needs no Xbox app. A Mac can download and edit; Microsoft doesn't let its sign-in write saves, so **Get my edited saves** gives you a file to send with Vice Versa on Windows (**Send a file from another computer**).
 
 From source: see Save Garage's own README below for running it.
 

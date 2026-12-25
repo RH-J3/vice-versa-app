@@ -16,7 +16,7 @@
   function platformChoiceHTML(other = '') {
     return `<div class="sgpm" data-sgpm-screen="platform">
       <section class="title-card st3-head"><span class="step-chips"><span class="chip"><span class="st3-here">You are here:</span> <span>Step 1</span></span></span><h1>Choose your console</h1>
-        <p>Save Garage edits GTA VI story saves for PS5 and Xbox Series. The PS5 pairs over your home network; Xbox Series goes through the Xbox app and your Xbox cloud saves on a Windows PC.</p></section>
+        <p>Save Garage edits GTA VI story saves for PS5 and Xbox Series. The PS5 pairs over your home network; Xbox Series goes through your Xbox cloud saves: with the Xbox app on Windows, or by signing in to Microsoft on a Mac.</p></section>
       <div class="sgpm-platforms" role="group" aria-label="Choose your console">
         <button class="sgpm-choice" type="button" data-sgpm-choice="playstation">
           <svg class="icon" aria-hidden="true"><use href="#i-console"/></svg>
@@ -27,7 +27,7 @@
           <svg class="icon" aria-hidden="true"><use href="#i-pc"/></svg>
           <span class="sgpm-name">Xbox Series X|S</span>
           <span class="risk"><svg aria-hidden="true"><use href="#i-sign-caution"/></svg>Windows only, tested by players</span>
-          <span class="sgpm-note">Through the Xbox app on this PC and your Xbox cloud saves.</span>
+          <span class="sgpm-note">Through the Xbox app on Windows and your Xbox cloud saves. Vice Versa can also try a Microsoft sign-in on a Mac (not yet tested on an Xbox).</span>
         </button>
       </div>${other}
     </div>`;

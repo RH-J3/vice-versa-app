@@ -144,7 +144,8 @@ def main():
                 row = [i, i, i]
             if not row:
                 continue
-            name, own = want['names'][k], row[0]
+            made = row[5:]                                                       # (a face put together: it is their own, not that file's)
+            name, own = want['names'][k], i if made else row[0]
             h, best, looks_ = code[name], [], {} if short(name) in WRONG else alike.get(short(name), {})
             least = min((v for k_, v in looks_.items()), default=0)
             was = SHOP.search(row[1])
@@ -173,12 +174,12 @@ def main():
                 src = min((x for x in there[who][d] if x[0] >= .9 * most), key=lambda x: (far(who, own, x[1]), x[1]))[1]
             word = recipe(cuts.of(h), cuts.of(d), of_file(who, src), (None if short(name) in STRAY else tall.get(short(name)), tall.get(short(cuts.names.get(d, '')))))
             mark = 1 | (2 if len(row) > 3 and row[3] & 2 else 0)
-            paint = painted.get((who, own))
+            paint = h if made else painted.get((who, own))
             mark |= 4 if paint and (cuts.bald(d) or cuts.unlike(paint, h) > .6) else 0
             shopped = SHOP.search(src)
             mark |= 8 if not shopped and cuts.names.get(d) in cuts.BARE else 0
             mark |= 16 if not shopped and cuts.names.get(d) in cuts.WILD else 0
-            doc['people'][who][i] = [row[0], src, row[2], mark] + ([word] if word else [])
+            doc['people'][who][i] = [row[0], src, row[2], mark] + ([word, *made] if made else [word] if word else [])
             # (their own colour, not the one the haircut comes with: that is the lender's)
             tint = doc['hair'][who].get(i)
             if tint and tint[0] is not None and tint[0] < 0:
@@ -189,7 +190,7 @@ def main():
             n['changed'] += bool(word)
             used[name] += 1
             rows.append((who, i, name, cuts.names.get(d, d), word, round(off, 2), cuts.names.get(was, was), looks_.get(short(cuts.names.get(was, ''))), looks_.get(short(cuts.names.get(d, '')))))
-            for f in ('own' if src.startswith('wardrobe/') else src, row[0], row[2]):
+            for f in ('own' if '/' in src else src, row[0], row[2]):
                 form = doc['shapes'][who]
                 if f not in form and f in shapes[who]:
                     form[f] = packed(shapes[who][f], form['mean'])
