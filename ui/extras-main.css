@@ -240,4 +240,31 @@ body.vvs-flow .route, body.vvs-flow .sgxb-nav { display: none; }
 .nt-place { display: grid; flex: 1; min-inline-size: 0; }
 .nt-place b { font-weight: 600; font-size: .92rem; }
 .nt-place code { font-size: .74rem; opacity: .75; }
-.nt-list .btn[aria-pressed="true"] { background: var(--sg-text-1, #fff); color: var(--sg-bg, #1d1729); border-color: transparent; }
+.nt-list .btn[aria-pressed="true"], .nt-row .btn[aria-pressed="true"], .nt-chip[aria-pressed="true"] { background: var(--sg-text-1, #fff); color: var(--sg-bg, #1d1729); border-color: transparent; }
+.nt-top { justify-content: space-between; align-items: center; margin-block: .6rem; }
+.nt-n:empty { display: none; }
+.nt-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.nt-chip { min-block-size: 2.75rem; padding: .35rem .85rem; border-radius: 99px; border: 1px solid rgb(255 255 255 / .18); background: rgb(255 255 255 / .05); color: inherit; font: inherit; font-size: .88rem; cursor: pointer; }
+.nt-chip span { opacity: .7; font-variant-numeric: tabular-nums; }
+.nt-chip:disabled { opacity: .45; cursor: default; }
+.nt-q { flex: 1 1 12rem; max-inline-size: 24rem; }
+.nt-q input { min-block-size: 2.75rem; inline-size: 100%; }
+.nt-grid { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .55rem; align-items: start; }
+.nt-d { padding: .55rem .75rem; border-radius: .75rem; border: 1px solid rgb(255 255 255 / .1); background: rgb(255 255 255 / .035); min-inline-size: 0; }
+.nt-d.is-in { border-color: rgb(255 255 255 / .55); }
+.nt-row { display: flex; align-items: center; gap: .7rem; }
+.nt-place small { font-size: .78rem; opacity: .8; overflow-wrap: anywhere; }
+.nt-more { display: inline-flex; align-items: center; gap: .35rem; min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .84rem; opacity: .85; cursor: pointer; }
+.nt-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.nt-vers:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; padding-block-end: .35rem; }
+.nt-vers .note { flex-basis: 100%; margin: 0; }
+.nt-foot { display: flex; align-items: center; justify-content: center; gap: .8rem; margin-block: 1rem .2rem; }
+@media (max-width: 40rem) {
+  .nt-chips { gap: .3rem; }
+  .nt-chip { padding-inline: .65rem; font-size: .82rem; }
+  .nt-bar { gap: .2rem .6rem; margin-block: .5rem; }
+  .nt-bar .nt-f { flex: 1 1 8rem; min-inline-size: 0; }
+  .nt-bar .nt-f select { inline-size: 100%; }
+  .nt-n { padding-block: .35rem; }
+  .nt-q ~ .nt-n { flex-basis: 100%; }
+}

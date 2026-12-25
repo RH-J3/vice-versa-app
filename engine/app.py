@@ -11234,6 +11234,12 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, npctattoos.read())
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
+        if path == '/api/charlooks/npc-tattoos-all':  # EXTRAS: every tattoo no parlour sells, by place on the body (npctattoolist.py): no save read
+            try:
+                import npctattoolist
+                return self._send(200, npctattoolist.read())
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': self._why(e)})
         if path == '/api/charlooks/hash':             # 1.62.0 (anyhash-162): what a typed custom hash is (charlookshash.check): no save read
             q = parse_qs(url.query)
             try:
