@@ -282,19 +282,65 @@ body.vv-cars .vc-part { display: none; }
 .sn-sc-p:hover, .sn-sc-p:focus-visible { background: var(--vs-bar); color: var(--vs-onfg); outline: 0; }
 .sn-sc-p[aria-pressed="true"]::after { content: ""; position: absolute; right: 1rem; top: 50%; width: 9px; height: 9px; margin-top: -4px; background: var(--vs-new); transform: rotate(45deg); }
 
-/* light and graphics: from the right edge, in the card's place */
+/* light and graphics: from the right edge, in the card's place. The place and the camera have their own buttons in the row above it */
 [data-car-editor][data-scene-open] {
   & .sn-panel { display: block !important; top: calc(var(--top) + var(--tab-h) + 3.6rem); right: 0; bottom: 0; width: calc(var(--card) + 2 * var(--x)); padding: .4rem var(--x) 1.5rem; border: 0; border-radius: 0; background: rgb(var(--ink) / .93); backdrop-filter: none; z-index: 5; scrollbar-width: thin; }
   & .sn-panel > section:not([data-ed]) { display: none; }
-  & .sn-panel > header { display: none; }
-  & .vc-card { visibility: hidden; }
+  & .sn-panel > section:has(> [aria-label="Place"], > [aria-label="Camera views"]) { display: none; }
+  & .sn-panel > :is(header, footer) { display: none; }
+  & :is(.vc-card, .vc-keys) { visibility: hidden; }
 }
-.sn-panel h3 { font: 700 1rem/1 var(--vs-head); font-stretch: 74%; letter-spacing: .05em; color: #fff; }
-[data-car-editor] .sn-panel :is(.sn-chip, .sn-go, .sn-file) { border-radius: 0; background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .2); }
-[data-car-editor] .sn-panel .sn-chip[aria-pressed="true"], [data-car-editor] .sn-panel .sn-go { background: var(--vs-on); color: var(--vs-onfg); border-color: var(--vs-on); }
-[data-car-editor] .sn-panel select { border-radius: 0; background: rgb(var(--ink)); }
-[data-car-editor] .sn-panel input[type="range"] { accent-color: #fff; }
-[data-car-editor] .sn-panel .sn-small { color: var(--vs-dim); }
+/* its rows: a word on the left, a slanted switch, a line with a white mark or a list on the right */
+.sn-panel { border-radius: 0; background: rgb(var(--ink) / .93); border-color: rgb(255 255 255 / .12); backdrop-filter: none; font: 400 1rem/1.35 var(--vs-text); scrollbar-width: thin; }
+.sn-panel h3 { margin: 1.5rem 0 .5rem; font: 700 1.15rem/1 var(--vs-head); font-stretch: 74%; letter-spacing: .05em; color: #fff; }
+.sn-panel :is(.sn-tog, .sn-range) { min-height: 2.9rem; margin: 0; padding: .35rem 0; gap: 1rem; border-bottom: 1px solid var(--vs-hair); font: 600 1rem/1.2 var(--vs-text); color: #fff; }
+.sn-panel :is(.sn-tog, .sn-range) > span { flex: 1; min-width: 0; }
+.sn-panel :is(.sn-tog, .sn-range) small { display: block; margin-top: .2rem; font-weight: 400; font-size: .85rem; color: var(--vs-dim); }
+.sn-panel .sn-tog { flex-direction: row-reverse; justify-content: space-between; }
+.sn-panel .sn-tog input { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 2.6rem; height: 1.3rem; margin: 0 .2rem 0 0; border: 1px solid rgb(255 255 255 / .55); border-radius: 0; background: none; transform: skewX(var(--slant)); cursor: pointer; }
+.sn-panel .sn-tog input::after { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: 42%; background: rgb(255 255 255 / .6); transition: transform .14s var(--snap), background .12s linear; }
+.sn-panel .sn-tog input:checked { border-color: var(--vs-new); }
+.sn-panel .sn-tog input:checked::after { transform: translateX(calc(100% + 4px)); background: var(--vs-new); }
+.sn-panel .sn-range:has(> input) > span { flex: none; width: 7.5rem; }
+.sn-panel input[type="range"] { -webkit-appearance: none; appearance: none; height: 2.2rem; margin: 0; background: transparent; cursor: pointer; }
+.sn-panel input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: rgb(255 255 255 / .28); }
+.sn-panel input[type="range"]::-moz-range-track { height: 4px; background: rgb(255 255 255 / .28); }
+.sn-panel input[type="range"]::-moz-range-progress { height: 4px; background: #fff; }
+.sn-panel input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 24px; margin-top: -10px; border-radius: 0; background: #fff; box-shadow: 0 0 0 3px rgb(var(--ink) / .85); }
+.sn-panel input[type="range"]::-moz-range-thumb { width: 6px; height: 24px; border: 0; border-radius: 0; background: #fff; box-shadow: 0 0 0 3px rgb(var(--ink) / .85); }
+.sn-panel select { -webkit-appearance: none; appearance: none; flex: none; width: 58%; height: 2.3rem; padding: 0 1.9rem 0 .8rem; border: 1px solid rgb(255 255 255 / .28); border-radius: 0; color: #fff; font: 600 .95rem/1 var(--vs-text); cursor: pointer;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7'%3E%3Cpath d='M0 0h12L6 7z' fill='%23fff'/%3E%3C/svg%3E") calc(100% - .75rem) 50% / .7rem auto no-repeat, rgb(255 255 255 / .06); }
+.sn-panel select option { background: #201e2a; color: #fff; }
+.sn-panel :is(.sn-chip, .sn-go, .sn-file) { min-height: 2.4rem; padding: 0 .9rem; border: 1px solid rgb(255 255 255 / .28); border-radius: 0; background: rgb(255 255 255 / .06); color: #fff; font: 700 1rem/1 var(--vs-head); font-stretch: 74%; letter-spacing: .04em; text-transform: uppercase; }
+.sn-panel .sn-file { display: inline-flex; align-items: center; }
+.sn-panel :is(.sn-chip, .sn-go, .sn-file):hover:not(:disabled) { background: rgb(255 255 255 / .16); }
+.sn-panel :is(.sn-chip[aria-pressed="true"], .sn-go, .sn-go:hover) { background: var(--vs-on); color: var(--vs-onfg); border-color: var(--vs-on); }
+.sn-panel .sn-more-q { min-height: 2.4rem; border-radius: 0; }
+.sn-panel .sn-small { margin: .5rem 0; font-size: .85rem; color: var(--vs-dim); }
+.sn-panel :is(a, .sn-link) { color: #fff; }
+
+/* ---- a character or a model on show: the same words and slants, and only the buttons that do something ---- */
+@media (min-width: 761px) {
+  :root:not([data-car-editor]) {
+    --vs-top: var(--top);
+    & .sn-hud { display: none; }
+    & .sn-top { top: var(--top); left: var(--x); gap: .55rem; }
+    & .sn-top:not(:has([data-show="both"]:enabled)) [data-show] { display: none; }
+    & .sn-word { margin: 0 .8rem 0 .5rem; font: 800 1.9rem/1 var(--vs-head); font-stretch: 66%; letter-spacing: .01em; }
+    & .sn-tab { position: relative; z-index: 0; height: var(--tab-h); padding: 0 1.1rem; display: inline-flex; align-items: center; gap: .45rem; border: 0; color: #fff; font: 700 var(--fs-tab)/1 var(--vs-head); font-stretch: 74%; letter-spacing: .03em; text-transform: uppercase; text-shadow: none; }
+    & .sn-tab[hidden] { display: none; }
+    & .sn-tab::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 1px solid rgb(255 255 255 / .3); background: rgb(var(--ink) / .72); transform: skewX(var(--slant)); }
+    & .sn-tab:is([aria-pressed="true"], :hover:not(:disabled)), & .sn:has(#sn-photo[aria-pressed="true"]) #sn-photo-tab { color: var(--vs-onfg); }
+    & .sn-tab:is([aria-pressed="true"], :hover:not(:disabled))::before, & .sn:has(#sn-photo[aria-pressed="true"]) #sn-photo-tab::before { background: var(--vs-on); border-color: var(--vs-on); }
+    & .sn-more-tab { display: none; }
+    & .sn-leave svg { display: block; width: 1.15rem; height: 1.15rem; margin-left: -.35rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    & #sn-show { top: var(--top); right: var(--x); height: var(--tab-h); padding: 0 1.1rem; border: 1px solid rgb(255 255 255 / .3); border-radius: 0; background: rgb(var(--ink) / .72); color: #fff; font: 700 var(--fs-tab)/1 var(--vs-head); font-stretch: 74%; letter-spacing: .03em; text-transform: uppercase; }
+    & #sn-show:hover { background: var(--vs-on); color: var(--vs-onfg); }
+    & .sn-title { top: calc(var(--top) + var(--tab-h) + 1.1rem); left: var(--x); gap: .3rem; }
+    & .sn-title small { font: 700 1rem/1 var(--vs-head); font-stretch: 74%; letter-spacing: .06em; color: var(--vs-dim); }
+    & .sn-title b { font: 800 var(--fs-title)/.95 var(--vs-head); font-stretch: 66%; text-transform: uppercase; }
+  }
+}
 
 /* a box the editor opened for a press (it opens under the showroom): shown here (studio-edit.js relay) */
 .vv-relay { position: fixed; inset: 0; z-index: 40; display: grid; align-items: end; background: rgb(10 9 14 / .5); }
@@ -380,7 +426,7 @@ body.vv-cars .vc-part { display: none; }
   body.vc-open .vd-list { transform: none; }
   .vd-head { min-height: 0; }
   .vd-head .vd-h { display: none; }
-  #vd-find { position: absolute; left: 50%; bottom: 0; z-index: 2; width: 2.75rem; height: 2.75rem; margin-left: -3.4rem; }      /* beside the switch, clear of the rows */
+  #vd-find { position: absolute; left: 50%; bottom: max(.4rem, env(safe-area-inset-bottom)); z-index: 2; width: 2.75rem; height: 2.75rem; margin-left: -3.4rem; }      /* beside the switch, clear of the rows */
   .vd-subs { margin: 0; } .vd-sub { min-height: 2.6rem; padding: 0; }
   .vd-body { margin-top: 0; }
   .vd-base { min-height: 2.6rem; margin-top: 0; }

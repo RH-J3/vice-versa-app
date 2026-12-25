@@ -1,5 +1,6 @@
 # Extras layer of this unofficial version (not in official Save Garage). GNU GPL v3, as the rest of Save Garage.
 """A garment's picture that is a key and not a colour (ui/wardrobe/viewer-look.js unkey): only its light and dark are kept."""
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -171,8 +172,89 @@ out.jason = tile(r.el.body.innerHTML, 'save:current'); out.asked = asked;
     assert [a[0] for a in out['asked']] == ['lucia'] * 3 + ['jason'] * 3
 
 
-def test_a_picture_never_catches_clothes_half_way_on():
+def test_a_picture_is_of_someone_dressed_with_nothing_half_way_on():
     v = (UI / 'wardrobe' / 'viewer.js').read_text('utf-8')
-    body = v[v.index('  async function renderTo(w, h, opts = {}) {'):][:900]
-    assert body.index('stills++;') < body.index('await endFades();') < body.index('renderNow(w, h, opts)') < body.index('stills--;')
+    assert 'async function renderTo(w, h, opts = {}) { return settled(() => renderNow(w, h, opts)); }' in v
+    body = v[v.index('  async function settled(fn) {'):][:1400]
+    assert body.index('stills++;') < body.index('await steady() ? await fn() : null') < body.index('stills--;')
+    assert 'bare() || loading.size > 0' in body and '!base || bare()) return false;' in body
     assert 'if (rush() || stills) { for (const U of ins)' in v[v.index('  function crossFade(ins, outs) {'):][:300]
+    # Photo mode and the share card draw through it too, never past it
+    li = (UI / 'wardrobe' / 'lighting.js').read_text('utf-8')
+    assert 'if (V?.settled) return V.settled(' in li and li.count('captureNow(') == 2
+
+
+def test_the_share_card_has_this_apps_name_and_the_whole_person():
+    s = (UI / 'wardrobe' / 'share.js').read_text('utf-8')
+    card = s[s.index('  async function card(w) {'):s.index('  async function toImage(blob) {')]
+    assert "g.fillText('Vice Versa', tx, 944)" in card and "'Based on Save Garage by NotHGM'" in card
+    assert '0x$' not in card, 'a piece without a name is counted, not shown as a number'
+    assert "capture?.({aspect: '4:5', long: CARD.shotH * 1.5, transparent: false, whole: true})" in s
+    assert '<p class="wdx-share-note" data-vv-keep>${esc(W.linkNote)}</p>' in s, 'the web demo is Save Garage\'s'
+
+
+# ---- the small windows of both editors ----
+
+SEARCH_PAGE = r"""
+const js = require('node:fs').readFileSync(process.argv[1] + '/app.js', 'utf8'), grab = (a, b) => { const i = js.indexOf(a); return js.slice(i, js.indexOf(b, i)); };
+const code = grab('  const pmNorm = ', '\n') + grab('  function stSearchBack() {', '  function stSearch(s, car');
+const SLOTS = [['Paint', 'Spoiler finish', 'Painted', ['Painted', 'Carbon']], ['Body', 'Spoiler', 'None', ['None', 'Flat Wing', 'Ducktail Wing']], ['Body', 'Hood', 'Stock', ['Stock', 'Vented <b>']], ['Wheels', 'Rims', 'Classic', ['Classic', 'Bi-Wing']]].map(([sec, slot, cur, opts]) => ({sec, slot, cur, opts}));
+const kit = new Function('ST', `const T = x => x, esc = x => String(x).replace(/</g, '&lt;'), ic = () => '', nf = {format: String}, ST_CATS_HQ = [['Paint', 'Paint'], ['Wheels', 'Wheels'], ['Body', 'Body']],
+  stSlotGroupHq = sl => sl.sec, stCatOfHq = g => g, geSlotLabel = sl => sl.slot, geOptions = (f, sl) => sl.opts.map(name => ({name})), mmHqLabel = () => '', stInfoHq = (s, car) => car.info;\n` + code + '\nreturn {stSearchOwn, stSearchBack};');
+const ST = {g: true, gq: '', gIn: null, slot: 'x', ch: 4}, {stSearchOwn, stSearchBack} = kit(ST);
+const car = {model: 'm', info: {slots: SLOTS, cur: sl => sl.cur, name: (sl, c) => c, changed: () => false}};
+const rows = (q, CH) => { ST.gq = q; return [...stSearchOwn({file: 'F'}, car, CH).matchAll(/<h4 class="st-gh">([^<]*)|data-act="(st-\w+)" data-(?:slot|cat)="([^"]*)" data-sec="(\w+)">.*?st-row-n" data-no-i18n>([^<]*)<.*?st-row-v" data-no-i18n>([^<]*)</g)].map(m => m[1] || m.slice(2, 7).join('|')); };
+const CH = {cats: [{id: 7, sec: 'Body', label: 'Bumper, front', cur: 0, opts: [0, 1], name: i => ['Stock', 'Splitter'][i], changed: false}, {id: 8, sec: 'Body', label: 'Hidden splitter', hid: true, opts: [], name: () => ''}]};
+const none = (ST.gq = 'zzz', stSearchOwn({file: 'F'}, car, null));
+ST.gIn = {cat: 'paint', y: 40}; stSearchBack();
+console.log(JSON.stringify({spoiler: rows('spoiler'), wing: rows('wing'), hood: rows('HOOD'), two: rows('flat wing'), listed: rows('splitter', CH), none, back: [ST.cat, ST.y, ST.slot, ST.ch, ST.gIn]}));
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs node')
+def test_a_part_is_found_on_this_car_without_the_big_pack():
+    r = subprocess.run(['node', '-e', SEARCH_PAGE, str(UI)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out['spoiler'] == ['Body', 'st-open|Spoiler|Body|Spoiler|None', 'Paint', 'st-open|Spoiler finish|Paint|Spoiler finish|Painted'], 'what was asked for comes first'
+    assert out['wing'] == ['Wheels', 'st-open|Rims|Wheels|Rims|Bi-Wing', 'Body', 'st-open|Spoiler|Body|Spoiler|Flat Wing +1'], 'parts are found by their own names too'
+    assert out['hood'] == ['Body', 'st-open|Hood|Body|Hood|Stock'] and out['two'] == ['Body', 'st-open|Spoiler|Body|Spoiler|Flat Wing']
+    assert out['listed'] == ['Body', 'st-chopen|7|Body|Bumper, front|Splitter'], 'a list the editor hides stays hidden'
+    assert 'No part matches.' in out['none'] and 'st-row' not in out['none']
+    assert out['back'] == ['paint', 40, '', 0, None], 'closing the search goes back to where it began'
+
+
+def test_the_part_search_never_asks_for_the_big_pack():
+    js = (UI / 'app.js').read_text('utf-8')
+    body = js[js.index('  function stSearch(s, car, hq, CH, X) {'):][:900]
+    assert body.index("if (!stsLoad() && STS.state === 'none') return stSearchOwn(s, car, CH);") < body.index('Import 3D models')
+    act = js[js.index("if (/^st-(cat|car|gclose|enter)$/.test(a)) ST.gIn = null;"):][:200]
+    assert "if (a === 'st-cat')" in act, 'another list was picked: the search is over'
+    assert 'everyCar: () => mmHqIndex()' in js
+    dock = (UI / 'studio-dock.js').read_text('utf-8')
+    assert "everyCar?.() ? 'Search every part of every car' : 'Search this car’s parts'" in dock
+    assert 'Search every part' not in (UI / 'studio-next.html').read_text('utf-8')
+
+
+def test_the_editors_menus_are_solid_and_inside_the_picture():
+    css = (UI / 'extras-wardrobe.css').read_text('utf-8')
+    solid = next(b for b in css.split('}') if '.wdx-more-p' in b and '.wdx-br-fend' in b and '#120f16' in b)
+    assert '.wdx-lt-pop' in solid and '.wdx-br-filters' in solid, 'nothing shines through a menu on a phone'
+    assert ':has(.wdx-shell[data-wdx-photo="true"]) :is(.vm-top, .vm-tabs)' in css, 'Photo mode has the page to itself'
+    assert ':has(.wdx-lt-pop:not([hidden])) .wdx-lt-photo { visibility: hidden; }' in css, "the light's menu is never under the photo panel"
+    light = (UI / 'wardrobe' / 'lighting.css').read_text('utf-8')
+    rule = light[light.index('.wdx-lt-select {'):].split('}')[0]
+    assert 'background-color:' in rule and 'background:' not in rule, "a short 'background' would wipe the list's arrow"
+    b = (UI / 'wardrobe' / 'browse.js').read_text('utf-8')
+    assert 'function toTop(sel, gap' in b and b.count('toTop(') >= 3
+
+
+def test_vice_studio_shows_only_what_does_something():
+    html, css = (UI / 'studio-next.html').read_text('utf-8'), (UI / 'studio-menus.css').read_text('utf-8')
+    panel = html[html.index('id="sn-panel"'):]
+    for word in ('📷', '🔥', '🏎'):
+        assert word not in panel
+    assert ':is([aria-label="Place"], [aria-label="Camera views"])' in css or '> [aria-label="Place"], > [aria-label="Camera views"]' in css
+    page = css[css.index(':root:not([data-car-editor]) {'):][:900]
+    assert '& .sn-hud { display: none; }' in page, 'no numbers for the workshop in the corner'
+    assert '& .sn-top:not(:has([data-show="both"]:enabled)) [data-show] { display: none; }' in page
