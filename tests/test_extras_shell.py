@@ -28,6 +28,12 @@ class Files(unittest.TestCase):
             self.assertIsNotNone(tag, name)
             self.assertIn('rel="stylesheet extras"', tag.group(0))      # not matched by link[rel="stylesheet"]
 
+    def test_a_heart_that_is_on_is_full(self):
+        page = (ROOT / 'ui' / 'index.html').read_text(encoding='utf-8')
+        style = (ROOT / 'ui' / 'styles.css').read_text(encoding='utf-8')
+        self.assertIn('<symbol id="i-heart" viewBox="0 0 24 24"><g fill="var(--heart-fill, none)" ', page)
+        self.assertIn('[aria-pressed="true"] .icon { --heart-fill: currentColor; }', style)
+
 
 @unittest.skipUnless(AP._playwright_node(), 'needs Node and Playwright')
 class InTheBrowser(unittest.TestCase):
