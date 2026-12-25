@@ -103,6 +103,14 @@ export function create(ctx = {}) {
     changed(w, label);
     return true;
   }
+  // EXTRAS (worn.js): the last step put right (a surprise without the piece the engine then refused): no step of its own
+  function amend(next, {who} = {}) {
+    const w = who_(who ?? next?.who), h = hist[w];
+    if (!next || !Array.isArray(next.pieces) || !h.undo.length || h.redo.length || JSON.stringify(state.outfits[w]) === JSON.stringify(next)) return false;
+    put(w, {...clone(next), who: w});
+    changed(w, h.undo.at(-1).label);
+    return true;
+  }
   function step(who, from, to) {
     const w = who_(who), h = hist[w];
     if (!h[from].length) return false;
@@ -155,5 +163,5 @@ export function create(ctx = {}) {
   // a lane's own slice (created on first use); a plain object the lane may change in place
   function ext(lane) { return (state.ext[lane] ||= {}); }
   function dispose() { subs.clear(); }
-  return {get, set, subscribe, outfit, commit, seed, undo, redo, canUndo, canRedo, history, reset, persist, restore, ext, dispose};
+  return {get, set, subscribe, outfit, commit, amend, seed, undo, redo, canUndo, canRedo, history, reset, persist, restore, ext, dispose};
 }

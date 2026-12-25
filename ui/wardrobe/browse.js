@@ -225,6 +225,9 @@ export function create(ctx = {}) {
   // over to NPC clothes (browse-other.js, this lane's private file): the full 3D manifest catalogue (every
   // garment, NPC-only pieces included), with the slot filters and the add-any-hash control.
   let srcMode = 'wardrobe', other = null, otherPending = null;
+  // EXTRAS: the finer kinds of the open kind (kinds.js: combat boots, cowboy boots; aviators, round glasses), a second row
+  // of small picture buttons under the kinds. H is the module, KT its table (null until read: then there is no such row)
+  let H = null, KT = null, fine = {at: '', id: 'all', list: []};
 
   const who = () => store?.get().who || host.who?.() || 'lucia';
   const B = () => ({...localB, ...(store?.get().browse || {})});
@@ -292,7 +295,7 @@ export function create(ctx = {}) {
   }
   function query() {
     const b = B(), w = who();
-    if (data()?.ready && !data().ready(w)) { res = {ids: [], total: 0, counts: {}, loading: true}; return; }
+    if (data()?.ready && !data().ready(w)) { res = {ids: [], total: 0, counts: {}, loading: true}; fine.list = []; return; }
     const bkey = `${w}|${facets().fits || ''}`;
     if (base?.key !== bkey) base = {key: bkey, ...ask({who: w, cat: 'all', sub: 'all', q: '', facets: {fits: facets().fits}, sort: 'relevance', offset: 0, limit: 0})};
     const params = {who: w, cat: b.cat, sub: b.sub, q: b.q, facets: facets(), sort: b.sort, offset: 0, limit: Infinity};
@@ -308,6 +311,7 @@ export function create(ctx = {}) {
       return;
     }
     typed = false;
+    finer(b);
     if (focusIdx >= res.ids.length) focusIdx = Math.max(0, res.ids.length - 1);
   }
 
@@ -442,6 +446,25 @@ export function create(ctx = {}) {
     for (const c of list) out.push(chip({attr: 'data-wdx-cat', val: c.id, label: c.label, count: now[c.id] || 0, on: b.cat === c.id, ic: icon(CAT_ICON[c.id] || 'tag'), dim: !now[c.id]}));
     return out.join('');
   }
+  // EXTRAS: the found pieces by finer kind, and only those of the one picked (it lasts while the category and kind do)
+  function finer(b) {
+    const at = `${who()}|${b.cat}|${b.sub}`, n = new Map(), of = id => { const p = KT.piece(id); return p && p.type !== '-' ? KT.kindOf(p.type) : null; };
+    if (fine.at !== at) fine = {at, id: 'all', list: []};
+    fine.list = [];
+    if (!KT || b.cat === 'all' || (b.sub === 'all' && subsHtml())) return;
+    for (const id of res.ids) { const k = of(id); if (k) n.set(k, (n.get(k) || 0) + 1); }
+    fine.list = [...n].sort((a, z) => a[0].i - z[0].i);
+    if (fine.list.length < 2 && fine.id === 'all') { fine.list = []; return; }
+    if (fine.id === 'all') return;
+    const ids = res.ids.filter(id => of(id)?.id === fine.id);
+    if (ids.length) res = {...res, ids, total: ids.length}; else fine.id = 'all';
+  }
+  function finesHtml() {
+    if (!fine.list.length) return '';
+    const pic = k => { const st = k.cover ? H.inkStyle(k.cover.model, k.cover.hex) : ''; return st ? `<span class="wdx-br-ink" style="${esc(st)}"></span>` : ''; };
+    return [chip({attr: 'data-wdx-fine', val: 'all', label: 'All', on: fine.id === 'all'}),
+      ...fine.list.map(([k, c]) => chip({attr: 'data-wdx-fine', val: k.id, label: k.label, count: c, on: fine.id === k.id, ic: pic(k)}))].join('');
+  }
   function subsHtml() {
     const b = B();
     if (b.cat === 'all') return '';
@@ -495,6 +518,8 @@ export function create(ctx = {}) {
     const subs = box.querySelector('[data-wdx-subs]'), sh = subsHtml();
     subs.innerHTML = sh;
     subs.hidden = !sh;
+    const fines = box.querySelector('[data-wdx-fines]'), fh = finesHtml(), was = document.activeElement?.closest?.('[data-wdx-fine]')?.dataset.wdxFine;
+    if (fines) { fines.innerHTML = fh; fines.hidden = !fh; if (was) (fines.querySelector(`[data-wdx-fine="${CSS.escape(was)}"]`) || catsEl.querySelector('.wdx-is-on'))?.focus({preventScroll: true}); }
     if (keep && /^\[data-wdx-(cat|sub)="[a-z0-9_-]+"\]$/i.test(keep)) (box.querySelector(keep) || box.querySelector(`[data-wdx-cat="${b.cat}"]`))?.focus({preventScroll: true});
     const k = activeCount(), fb = box.querySelector('[data-wdx-filters-b]');
     fb.setAttribute('aria-expanded', String(filtersOpen));
@@ -875,6 +900,8 @@ export function create(ctx = {}) {
     if (cat) { setCategory(cat.dataset.wdxCat, 'all'); if (e.detail > 0) toPieces(); return; }
     const sub = t.closest('[data-wdx-sub]');
     if (sub) { focusIdx = 0; scroller.scrollTop = 0; setB({sub: sub.dataset.wdxSub}); return; }
+    const kind = t.closest('[data-wdx-fine]');
+    if (kind) { focusIdx = 0; scroller.scrollTop = 0; fine.id = kind.dataset.wdxFine; apply(); return; }
     if (t.closest('[data-wdx-filters-b]')) { filtersOpen = !filtersOpen; drawHead(); return; }
     if (t.closest('[data-wdx-favonly]')) { focusIdx = 0; if (scroller) scroller.scrollTop = 0; setB({fav: !B().fav}); return; }
     if (t.closest('[data-wdx-favoff]')) { setB({fav: false}); box.querySelector('[data-wdx-favonly]')?.focus(); return; }
@@ -1038,6 +1065,7 @@ export function create(ctx = {}) {
       <div class="wdx-br-main">
       <div class="wdx-br-head">
         <div class="wdx-br-subs" data-wdx-subs role="group" aria-label="Kinds" data-wdx-rove="br-subs" hidden></div>
+        <div class="wdx-br-fines" data-wdx-fines role="group" aria-label="Finer kinds" data-wdx-rove="br-fines" hidden></div>
         <div class="wdx-br-tools">
           <button type="button" class="wdx-br-chip wdx-br-fbtn" data-wdx-filters-b aria-expanded="false" aria-controls="wdx-br-filters">${icon('sliders')}<span>Filters</span><span class="wdx-br-n" data-wdx-fcount></span></button>
           <button type="button" class="wdx-br-chip wdx-br-favb" data-wdx-favonly aria-pressed="false" title="Show only your favourites">${icon('heart')}<span>Favourites</span><span class="wdx-br-n" data-wdx-favn></span></button>
@@ -1065,6 +1093,8 @@ export function create(ctx = {}) {
     box = el.querySelector('[data-wdx-browse]');
     scroller = box.querySelector('[data-wdx-scroll]');
     space = box.querySelector('[data-wdx-space]');
+    import('./kinds.js' + (typeof import.meta !== 'undefined' ? new URL(import.meta.url).search : ''))   // EXTRAS: the finer kinds
+      .then(m => { H = m; return m.loadKinds(); }).then(t => { KT = t; if (t && el) apply(); }).catch(() => { /* the list stays as it is */ });
     const sig = ctx.signal ? {signal: ctx.signal} : {};
     const on = (t, n, f, o = {}) => { t.addEventListener(n, f, {...sig, ...o}); offs.push(() => t.removeEventListener(n, f, o)); };
     on(box, 'click', onClick);

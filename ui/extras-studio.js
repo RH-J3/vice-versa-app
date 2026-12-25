@@ -7,9 +7,10 @@
 (() => {
   'use strict';
   const DB = 'vv-studio-next', STORE = 'h';
-  const style = 'position:absolute;top:10px;left:10px;z-index:5;display:flex;gap:6px;align-items:center;padding:7px 12px;border-radius:999px;'
-    + 'border:1px solid rgba(255,255,255,.25);background:linear-gradient(90deg,rgba(0,229,255,.85),rgba(255,46,170,.85));color:#fff;'
-    + 'font:600 13px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.35)';
+  // a slanted white plate, as every main button of the app
+  const style = 'position:absolute;top:10px;left:10px;z-index:5;display:flex;gap:7px;align-items:center;min-height:36px;padding:0 17px;border:0;border-radius:0;'
+    + 'background:rgba(255,255,255,.94);color:#17141f;font:700 16px/1 var(--sg-font-display,system-ui),sans-serif;font-stretch:66%;letter-spacing:.03em;'
+    + 'text-transform:uppercase;cursor:pointer;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)';
 
   function idb() {
     return new Promise((ok, no) => {
@@ -161,6 +162,13 @@
     state() { const v = bridge.viewer(); return v ? {busy: v.vvBusy, stamp: v.vvStamp} : null; },
     // the car the Car Editor Studio is on now, by its name (the showroom checks it is the car it shows)
     carName: () => (document.querySelector('.st #st-car-n') || document.querySelector('.st .st-title > b'))?.textContent.trim() || '',
+    // the pictures on the tiles of an open part (ui/studio-rimpics.js partPic): the 3D files one option is made of, null
+    // where there are none, and the bytes of one of them
+    partFiles(slot, part) {
+      const m = globalThis.SGExtrasCar?.now?.()?.model, P = globalThis.SGExtrasPartFiles;
+      try { return (m && part && P?.of(m, slot, part)) || null; } catch { return null; }
+    },
+    partBytes: src => globalThis.SGExtrasPartFiles.load(src),
     async copy(kind) {
       const v = bridge.view(kind || 'car');
       if (!v) return null;

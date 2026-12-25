@@ -81,7 +81,7 @@ export function make(THREE, renderer, [buf, floorT, shellT, propsT, parts]) {
   const show = full(SHOW, {src: {value: soft.texture}, hot: {value: hot.texture}, part: {value: new THREE.Vector4(0, 0, 1, 1)}, hx: {value: new THREE.Vector2()}, glow: {value: 0.55}, dim: {value: 1}, calm: {value: new THREE.Vector2(0.8, 0.82)}});
   const back = new THREE.Mesh(quad, show); back.name = 'dressing-room'; back.frustumCulled = false; back.renderOrder = -10000; back.castShadow = back.receiveShadow = false; back.raycast = () => {};
   const was = {key: ''}, size = new THREE.Vector2(), spot = new THREE.Vector3(), look = new THREE.Vector3(), eye = new THREE.PerspectiveCamera(); eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = false;
-  let small = false;
+  let small = false, slow = false;
   // draws the room for this camera, if it moved. at: where the character stands; answers how far the room is turned
   function update(camera, at) {
     camera.getWorldDirection(look);
@@ -97,7 +97,7 @@ export function make(THREE, renderer, [buf, floorT, shellT, propsT, parts]) {
       eye.fov = camera.fov; eye.near = camera.near; eye.far = camera.far; eye.zoom = camera.zoom; eye.aspect = w / h; eye.updateProjectionMatrix();
       camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale); eye.matrixWorld.copy(camera.matrixWorld); eye.matrixWorldInverse.copy(camera.matrixWorld).invert(); cam = eye;
     }
-    const cap = small ? 1100 : 1800, s = Math.min(1, cap / Math.max(w, h)); w = Math.max(2, Math.round(w * s)); h = Math.max(2, Math.round(h * s));
+    const cap = slow ? 640 : small ? 1100 : 1800, s = Math.min(1, cap / Math.max(w, h)); w = Math.max(2, Math.round(w * s)); h = Math.max(2, Math.round(h * s));
     const key = [w, h, ...cam.matrixWorld.elements, ...cam.projectionMatrix.elements, ...at.toArray()].map(x => x.toFixed(4)).join();
     if (key === was.key) return turn;
     was.key = key; was.turn = turn;
@@ -106,7 +106,7 @@ export function make(THREE, renderer, [buf, floorT, shellT, propsT, parts]) {
     // in focus: the character. The lens is a fast portrait lens; the wall behind them is where it blurs the most
     spot.copy(at).setY(cam.position.y); const zf = Math.max(0.3, Math.hypot(cam.position.x - at.x, cam.position.z - at.z)), f = cam.projectionMatrix.elements[5] * h / 2;
     const L = lens.uniforms; L.focus.value = zf; L.lens.value = 0.017 * f; L.most.value = Math.min(small ? 34 : 62, Math.max(0.75, L.lens.value * Math.abs(1 / zf - 1 / (zf + 3.4))) * 1.05); L.px.value.set(1 / w, 1 / h);
-    L.step0.value = Math.max(0.6, L.most.value ** 2 / (small ? 120 : 200));
+    L.step0.value = Math.max(0.6, L.most.value ** 2 / (slow ? 24 : small ? 120 : 200));
     show.uniforms.hx.value.set(1 / hw, 1 / hh);
     const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate; renderer.autoClear = true; renderer.shadowMap.autoUpdate = false;
     G.updateMatrixWorld(true);
@@ -117,6 +117,8 @@ export function make(THREE, renderer, [buf, floorT, shellT, propsT, parts]) {
     renderer.setRenderTarget(target);
     return turn;
   }
-  return {back, update, light, dim: show.uniforms.dim, small(on) { small = !!on; }, again() { was.key = ''; },
+  return {back, update, light, dim: show.uniforms.dim, small(on) { small = !!on; },
+    // a computer without a graphics card: a smaller picture and fewer looks, before the first one is drawn
+    slow(on) { slow = !!on; if (slow) room.samples = 0; }, again() { was.key = ''; },
     dispose() { for (const o of own) o.dispose(); room.dispose(); soft.dispose(); hot.dispose(); env?.dispose(); back.removeFromParent(); }};
 }

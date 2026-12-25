@@ -303,8 +303,9 @@ export function create(ctx = {}) {
       const m = await import(`./den.js${query()}`), small = lite(), files = await m.load(THREE, small);
       if (den !== mine || disposed) return;
       mine.room = m.make(THREE, mine.renderer, files);
-      mine.room.small(small);
-      mine.state = 'on'; mine.t0 = ctx.rush?.() ? -1e4 : performance.now();
+      const slow = !!rig?.viewer?.software;
+      mine.room.small(small); mine.room.slow(slow);
+      mine.state = 'on'; mine.t0 = slow || ctx.rush?.() ? -1e4 : performance.now();
       if (rig) { rig.scene.add(mine.room.back); rig.dirty = true; }
     })().catch(e => { mine.state = 'failed'; emit('error', {module: NAME, code: 'room', detail: String(e?.message || e)}); }).finally(() => { if (den === mine && !disposed) { syncUi(); note(); redraw(); } });
   }
@@ -380,6 +381,7 @@ export function create(ctx = {}) {
       const p = backdropPaint(s);
       bd.style.background = cssBackground(p);
       bd.dataset.wdxLtKind = p.kind;
+      bd.dataset.vvBack = s.backdrop;                       // EXTRAS: what stands in while someone loads (extras-wardrobe.css)
     }
     syncUi();
     redraw();
@@ -665,6 +667,8 @@ export function create(ctx = {}) {
     busy = true;
     t.disabled = true;
     panel.setAttribute('aria-busy', 'true');
+    await fullDetail();
+    if (!panel) { busy = false; return; }
     status('Taking your photo…');
     let blob = null;
     try {
@@ -683,10 +687,20 @@ export function create(ctx = {}) {
     status(`Photo saved, ${dim.w} x ${dim.h} pixels.`);
     emit('announce', {text: 'Photo saved.'});
   }
+  // EXTRAS: the high-quality hair and clothes come after the first ones: a photo waits for them, as long as more keep coming
+  async function fullDetail() {
+    const hd = () => { try { return ctx.viewer?.stats?.().hd; } catch { return null; } };
+    for (let i = 0, at = 0, done = -1, h; i < 100 && (h = hd()) && h.total > h.done && !ctx.signal?.aborted && panel; i++) {
+      if (h.done !== done) { done = h.done; at = i; }
+      if (i - at > 32) return;                                   // (none for 8 seconds: it is drawn as it is)
+      status('Loading full detail');
+      await new Promise(r => setTimeout(r, 250));
+    }
+  }
   function download(url) {
     const a = document.createElement('a');
     const who = store?.get?.().who || ctx.host?.who?.() || 'lucia';
-    a.href = url; a.download = photoMod.fileName(who, P.aspect, new Date());
+    a.href = url; a.download = photoMod.fileName(who, P.aspect, new Date()).replace(/^save-garage/, 'vice-versa');      // EXTRAS
     document.body.append(a); a.click(); a.remove();
   }
   async function copyLast() {
@@ -713,7 +727,8 @@ export function create(ctx = {}) {
         const k = Math.min(1, max / Math.max(dim.w, dim.h));
         const blob = await M.shoot({THREE: t.THREE || rig?.THREE, scene: t.scene, camera: t.camera, renderer: t.renderer},
           {w: Math.round(dim.w * k), h: Math.round(dim.h * k), ratio: a[1] / a[2], transparent: !!transparent || s.backdrop === 'transparent', hq: !!hq,
-            paint: backdropPaint(s), mono: !!rigOf(s).mono, key: rig?.key, override, onProgress, signal: ctx.signal});
+            paint: backdropPaint(s), mono: !!rigOf(s).mono, key: rig?.key, override, onProgress, signal: ctx.signal,
+            live: rig?.viewer?.vvLive || null});                 // EXTRAS: drawn as the view draws (photo.js shootLive)
         if (blob || ctx.signal?.aborted) return blob;
       } catch (e) { emit('error', {module: NAME, code: 'capture', detail: String(e?.message || e)}); }
     }

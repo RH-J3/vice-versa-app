@@ -431,7 +431,7 @@ export class Viewer {
     // a driver that draws in software: Simple, unless the player picked a quality themselves
     this.gpu = gpuName(renderer.getContext());
     this.software = !!Q3()?.softwareGpu(this.gpu);
-    if (this.software && this.quality === 'web' && !Q3()?.picked()) this.quality = 'simple';
+    if (this.software && this.quality !== 'simple' && !Q3()?.picked()) this.quality = 'simple';   // (EXTRAS: people start on High, so High counts too)
     // the context taken away (graphics memory ran out): stop drawing and tell the page (CONTEXT LOSS above)
     this.lost = false;
     this.onLost = e => {
@@ -1020,7 +1020,12 @@ export class Viewer {
     const first = !P.size;
     for (const [k, o] of [...P]) if (!want.has(k) || add.some(f => f.key === k)) { o.parent?.remove(o); disposeTree(o); P.delete(k); }
     add.forEach((f, i) => { const o = res[i].value; o.userData.sgUrl = f.src.url; o.userData.sgPiece = f.key; this.root.add(o); P.set(f.key, o); });
-    if (first) this.frame(); else this.render();
+    if (first) {
+      // EXTRAS: dark metal shows what it mirrors, and in the light a person stands in it was a black shape. The same lamps,
+      // stronger, and more of the room's own light: set here once, none is added or switched
+      this.scene.environmentIntensity = 1.3; this.key.intensity = 3.4; this.fill.intensity = 1.1; this.rim.intensity = 3.2;
+      this.frame();
+    } else this.render();
     return P.size;
   }
 
@@ -1123,7 +1128,8 @@ export class Viewer {
   }
   // the drawing's pixel ratio: 1 on Simple, else the screen's, up to 1.5 (Normal) or 2 (High, not on a weak graphics
   // chip). The car views draw finer on High (Showroom.mmRatio)
-  mmRatio() { return this.quality === 'simple' ? 1 : this.maxRatio && this.quality === 'hd' ? Math.min(window.devicePixelRatio || 1, this.maxRatio) : Math.min(window.devicePixelRatio || 1, this.quality === 'hd' && !lowEnd() ? 2 : 1.5); }
+  // EXTRAS: without a graphics card at most as many dots as that computer turns in good time, however large the view is
+  mmRatio() { return this.quality === 'simple' ? (this.software ? Math.min(1, Math.sqrt(5e5 / Math.max(1, this.host.clientWidth * this.host.clientHeight))) : 1) : this.maxRatio && this.quality === 'hd' ? Math.min(window.devicePixelRatio || 1, this.maxRatio) : Math.min(window.devicePixelRatio || 1, this.quality === 'hd' && !lowEnd() ? 2 : 1.5); }
   resize() {
     if (!this.renderer) return;
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
@@ -2229,7 +2235,9 @@ export class Showroom extends Viewer {
     const worker = async () => {
       while (next < files.length) {
         const i = next++;
-        objs[i] = await this.openKept(files[i].src, {signal, onProgress: g => { got[i] = g; prog(); }});
+        const open = src => this.openKept(src, {signal, onProgress: g => { got[i] = g; prog(); }}), {src, plain} = files[i];
+        // VICE VERSA: a rim's finer file that doesn't come (garage3d.js fineRims): its normal one
+        objs[i] = await (plain ? open(src).catch(e => { if (signal?.aborted || e?.name === 'AbortError') throw e; return open(plain); }) : open(src));
         if (failed) { disposeTree(objs[i]); return; }
         if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
       }

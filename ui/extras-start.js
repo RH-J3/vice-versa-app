@@ -151,12 +151,12 @@
     const status = R.busy ? `<p class="vvs-busy" role="status">${ic('spinner')}<span>${esc(R.busy)}</span></p>` : '';
     const msg = R.msg ? `<div class="callout danger vvs-msg" role="alert"><p>${esc(R.msg.text)}</p>${R.msg.detail ? `<details><summary>Details</summary><p data-no-i18n>${esc(R.msg.detail)}</p></details>` : ''}</div>` : '';
     const html = p === 'xbox'
-      ? `<section class="vvs"><div class="vvs-head"><h1>Get your saves</h1><span class="risk caution">${h.sign('caution')}Xbox: experimental, Windows only</span></div>
+      ? `<section class="vvs"><div class="vvs-head"><h1>Get your saves</h1><span class="risk caution">${h.sign('caution')}Windows only, tested by players</span></div>
           ${status}${msg}${xboxRows()}
           <p class="vvs-alt"><button type="button" class="link" data-vvs="ps5">Use a PS5 instead</button> · <button type="button" class="link" data-vvs="file">Open a save file on this computer</button> · <button type="button" class="link" data-vvs="classic">Use the step-by-step pages</button></p></section>`
       : `<section class="vvs"><div class="vvs-head"><h1>Get your saves</h1></div><p class="vvs-lead">Which console do you play on?</p>
           <div class="vvs-pick">
-            <button type="button" class="vvs-tile" data-vvs="xbox">${ic('pc')}<b>Xbox Series X|S</b><span>Connect, download, edit. Three steps on this page.</span><span class="risk caution">${h.sign('caution')}Experimental, Windows only</span></button>
+            <button type="button" class="vvs-tile" data-vvs="xbox">${ic('pc')}<b>Xbox Series X|S</b><span>Connect, download, edit. Three steps on this page.</span><span class="risk caution">${h.sign('caution')}Windows only, tested by players</span></button>
             <button type="button" class="vvs-tile" data-vvs="ps5">${ic('console')}<b>PS5</b><span>Pair with your PS5 over your home network.</span></button>
           </div>
           <p class="vvs-alt"><button type="button" class="link" data-vvs="file">Open a save file on this computer</button></p></section>`;

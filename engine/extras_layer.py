@@ -9,6 +9,7 @@
 # pictures the page may load from elsewhere (models3d.page_csp): NPC swap pictures from GTA VI Explorer (ui/extras-main.js)
 IMG_ORIGINS = ('https://six.mics.dev',)
 
+import bodyparts
 import extras_clock
 import extras_cooldowns
 import extras_missables
@@ -19,8 +20,8 @@ import extras_tough
 import extras_vault
 
 READERS = {'clock': extras_clock.read, 'deep': extras_clock.deep, 'cooldowns': extras_cooldowns.read, 'scout': extras_scout.read, 'tough': extras_tough.read,
-           'summary': extras_vault.summary, 'missables': extras_missables.read, 'standouts': extras_standouts.read}
-WRITERS = {'cooldowns': extras_cooldowns.apply, 'clock': extras_clock.apply, 'tough': extras_tough.apply, 'spec': extras_spec.apply, 'missables': extras_missables.apply, 'standouts': extras_standouts.apply}
+           'summary': extras_vault.summary, 'missables': extras_missables.read, 'standouts': extras_standouts.read, 'bodyparts': bodyparts.read}
+WRITERS = {'cooldowns': extras_cooldowns.apply, 'clock': extras_clock.apply, 'tough': extras_tough.apply, 'spec': extras_spec.apply, 'missables': extras_missables.apply, 'standouts': extras_standouts.apply, 'bodyparts': bodyparts.apply}
 
 
 class LayerError(Exception):

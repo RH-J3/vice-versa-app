@@ -17,7 +17,7 @@
 
   // the panels on the home page, and the tabs across the top inside one. A section named in none of them joins the last
   const GROUPS = [
-    {id: 'crew', name: 'Crew', tabs: ['world', 'body', 'npcswap']}, {id: 'closet', name: 'Closet', tabs: ['wardrobe']}, {id: 'garage', name: 'Garage', tabs: ['garage']},
+    {id: 'crew', name: 'Crew', tabs: ['world', 'body', 'bodyparts', 'npcswap']}, {id: 'closet', name: 'Closet', tabs: ['wardrobe']}, {id: 'garage', name: 'Garage', tabs: ['garage']},
     {id: 'guns', name: 'Guns', tabs: ['ammo', 'consumables']}, {id: 'money', name: 'Money', tabs: ['money']}, {id: 'progress', name: 'Progress', tabs: ['completion', 'missions', 'trophies', 'stats']},
     {id: 'map', name: 'Map', tabs: ['teleport']}, {id: 'tools', name: 'Extras', tabs: ['extras', 'fix', 'all', 'data']}];
   function groups() {
@@ -36,6 +36,7 @@
     world: {'': 'crew', 'lucia/Strength, cardio and focus': 'lucia-gym', 'jason/Strength, cardio and focus': 'jason-gym', 'lucia/Health, stamina, melee and focus bars': 'lucia-fight', 'jason/Health, stamina, melee and focus bars': 'jason-fight', 'lucia/Weight': 'full-look', 'jason/Weight': 'shirt', 'jason/Repair body after an edit': 'jason-hurt', 'lucia/Special meter': 'lucia-police', 'jason/Special meter': 'jason-sparks', 'lucia/Skills': 'lucia-car-gun', 'jason/Skills': 'jason-bike', 'lucia/Criminal profile': 'lucia-prison', 'jason/Criminal profile': 'jason-police', 'Vest': 'vault', 'Wear the vest': 'vault', 'Remove body armour': 'vault', 'Armour': 'vault', 'Health': 'jason-hurt', 'Relationship': 'kiss', 'Time of day': 'sunset-tree', 'Reveal the map': 'map-poster', 'Reveal the map, but leave one region': 'map-poster', 'Radio tracks': 'studio', 'The Vault Radio': 'singers', 'News articles': 'news-chase', 'Phone contacts': 'phone-call'},
     body: {'': 'full-look', '@jason': 'jason-gym', 'lucia/Muscle': 'lucia-gym'},
     npcswap: {'': 'cast', '@jason': 'boobie'},
+    bodyparts: {'': 'makeup'},
     'wardrobe|wd-tab-clothing': {'': 'clothes-shop', 'Tops': 'shirt', 'Bottoms': 'full-look', 'Shoes': 'boots', 'Hats and masks': 'hats', 'Glasses': 'glasses', 'Jewellery and watches': 'rings', 'Underwear and swimwear': 'lucia-drink', 'Bags and gloves': 'bag', 'Other clothing': 'merch', 'Worn by other characters': 'cast', 'Makeup, nails and grillz': 'makeup', 'Piercings': 'makeup', 'Hair': 'hair', 'Tattoos': 'tattoo', 'Phone cases and mods': 'phone-pay', 'Play as another character': 'cast'},
     'wardrobe|wd-tab-weapons': {'': 'lock-and-load', 'Weapon parts': 'gun-scope'},
     'wardrobe|wd-tab-outfits': {'': 'outfits', 'Story outfits': 'vintage-looks'},
@@ -96,11 +97,15 @@
       return b ? [press(b, els, {title: words($('.nm, .wd-cat-l', b) || b), val: $('.n', b)?.textContent.trim() || '', group})] : [];
     });
   }
+  // the car fills the screen when there is a studio picture of it. A photo from the game's phone is small and has its street
+  // in it: that one stands in the card (body.vm-photo), in front of the garage's own scene
   const carPic = li => {
-    const h = H(), G = h.S.garage[h.S.slot], i = $('.ga-vcard-pic img', li), b = $('.ga-vcard-pic', li), key = $('.wd-3d-link', li)?.dataset.key;
+    const h = H(), G = h.S.garage[h.S.slot], b = $('.ga-vcard-pic.is-render', li), key = $('.wd-3d-link', li)?.dataset.key;
     const so = key && (G?.standouts || []).find(x => x.model === key && x.image);
-    return so ? {img: 'art/standouts/' + so.image} : {img: b?.dataset.src || i?.src || '', cut: true};
+    return so ? {img: 'art/standouts/' + so.image} : {img: b?.dataset.src || '', cut: true};
   };
+  // a wall with nothing on it is no wall: its words get a card, and the picture is seen
+  const bare = p => !!$('#wd-items > .empty', p) && !$('[data-wd-q]', p)?.value && !$('[data-wd-game]', p)?.checked;
   const ROWS = {
     money: p => [...parts(p, '.mg3-main', e => ({val: money(e), fig: money(e)})), ...parts(p, '.mx-more .mg3-card', e => ({val: money(e), fig: money(e)})), ...parts(p, '.mx-learn', {group: HELP})],
     ammo: p => [part($('.mg3-hero', p), {title: 'Fill everything'}), ...$$('.mg3-who', p).flatMap((s, i) => {
@@ -109,7 +114,7 @@
     }), ...parts(p, '.mg3-guns > .exp-fold', {group: 'More'}), ...parts(p, '.guns', {group: 'More', full: true})],
     consumables: p => [part($('.mg3-hero', p), {title: 'Fill everything'}), ...$$('.mg3-who', p).map((e, i) => part(e, {val: String($$('.cons > li', e).length), face: i ? 'jason' : 'lucia'})), ...parts(p, '.mg3-about', {group: HELP})],
     world: p => [...$$('.pp3-char', p).flatMap(s => { const who = s.id.replace('who-', ''), group = words($('h3', s)); return parts(s, '.pp3-field', e => ({group, val: levels(e), face: who})); }),
-      ...$$('.pp3-group', p).flatMap(s => { const f = $$('.pp3-field', s), group = words($('h3, h2', s)); return f.length ? f.map(e => part(e, {group})) : [part(s, {group: 'Together', title: 'Relationship', val: $('input', s)?.value || ''})]; })],
+      ...$$('.pp3-group', p).flatMap(s => { const f = $$('.pp3-field', s), group = words($('h3, h2', s)); return f.length ? f.map(e => part(e, {group})) : [part(s, {group: 'Together', over: group, title: 'Relationship', val: $('input', s)?.value || ''})]; })],
     body: p => {
       const l = $('.cl-sl-list', p), out = [];
       for (const e of l ? l.children : []) { if (e.classList.contains('cl-sl-g')) out.push(part(e, {title: words(e), group: 'Body sliders', els: [e]})); else out.at(-1)?.els.push(e); }
@@ -118,16 +123,16 @@
     },
     npcswap: p => [part([$('.ns-pick', p), $('.bs-link', p)], {title: 'Pick a character', full: true}), part($('.ns-npct', p), {title: 'Tattoos from others', full: true}), ...parts(p, '.ns-hash, .ns-addc, .ns-adv', {group: 'More'}), ...parts(p, '.ns-page > .wd3-fold', {group: HELP})].map(r => r && Object.assign(r, {face: who(p)})),
     wardrobe: p => {
-      if (['editor', 'fursuit'].includes(H().S.wd?.sub)) return [];      // the Outfit editor and the Fursuit are one tool each, with lists of their own: they get the whole width
+      if (['editor', 'fursuit', 'people'].includes(H().S.wd?.sub)) return [];      // the Outfit editor and the Fursuit are one tool each, with lists of their own: they get the whole width
       const views = $$('.wd3-view', p), w = who(p);
       const own = views.length ? views.map(b => press(b, $('.wd-stage-card', p), {full: true, title: words($('.wd3-view-lbl', b) || b), val: $('.wd3-view-n', b)?.textContent.trim() || ''}))
         : $('.wd-tools-grid', p) ? [...parts(p, '.wd-tools-grid > .wd-tool-sec, .wd-fixes-wrap > *')]
         : $('.wd-barber, .wd-eyes', p) ? [part($('.wd-barber', p), {title: 'Hairstyle'}), part($('.wd-eyes', p), {title: 'Eye colour'}), part($('.cl-stage', p), {title: 'Character looks', full: true})]
-        : [...$$('.wd-mode-bar button', p).map(b => press(b, $$('#wd-stage > :not(.wd3-fold, .wd-mode-bar)', p), {title: words($('span', b) || b), val: $('.n', b)?.textContent.trim() || '', full: true})), ...cats(p, '.wd-cats', $('.wd-layout', p)).map(r => Object.assign(r, {full: true}))];
+        : [...$$('.wd-mode-bar button', p).map(b => press(b, $$('#wd-stage > :not(.wd3-fold, .wd-mode-bar)', p), {title: words($('span', b) || b), val: $('.n', b)?.textContent.trim() || '', full: !bare(p)})), ...cats(p, '.wd-cats', $('.wd-layout', p)).map(r => Object.assign(r, {full: true}))];
       return [...own, ...(views.length || $('.wd-mode-bar', p) ? [] : [part($('.wd3-intro', p), {title: 'Unlock everything', group: 'More'})]), part($('.cl-promo', p), {group: 'More'}), part($('.wd3-foot', p), {group: 'More'}), ...parts(p, '#wd-stage > .wd3-fold', {group: HELP})].map(r => r && Object.assign(r, {face: w}));
     },
     garage: p => GARAGE[H().S.ga?.sub || 'mine']?.(p) || [],
-    completion: p => [part($('.comp-summary', p), {title: 'Where you are', val: $('.comp-summary .big', p)?.textContent.trim()}), ...parts(p, '.cp3-card', e => ({group: 'Checklist', val: ($('.cp3-of', e)?.textContent.match(/\d[\d.,]*/g) || []).slice(0, 2).join(' / ')})),
+    completion: p => [part($('.comp-summary', p), {title: 'Where you are', val: $('.comp-summary .big', p)?.textContent.trim()}), ...parts(p, '.cp3-card', e => ({group: 'Checklist', val: ($('.cp3-of', e)?.textContent.match(/\d[\d.,]*/g) || []).slice(0, 2).sort((a, z) => a.replace(/\D/g, '') - z.replace(/\D/g, '')).join(' / ')})),
       ...parts(p, '.cp3-rest .cp3-fold', {group: 'More you can do'}), ...parts(p, '.cp3-exp .cp3-fold', {group: 'Experiments'})],
     missions: p => [part($('.ms-hero', p), {title: 'Up next', img: $('.ms-hero-art img', p)?.src, word: words($('.ms-hero-t [data-no-i18n]', p))}), ...$$('.ms-stop', p).map(b => press(b, $('.ms-ch', p), {title: words($('.ms-stop-t', b)), val: words($('.ms-stop-c', b)).replace('/', ' / '), full: true, group: 'Story', img: $('img', b)?.src.replace('-sm.', '.'), on: b.getAttribute('aria-selected') === 'true'})),
       ...parts(p, '.ms-how', {group: HELP})],
@@ -150,6 +155,7 @@
     props: p => [part($('.ga-props > .ga-prop-grid', p), {title: 'Garages and properties', full: true}), ...parts(p, '.ga-unown', {}), part($('.ga-props > .ga-exp', p), {title: 'Experimental places'})],
     share: p => parts(p, '#ga-stage > .group', {}),
   };
+  const EXP = ':is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top)';
   const who = p => $('.is-on.is-jason, .is-jason[aria-pressed="true"]', p) ? 'jason' : 'lucia';
   // a section's own title and introduction: the frame says the name, so these are the list's last row
   const INTRO = '.mx-head, #panel > .section-head:first-child, .pp3-adv, .mg3 > .section-head, .ns-head, .bs-head, .rx > .section-head, .rx > .section-head + .detail, .fix > .section-head, .fix > .section-head + .detail, .ga3-lead, .ga-sum, .ga-own > .note, .ga-own > .section-head + .note, .gp > .section-head, .ga-add > .section-head, .ms-credit';
@@ -181,7 +187,7 @@
   // shows the chosen part and switches the others off; safe to run as often as wanted
   function apply() {
     const p = $('#panel');
-    if (!ui || !shown() || tabNow() === 'overview' || !p) { rows = []; cur = null; document.body.classList.remove('vm-has', 'vm-wide', 'vm-full', 'vm-about', 'vm-studio', 'vm-detail', 'vm-notabs'); return; }
+    if (!ui || !shown() || tabNow() === 'overview' || !p) { rows = []; cur = null; document.body.classList.remove('vm-has', 'vm-wide', 'vm-full', 'vm-about', 'vm-car', 'vm-photo', 'vm-nobody', 'vm-studio', 'vm-detail', 'vm-notabs'); return; }
     rows = read(p);
     const c = ctx(), all = searching(p);
     cur = rows.find(r => r.key === pick[c]) || null;
@@ -209,13 +215,61 @@
     b.classList.toggle('vm-wide', !rows.length);
     b.classList.toggle('vm-full', !!cur?.full || all);
     b.classList.toggle('vm-about', !!cur?.about);
+    b.classList.toggle('vm-car', !!cur?.car && !all); b.classList.toggle('vm-nobody', !!cur && !cur.face && !all);
+    const M = H().S.models3d; b.classList.toggle('vm-photo', !!cur?.car && !cur.img && !!M && !M.loading && (!!M.failed || M.manifest !== undefined));
     b.classList.toggle('vm-studio', tabNow() === 'garage' && H().S.ga?.sub === 'merge');
     if (!rows.length) b.classList.remove('vm-detail');
     // the outfit wall and the hair card are the page itself: on a phone they open at once, with the list a step back.
     // So does a page with a card that says a face is gone: behind the list nobody would find its button
     else if (fresh && ($('[data-closet]', p) || $$('.cl-mend', p).some(e => !e.closest('[data-vm-off]')))) { fresh = false; b.classList.add('vm-detail'); }
+    name(p, all);
+    figures(p); sideways(p);
     duo();
     draw();
+  }
+  // the part's card is called by its name in the list (extras-shell.css writes it from data-word, whose it is from
+  // data-over), so the same name inside the part is left to screen readers
+  const TWIN = 'summary .cp3-sum-t, summary .pm-text > span, .mg3-name, .pp3-field-head .name, .ga-vcard-title .nm, .pp3-char-head h3, .cl-sl-g, h2, h3, h4, legend, summary';
+  function name(p, all) {
+    const card = !!cur && !cur.full && !all, twins = new Map(), set = (k, v) => { if (!v) p.removeAttribute(k); else if (p.getAttribute(k) !== v) p.setAttribute(k, v); };
+    const over = !card ? '' : cur.over || (cur.group && cur.group !== HELP && cur.group !== cur.title && (cur.car || tabNow() === 'world') ? cur.group : '');
+    set('data-word', card ? cur.title : ''); set('data-over', over && tr(over));
+    if (card) for (const box of cur.els) {
+      const all = [...(box.matches(TWIN) ? [box] : []), ...$$(TWIN, box)], e = all.find(x => words(x) === cur.title), g = over && all.find(x => words(x) === over);
+      if (e) twins.set(e, e.tagName === 'SUMMARY' && $('.risk, .tag, .cp3-sum-s, .note', e) ? 'badges' : '');
+      if (g) twins.set(g, '');
+    }
+    if (over && cur.face) { const h = $(`#who-${cur.face} > .pp3-char-head h3`, p); if (h) twins.set(h, ''); }
+    else if (over) { const g = cur.els[0].closest('.pp3-group'), h = g && $$('h3, h2', g).find(x => words(x) === over); if (h) twins.set(h, ''); }
+    for (const e of $$('[data-vm-twin]', p)) if (!twins.has(e)) e.removeAttribute('data-vm-twin');
+    for (const [e, v] of twins) if (e.getAttribute('data-vm-twin') !== v) e.setAttribute('data-vm-twin', v);
+  }
+  // how far a line is pulled (--p, for its white part), and a sum of money with its commas (data-fig), for extras-pages.css
+  function figures(p = $('#panel')) {
+    if (!p) return;
+    for (const i of $$('input[type="range"]', p)) {
+      const a = +i.min || 0, z = i.max === '' ? 100 : +i.max, v = (z > a ? (i.value - a) / (z - a) * 100 : 0).toFixed(1) + '%';
+      if (i.style.getPropertyValue('--p') !== v) i.style.setProperty('--p', v);
+    }
+    for (const i of $$('input[data-edit="money"]', p)) {
+      const b = i.closest('.with-unit'), v = i.value === '' ? '' : H().nf.format(+i.value);
+      if (b && (b.getAttribute('data-fig') || '') !== v) b.toggleAttribute('data-fig', !!v) && b.setAttribute('data-fig', v);
+    }
+  }
+  // the row of guns goes sideways: the wheel turns it, and it stays where it was when the page is drawn again
+  let gunsAt = 0;
+  function sideways(p) {
+    const s = $('.wd-gun-strip', p);
+    if (!s || s.vvWheel) return;
+    s.vvWheel = true; s.scrollLeft = gunsAt;
+    const on = $('.is-on', s), a = on?.getBoundingClientRect(), b = s.getBoundingClientRect();
+    if (a && (a.left < b.left || a.right > b.right)) s.scrollLeft += a.left - b.left - b.width / 3;
+    s.addEventListener('scroll', () => { gunsAt = s.scrollLeft; }, {passive: true});
+    s.addEventListener('wheel', e => {
+      if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const at = s.scrollLeft; s.scrollLeft += document.dir === 'rtl' ? -e.deltaY : e.deltaY;
+      if (s.scrollLeft !== at) e.preventDefault();
+    }, {passive: false});
   }
   const later = () => { if (!timer) timer = requestAnimationFrame(() => { timer = 0; apply(); }); };
 
@@ -262,6 +316,22 @@
     if (over > 1) el.style.fontSize = Math.max(least, parseFloat(getComputedStyle(el).fontSize) / over * .98).toFixed(1) + 'px';
     sizes.set(el, key);
   }
+  // on a phone a long name, or the sign beside the way back, may need the room of the words before the sums: those go, the sums stay.
+  // A sign too long for that too is only its mark there (the page says it in full)
+  let headKey = '', tight = '';
+  function fitHead() {
+    const t = $('.vm-t', ui.ti), risk = $('.risk', ui.ti), top = ui.ti.parentElement, root = document.documentElement;
+    const at = [innerWidth, root.lang, root.dataset.textSize, document.fonts?.status].join('|'), key = [at, ui.ti.textContent, ui.cash.textContent.length].join('|');
+    if (!t?.clientWidth || (key === headKey && sizes.has(t))) return;
+    headKey = key;
+    const long = () => !!risk && risk.scrollWidth > risk.clientWidth + 1;
+    const set = on => { top.classList.toggle('is-tight', on); sizes.delete(t); fit(t, 17); };
+    risk?.classList.remove('is-sign');
+    set(NARROW.matches && tight === at);
+    const name = t.scrollWidth > t.clientWidth + 1;
+    if (NARROW.matches && tight !== at && (name || long())) { set(true); if (name || !long()) tight = at; else set(false); }
+    if (NARROW.matches && long()) risk.classList.add('is-sign');
+  }
   function draw() {
     const h = H(), {esc, ic, nf, S} = h, tab = tabNow(), g = groups().find(x => x.tabs.includes(tab)) || groups()[0], own = subs(tab), s = h.slotOf(S.slot);
     // the name, and the way back
@@ -271,7 +341,7 @@
     put(ui.ti, `<button type="button" class="vm-crumb" data-vm="back">${ic('chevron-right')}<span>${esc(title === tr(g.name) ? tr('Home') : tr(g.name))}</span></button><p class="vm-t" style="--n: ${wide(title)}">${esc(title)}</p>${risk}`);
     const d = h.draftOf(s.file), it = k => (s.items || []).find(x => x.kind === k), val = x => { const e = d.money[`${x.inv}:${x.idx}`]; return e ? e.newValue : x.value; };
     put(ui.cash, [['bank', 'Bank'], ['savings', 'Savings']].map(([k, n]) => [it(k), n]).filter(x => x[0]).map(([x, n]) => `<div><small>${esc(tr(n))}</small> <b data-no-i18n>$${nf.format(val(x))}</b></div>`).join(''));
-    fit($('.vm-t', ui.ti), 17);
+    fitHead();
     // the slanted tabs: a section's own, else the sections of this group
     const tabs = own.length ? own.map((b, n) => `<button type="button" data-vm="sub" data-n="${n}"${b === here ? ' aria-current="true"' : ''}><span>${esc(words($('.ga-tab-lbl', b) || b))}</span></button>`)
       : g.tabs.length > 1 ? g.tabs.map(t => `<button type="button" data-act="tab" data-tab="${esc(t)}"${t === tab ? ' aria-current="page"' : ''}><span>${esc(nameOf(t))}</span><span class="tag" data-count="${esc(t)}"></span></button>`) : [];
@@ -300,8 +370,10 @@
     // what the buttons do from here
     const lead = words($('#panel :is(.mx-lead, .wd3-lead, .pp3-adv-line, .mg3-lead), #panel > .section-head > p, #panel .rx > .detail'));
     const n = rows.indexOf(cur);
-    put(ui.bar, `<p class="vm-n">${rows.length ? `<b data-no-i18n>${n + 1} / ${rows.length}</b>` : ''}<span>${esc(lead)}</span></p><div class="vm-acts">${prompts([['back', 'Back', 'Esc'], ['find', 'Find', '/'], ['menu', 'Menu', 'M']])}</div>`);
+    put(ui.bar, `<p class="vm-n">${rows.length ? `<b data-no-i18n>${n + 1} / ${rows.length}</b>` : ''}<span>${esc(lead)}</span></p><div class="vm-acts">${prompts([['back', backWord(), 'Esc'], ['find', 'Find', '/'], ['menu', 'Menu', 'M']])}</div>`);
   }
+  // "Back" is the back of a car or a body in the dictionaries: the button asks for "Go back" there
+  const backWord = () => { const t = tr('Go back'); return t === 'Go back' ? 'Back' : t; };
   const prompts = list => list.map(([k, name, key]) => `<button type="button" data-vm="${k}"${k === 'menu' ? ` aria-haspopup="true" aria-expanded="${isOpen()}"` : ''}><span>${H().esc(tr(name))}</span><kbd aria-hidden="true" data-no-i18n>${key}</kbd></button>`).join('');
 
   let shotNow = '', fresh = false;             // fresh: another page since the list was last drawn
@@ -311,7 +383,7 @@
     const i = document.createElement('img');
     i.alt = ''; i.decoding = 'async'; i.className = cut ? 'is-cut' : at != null ? 'is-scene' : '';
     if (at != null) i.style.setProperty('--at', at + '%');
-    i.onload = () => { if (shotNow !== src) return; const old = $$('img', ui.stage); ui.stage.append(i); ui.stage.classList.toggle('is-cut', cut); void i.offsetWidth; i.classList.add('is-in'); setTimeout(() => old.forEach(x => x.remove()), 420); };
+    i.onload = () => { if (shotNow !== src) return; const old = $$('img', ui.stage), c = ui.stage.classList; if (cut || c.contains('is-cut')) old.forEach(x => x.remove()); ui.stage.append(i); c.toggle('is-cut', cut); void i.offsetWidth; i.classList.add('is-in'); setTimeout(() => old.forEach(x => x.remove()), 420); };
     i.src = src;
   }
 
@@ -397,8 +469,9 @@
       }
       const who = hit('#panel [data-act="pp3-who"]')?.dataset.who;
       if (who) { const r = twinOf(who); if (r) choose(r); return; }
-      const note = hit(':is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top) .note');
-      if (note) note.parentElement.classList.toggle('is-read');
+      // the experimental switch is small and stands next to the title: what it does is behind its ?, and opens by itself when it is pressed
+      const exp = hit(EXP), asked = hit(EXP + ' > .note'), was = document.body.classList.contains('vm-exp');
+      if (exp || was) document.body.classList.toggle('vm-exp', !!exp && !(asked && was));
       if (isOpen() && (hit('.vr-s') || e.target.closest?.('.mast button:not([aria-haspopup]), .mast a'))) setOpen(false);     // a dialog opens over the sheet and comes back to it
       if (hit('.vm-tabs [data-act="tab"], .vr-s, #help-pill, .vh2-go, .vh2-subs button')) setTimeout(() => window.scrollTo(0, 0), 0);
       setTimeout(tick, 0);

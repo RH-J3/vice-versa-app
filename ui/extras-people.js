@@ -13,6 +13,8 @@
   const kindOf = p => p.more || (MISSION.test(p.model || '') ? 'mission' : 'street');
   let data = null;
   const failed = new Set();
+  // the words of a list box: the page's own translation leaves those out (ui/i18n.js)
+  const T = s => (typeof window !== 'undefined' && window.SGExtrasHost?.T || (x => x))(s);
 
   // people.json as it is used here, or null
   function read(doc) {
@@ -90,7 +92,7 @@
       pill('g:' + k, (W.nsG || '') === k, label, now.filter(p => !k || kindOf(p) === k).length)).join('')}</div>`;
     const has = new Set(now.map(p => tags(p.id)?.group));
     return `${kinds}<div class="ns-hair" role="group" aria-label="Find by hair">
-        <label class="ns-sel"><span>Hair</span><select data-ns-hair><option value="">Any</option>${data.groups.filter(([l]) => has.has(l)).map(([l, name]) => `<option value="${esc(l)}"${W.nsHair === l ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+        <label class="ns-sel"><span>Hair</span><select data-ns-hair><option value="">${esc(T('Any'))}</option>${data.groups.filter(([l]) => has.has(l)).map(([l, name]) => `<option value="${esc(l)}"${W.nsHair === l ? ' selected' : ''}>${esc(T(name))}</option>`).join('')}</select></label>
         <span class="ns-tones" role="group" aria-label="Hair colour">${data.tones.map(([l, name]) => `<button type="button" class="ns-tone is-${esc(l)}${W.nsTone === l ? ' is-on' : ''}" data-ns-go="t:${esc(l)}" aria-pressed="${W.nsTone === l}" aria-label="${esc(name)}" title="${esc(name)}"></button>`).join('')}</span>
         ${who === 'jason' ? pill('b:', W.nsBeard, 'With a beard') : ''}${chosen(W) ? '<button type="button" class="link" data-ns-go="x:">Show everyone</button>' : ''}</div>${!mix ? '' : `<div class="ns-one" role="group" aria-label="Take from the next one you tap"><b>Take from the next one you tap</b><span class="wd-mode-bar">${ONE.map(([k, label]) => pill('o:' + k, one(W) === k, label)).join('')}</span></div>`}`;
   }
@@ -111,7 +113,7 @@
   const PART = {face: 'face', hair: 'hair', body: 'body', outfit: 'clothes'};
   const open = new Set();
   function folds(opts, after, parts) {
-    const said = parts.map(p => PART[p]).filter(Boolean), list = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0] || '';
+    const said = parts.map(p => PART[p]).filter(Boolean), list = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : parts[0] === 'body' && said.length ? 'body and skin' : said[0] || '';   // "Body" alone is a car's in the dictionaries
     const fold = (k, name, more, html) => `<details class="ns-fold" data-ns-fold="${k}"${open.has(k) ? ' open' : ''}><summary><b>${esc(name)}</b>${more ? `<span>${esc(more)}</span>` : ''}<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>${html}</details>`;
     return `<div class="ns-folds">${fold('opts', 'What to change', list && list[0].toUpperCase() + list.slice(1), opts)}${fold('after', 'How to see it in the game', '', after)}</div>`;
   }

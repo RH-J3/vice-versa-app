@@ -337,6 +337,17 @@ export function assemble(v, n, tier = 'web', {mods = {}, clear = [], words = []}
     bytes: files.reduce((a, f) => a + (f.src.size || 0), 0)};
 }
 
+// VICE VERSA: FINE RIMS. The normal tier's wheel files are one plain mirror without the rim's own colour (gold rims came
+// out black on a phone); the high-detail wheel files have it. A normal assembly's wheels from those, each with its
+// normal file kept to fall back on (plain: viewer3d.js loadAssembly). cars: the models its files come from
+export function fineRims(asm, cars) {
+  if (!asm || asm.tier === 'hd') return asm;
+  const fine = new Map();
+  for (const v of cars || []) for (const p of Object.values(v?.tiers?.web?.pieces || {})) if (p.role === 'wheel' && p.hd) fine.set(p.src.url, p.hd);
+  const files = asm.files.map(f => { const hd = f.role === 'wheel' && !f.ref && fine.get(f.src.url); return hd ? {...f, src: hd, plain: f.src} : f; });
+  return {...asm, files, bytes: files.reduce((a, f) => a + (f.src.size || 0), 0)};
+}
+
 // PARTS FROM OTHER CARS (1.55.0, garage.py; experimental): the files of another model's part (v: that model's entry)
 // to show on this car: its pieces and stickers, marked foreign. The game fits a part on the car's own bones of the
 // names the part is modelled around, so the Showroom moves each of their bones onto this car's bone of that name

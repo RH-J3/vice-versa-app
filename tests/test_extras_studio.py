@@ -789,7 +789,7 @@ def test_no_ghost_on_the_floor_a_room_menu_and_a_picked_bulb_stays_unlit():
 
 def test_light_and_graphics_controls_open_in_the_editor():
     html = (ROOT / 'ui' / 'studio-next.html').read_text(encoding='utf-8')
-    css = (ROOT / 'ui' / 'studio-next.css').read_text(encoding='utf-8')
+    css = (ROOT / 'ui' / 'studio-menus.css').read_text(encoding='utf-8')   # the car editor's own menus
     js = (ROOT / 'ui' / 'studio-next.js').read_text(encoding='utf-8')
     assert 'id="sn-scene-tab"' in html
     for h in ('Place', 'Camera', 'Light', 'Effects'):

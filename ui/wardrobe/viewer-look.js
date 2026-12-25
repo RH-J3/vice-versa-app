@@ -71,6 +71,62 @@ export function dropCaps(root) {
   return out.length;
 }
 
+// EXTRAS: the picture of Jason's skin has a spot under the left of his neck where something was painted over: hard corners of light and
+// dark skin that show in every open collar. box: where on the picture (0 to 1). It gets the colours round it, evened out between them
+const SPOTS = [{of: /^84f9e7fa4e1f616d\//, box: [0.504, 0.4535, 0.5715, 0.5605]}];
+export function mendSkin(root) {
+  let n = 0;
+  root.traverse(o => {
+    for (const m of o.isMesh ? [].concat(o.material) : []) for (const {of, box} of SPOTS) {
+      const map = of.test(m?.name || '') && m.map, im = map && map.image;
+      if (!im?.width || map.source.data !== im || map.source.sgMended) continue;
+      const c = document.createElement('canvas'), W = c.width = im.width, H = c.height = im.height, g = c.getContext('2d', {willReadFrequently: true});
+      const x = Math.round(box[0] * W) - 1, y = Math.round(box[1] * H) - 1, w = Math.round(box[2] * W) + 1 - x, h = Math.round(box[3] * H) + 1 - y;
+      try { g.drawImage(im, 0, 0); mend(g, x, y, w, h); } catch { continue; }
+      map.image = c; map.source.sgMended = true; map.needsUpdate = true; n++;
+    }
+  });
+  return n;
+}
+// the inside of a piece of a picture made anew from its rim: every dot ends up as the middle of the four beside it
+function mend(g, x, y, w, h) {
+  const d = g.getImageData(x, y, w, h), px = d.data;
+  for (let k = 0; k < 3; k++) {
+    const v = new Float32Array(w * h);
+    let sum = 0, rim = 0;
+    for (let i = 0; i < v.length; i++) { v[i] = px[i * 4 + k]; const a = i % w, b = i / w | 0; if (!a || !b || a === w - 1 || b === h - 1) { sum += v[i]; rim++; } }
+    for (let b = 1; b < h - 1; b++) v.fill(sum / rim, b * w + 1, b * w + w - 1);
+    for (let t = 0; t < 120; t++) for (let b = 1; b < h - 1; b++) for (let i = b * w + 1; i < b * w + w - 1; i++) v[i] += 1.9 * ((v[i - 1] + v[i + 1] + v[i - w] + v[i + w]) / 4 - v[i]);
+    for (let b = 1; b < h - 1; b++) for (let i = b * w + 1; i < b * w + w - 1; i++) px[i * 4 + k] = v[i];
+  }
+  g.putImageData(d, x, y);
+}
+
+// EXTRAS: the picture of a garment that comes in many colours can be a key and not a colour: white where the first dye goes, pure magenta
+// for the second. Times the dye it made pink clouds and a glaring patch under the arm. Such a picture is full of red and blue all
+// over and has a good part of pure magenta: only its light and dark are kept, so the garment has the colour it is sold in
+const KEY = 64;
+export function unkey(root) {
+  let n = 0;
+  root.traverse(o => {
+    for (const m of o.isMesh ? [].concat(o.material) : []) {
+      const map = m?.map, im = map?.image;
+      if (!im?.width || map.source.data !== im || map.source.sgMended) continue;
+      const paint = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0, w, h); return {c, g, d: g.getImageData(0, 0, w, h)}; };
+      try {
+        const px = paint(KEY, KEY).d.data; let key = 0, other = 0;
+        for (let i = 0; i < px.length; i += 4) { if (px[i] < 180 || px[i + 2] < 180) other++; else if (px[i + 1] < 50) key++; }
+        if (key < KEY || other > KEY) continue;                  // (of 4,096 dots: 1.6 in a hundred)
+        const {c, g, d} = paint(im.width, im.height), q = d.data;
+        for (let i = 0; i < q.length; i += 4) q[i] = q[i + 1] = q[i + 2] = Math.max(q[i], q[i + 1], q[i + 2]);
+        g.putImageData(d, 0, 0);
+        map.image = c; map.source.sgMended = true; map.needsUpdate = true; n++;
+      } catch { /* a picture that can't be read stays */ }
+    }
+  });
+  return n;
+}
+
 // EXTRAS: two of the files have no normals for their head (all but a few look down) and its triangles turned after them: a face full of holes. A
 // head has every triangle wound one way on the skin's picture, that tells which way each one goes. The normals are made from them
 function newNormals(THREE, o) {
@@ -286,7 +342,8 @@ export function insideOf(THREE, o, line) {
 // all the way to it, also where the strands start further back (a woman's; some men's cuts leave the temples or the sides bare)
 export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.near, full = SCALP.full, crop = 0, fore = null, line = null, whole = false} = {}) {
   let hits = 0;
-  const n = roots.some(r => r.points.length), at = sown(roots, near), laid = roots.filter(r => r.over && !crop).map(({over, scale = 1}) => ({points: over, scale: scale * over.step})), over = laid.length && sown(laid, 0.008);
+  // (most: hair cut to the skin only shades it so far, however thick it grows)
+  const soft = roots.filter(r => r.most < 1), n = roots.some(r => r.points.length), at = sown(soft.length ? roots.filter(r => !(r.most < 1)) : roots, near), thin = soft.length ? sown(soft.map(r => ({...r, scale: (r.scale ?? 1) / full})), near) : null, cap = soft.reduce((m, r) => Math.max(m, r.most), 0), laid = roots.filter(r => r.over && !crop).map(({over, scale = 1}) => ({points: over, scale: scale * over.step})), over = laid.length && sown(laid, 0.008);
   const v = new THREE.Vector3();
   root.traverse(o => {
     const a = o.isSkinnedMesh && o.geometry?.getAttribute(attr), p = o.geometry?.getAttribute('position');
@@ -300,6 +357,7 @@ export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.n
         w = at(v.x, v.y, v.z);
       }
       part[i] = Math.min(1, w / full);
+      if (thin) part[i] = Math.max(part[i], cap * Math.min(1, thin(v.x, v.y, v.z)));
     }
     if (crop || fore || over) covered(THREE, o, part, crop, fore, over, line, whole);
     for (let i = 0; i < p.count; i++) {

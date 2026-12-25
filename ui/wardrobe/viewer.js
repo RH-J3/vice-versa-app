@@ -136,16 +136,32 @@ export function create(ctx = {}) {
   // rim, so its masks don't count for the body (what lies under it is found by coverAll)
   const CORSET = 'f272ee21';                     // the layer the corsets are on
   const hidesOf = m => { const h = m.hides || []; return m.layer === CORSET && C?.layers ? h.filter(x => !Object.values(C.layers).includes(x?.[0])) : h; };
+  // EXTRAS: the list's own file for Lucia's cat-eye lashes holds a bush of hair that stands over her head: her open ones stand in
+  const STAND_IN = {da4d2c04: '6fc9c623'};
   // an Item's 3D entry (data.js), else the page's parsed manifest entry
   function itemOf(id) {
-    const it = ctx.data?.item?.(id, who), g = chars()?.items?.[who]?.[id];
-    if (it?.m3d) return {id, part: it.part || g?.slot || '', slot: it.slot || null, m3d: {...it.m3d, hdp: it.m3d.hdp || g?.src?.hdp || null, rgb: it.m3d.rgb || g?.rgb || null}, name: it.name};
+    const file = STAND_IN[id] || id, it = ctx.data?.item?.(file, who), g = chars()?.items?.[who]?.[file];
+    if (it?.m3d) return {id, part: it.part || g?.slot || '', slot: it.slot || null, m3d: {...it.m3d, hdp: it.m3d.hdp || g?.src?.hdp || null, rgb: it.m3d.rgb || g?.rgb || null, lent: g?.lent || null}, name: it.name};
     return g ? {id, part: g.slot || '', slot: null, m3d: {web: g.src?.web || null, hd: g.src?.hd || null, hdp: g.src?.hdp || null, tint: g.tint ?? null, rgb: g.rgb ?? null,
-      layer: g.layer || '', hides: g.hides || [], hair: !!g.hair}, name: null} : null;
+      layer: g.layer || '', hides: g.hides || [], hair: !!g.hair, lent: g.lent || null}, name: null} : null;
   }
   // EXTRAS: what a piece is made of is told by its name and its kind (viewer-cloth.js fabricOf)
   const clothOf = it => { const x = it && ctx.data?.item?.(it.id, who), g = it && chars()?.items?.[who]?.[it.id]; return it ? {name: x?.name || it.name || g?.n || '', cat: x?.cat || '', sub: x?.sub || '', part: it.part || g?.slot || '', colour: x?.colour?.name || ''} : null; };
   const srcOf = m3d => (m3d ? {web: m3d.web, hd: m3d.hd, hdp: m3d.hdp} : null);
+  // EXTRAS: a hairstyle the character's own files leave out (or hold half of) as one of the game's people wears it: the same drawing,
+  // from their file, moved from their face onto the character's own. styles: {id: those who wear it, the best first, or another of the
+  // character's own hairstyles with the same drawing} (art/hair/hair.json lent)
+  async function lend(w, styles) {
+    const items = chars()?.items?.[w], [people, doc] = items ? await Promise.all([npcIndex(), M.N.loadMore()]) : [], form = doc?.shapes?.[w], to = form && M.N.placesOf(form.mean, form.own);
+    for (const [id, all] of Object.entries((items && styles) || {})) if (typeof all === 'string' && items[all]) items[id] = {...items[all], n: items[id]?.n || ''};
+    for (const [id, all] of Object.entries((to && people?.[w] && styles) || {})) for (const x of typeof all === 'string' ? [] : all) {
+      const p = people[w][x], h = p && (p.hairs?.find(y => y.slot !== 'base-face') || {src: p.hair}), from = p && (h.onto?.from || M.N.placesOf(form.mean, form[p.id]));
+      if (!h?.src?.web || !from) continue;
+      items[id] = {...items[id], slot: 'hair', hair: true, src: {web: h.src.web}, lent: {onto: {key: 'own', from, to}, full: !!h.full, wild: !!h.wild}};
+      break;
+    }
+  }
+  const lentTo = it => (it?.m3d?.lent && !C?.npc ? {...it.m3d.lent, lent: true, body: template(M.S.tiersFor(C.base, 'web')[0].src, 'web', {kind: 'base'})} : {});
   // 1.61.0 (wdx3d): the NPC a character is dressed as (host.npcLook, NPC swap's look picked or in the save) is drawn
   // with that look's own body, head and hair when the assets have it (viewer-npc.js, <assets>/npc/index.json, read
   // once). npcWant: the look asked for at the last setCharacter (drawn or not); C.npc: the one drawn
@@ -195,13 +211,19 @@ export function create(ctx = {}) {
         <div class="wdx-cam-pop" id="wdx-cam-pop" data-wdx-cam-pop role="group" aria-label="Camera presets" hidden>
           <div class="wdx-cams-row wdx-cams-presets" data-wdx-rove="cams">${CAMERAS.map(camBtn).join('')}</div>
           <div class="wdx-cams-row wdx-cams-turn" data-wdx-rove="cam-turn">${ico('dpad-left', 'Turn left', 'data-wdx-turn="-1"')}${ico('dpad-right', 'Turn right', 'data-wdx-turn="1"')}${ico('minus', 'Zoom out', 'data-wdx-zoom="1"')}${ico('plus', 'Zoom in', 'data-wdx-zoom="-1"')}</div>
+          <button type="button" class="wdx-cam-b wdx-cam-ink" data-wdx-cam-ink hidden><span>Look at the tattoos</span></button>
+        </div>
+        <div class="wdx-cam-pop wdx-cam-look" data-wdx-cam-look role="group" aria-label="Tattoos" hidden>
+          <p class="wdx-ink" data-wdx-ink role="status" hidden></p>
+          <button type="button" class="wdx-cam-b" data-wdx-ink-next><span>Next tattoo</span>${svg('chevron-right')}</button>
         </div>
       </div>
     </div>`);
     const $ = s => el.querySelector(s);
     dom = {view: $('[data-wdx-view]'), canvas: $('[data-wdx-canvas]'), ghost: $('[data-wdx-ghost]'), pill: $('[data-wdx-pill]'), hd: $('[data-wdx-hd]'), busy: $('[data-wdx-busy]'),
       hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
-      camMenu: $('[data-wdx-cam-menu]'), camPop: $('[data-wdx-cam-pop]'), camNow: $('[data-wdx-cam-now]')};
+      camMenu: $('[data-wdx-cam-menu]'), camPop: $('[data-wdx-cam-pop]'), camNow: $('[data-wdx-cam-now]'),
+      ink: $('[data-wdx-ink]'), camInk: $('[data-wdx-cam-ink]'), look: $('[data-wdx-cam-look]'), inkNext: $('[data-wdx-ink-next]')};
     const s0 = store?.get?.().camera;
     if (s0?.preset && CAMERAS.includes(s0.preset)) cam.preset = s0.preset;
     cam.turntable = !!s0?.turntable && !reduced();
@@ -210,14 +232,15 @@ export function create(ctx = {}) {
     on(dom.view, 'click', e => {
       const b = e.target.closest?.('button');
       if (!b || !dom.view.contains(b)) return;
-      if (b.dataset.wdxCam) { camera(b.dataset.wdxCam); camPop(false); }
+      if (b.dataset.wdxCam) { lookOver(); camera(b.dataset.wdxCam); camPop(false); }
+      else if ('wdxCamInk' in b.dataset || 'wdxInkNext' in b.dataset) nextInk();
       else if ('wdxCamMenu' in b.dataset) camPop(dom.camPop?.hidden);
       else if ('wdxIdle' in b.dataset) setIdle(!idle.on);
       else if (b.dataset.wdxTurn) turn(Number(b.dataset.wdxTurn) * 0.4);
       else if (b.dataset.wdxZoom) zoomBy(Number(b.dataset.wdxZoom) > 0 ? 1 / 0.82 : 0.82);
       else if ('wdxSpin' in b.dataset) setTurntable(!cam.turntable);
       else if ('wdxArms' in b.dataset) setArmsOut(!armsOut);
-      else if ('wdxReset' in b.dataset) camera('reset');
+      else if ('wdxReset' in b.dataset) { lookOver(); camera('reset'); }
       else if ('wdxRetry' in b.dataset) { lostNote = ''; note(''); rebuild(); }
     });
     on(dom.canvas, 'keydown', onKey);
@@ -278,6 +301,7 @@ export function create(ctx = {}) {
     if (dom.camNow && dom.camNow.textContent !== t(CAM_LABEL[cam.preset])) dom.camNow.textContent = CAM_LABEL[cam.preset];
     dom.view.querySelector('[data-wdx-spin]')?.setAttribute('aria-pressed', String(cam.turntable));
     dom.view.querySelector('[data-wdx-arms]')?.setAttribute('aria-pressed', String(armsOut));
+    if (dom.camInk) dom.camInk.hidden = !inkKey || !!C?.npc;                    // EXTRAS: only with a tattoo to look at
     const ib = dom.view.querySelector('[data-wdx-idle]');
     if (ib) {
       const rm = calm();
@@ -292,6 +316,7 @@ export function create(ctx = {}) {
     if (!dom.camPop || !dom.camMenu) return;
     dom.camPop.hidden = !open;
     dom.camMenu.setAttribute('aria-expanded', String(!!open));
+    lookBar(!open);
     if (open) (dom.camPop.querySelector('[data-wdx-cam][aria-pressed="true"]') || dom.camPop.querySelector('button'))?.focus();
   }
   function note(text, retry = false) {
@@ -613,7 +638,7 @@ export function create(ctx = {}) {
   // ---- reading models: fetch (queue), parse (sliced), strand hair, normals, seams, pictures, then kept (cache)
   const inflight = new Map();
   // body: the hair of one of the game's people, laid on the head of this file, which is on its way; onto: made on another's face; full: with a bare place; wild: with hairs that fly across the forehead
-  function template(src, tier, {signal, priority = 0, kind = 'garment', item = null, onto = null, body = null, full = false, wild = false} = {}) {
+  function template(src, tier, {signal, priority = 0, kind = 'garment', item = null, onto = null, body = null, full = false, wild = false, lent = false} = {}) {
     const key = `${src.url}|${quality === 'simple' ? 's' : 'f'}${onto ? '|' + onto.key : ''}`;
     const hit = cache.get(key);
     if (hit) return Promise.resolve({...hit, key});
@@ -629,11 +654,15 @@ export function create(ctx = {}) {
         const {THREE, S, H, L, V} = M;
         L.fixNormals(obj, S.greenUp(src.url));
         L.fixTangents(THREE, obj);
+        // EXTRAS: two shapes of the 3D library hang on the wrong bones: they take the grip of the body's skin (regrip.js)
+        if (kind === 'garment' && /[?&]src=lp&/.test(src.url) && base) (await import('./regrip.js' + new URL(import.meta.url).search)).regrip(THREE, obj, cache.get(base.key)?.root, src.url);
         // (their own head only: how far a look's lids are open is that look's)
         const face = /characters\/(lucia|jason)\//.exec(src.url)?.[1], drop = M.Br.LID.drop[face] || 0;
-        if (kind === 'base') { L.dropCaps(obj); L.closeFace(THREE, obj); if (src.sit) L.seat(THREE, obj, src.sit); }
+        if (kind === 'base') { L.dropCaps(obj); L.closeFace(THREE, obj); L.mendSkin(obj); if (src.sit) L.seat(THREE, obj, src.sit); }
+        if (kind === 'garment' && /\/m\/[0-9a-f]+\./.test(src.url)) L.unkey(obj);        // (a file that many colours of a garment share)
         if (kind === 'base' && drop) M.Br.lowerLids(THREE, obj, L.isSkin, eyeOf(obj), drop);
         H.dropStubs(obj);
+        if (lent) { const l = []; obj.traverse(o => { if ((o.isLineSegments || o.isLine) && H.slotOf(o) !== 'hair') l.push(o); }); for (const o of l) o.removeFromParent(); }      // (their brows and lashes stay theirs)
         const segs = H.countSegments(obj), cut = /\/hair\/[0-9a-f]{8}_([0-9a-f]{16})/.exec(src.url)?.[1];
         let head = null;                                        // (longer hair is worn by them as by the character: fitHair)
         if (body && segs) {
@@ -641,7 +670,10 @@ export function create(ctx = {}) {
           const r = await M.Ft.moveOnto(THREE, obj, onto, e && (e.skin ||= skinNow(e.root, /\/jason\//.test(e.url) ? 'jason' : 'lucia')), H.lineIndex, H.slotOf, () => slicer.yield(), {full: full || M.Ft.isBare(src.url), loose: true});
           if (r.loose) head = e.root;
         }
-        if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, person: !!body, phone: phone(), yieldFn: () => slicer.yield(),
+        // (a cut that is shaved to the skin, and Jason's own: viewer-style.js SHAVED)
+        const left = segs && !body && (M.Hs.SHAVED[cut] || (face === 'jason' && M.Hs.SHAVED.own));
+        if (left) { const l = []; obj.traverse(o => { if ((o.isLineSegments || o.isLine) && H.slotOf(o) === 'hair') l.push(o); }); M.Hs.shave(THREE, l, H.lineIndex, left); }
+        if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, person: !!body && !lent, bare: /\/lucia\//.test(src.url), phone: v.software ? 'slow' : phone(), yieldFn: () => slicer.yield(),
           lash: (o, index) => M.Br.shapeLashes(THREE, o, index, {drop}), fit: (item || head) && ((root, lines) => fitHair(root, lines, cut || (head ? '' : /_([0-9a-f]{16})/.exec(src.url)?.[1]), head, wild ? 90 : 26))});
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); if (live) await M.Co.markSeams(THREE, obj, L.isSkin, {yieldFn: () => slicer.yield()}); }
         const brows = live && kind === 'base' && /characters\/lucia\/base/.test(src.url) ? await browsOf(obj).catch(() => null) : null;
@@ -760,9 +792,11 @@ export function create(ctx = {}) {
     whole.set(img, yes);
     return yes;
   }
-  // the character's tattoos whose picture and place are known, read before the body is made
-  let inked = null, inkKey = '';
-  const inkNow = w => { try { return M?.Tt ? M.Tt.known(w, host.tattoos?.(w)).join() : ''; } catch { return ''; } };
+  // the character's tattoos whose picture and place are known, read before the body is made. shownInk: one being looked at
+  // in the list, on or not (EXTRAS)
+  let inked = null, inkKey = '', shownInk = null;
+  const inkNow = w => { try { const on = M?.Tt ? M.Tt.known(w, host.tattoos?.(w)) : []; return (shownInk?.who === w && !on.includes(shownInk.id) ? [...on, ...M.Tt.known(w, [shownInk.id])] : on).join(); } catch { return ''; } };
+  const smallInk = () => phone() || quality === 'simple' || !!view?.software;
   function instance(entry, U, {base: isBase = false, item = null, whole = false} = {}) {
     const {V, L, THREE, H} = M, c = V.copyScene(entry.root);
     V.shareGeometry(c);
@@ -774,9 +808,9 @@ export function create(ctx = {}) {
         if (!isBase && m.alphaTest > 0 && !m.transparent && noHoles(m.map?.image)) m.alphaTest = 0;
       }
     });
-    if (isBase && !C?.npc) M.Tt.ink(THREE, c, bodyLayer, who, inked);
     L.patchTree(THREE, c, U, {base: isBase, shared: live ? {...hairShared, ...live.lamps.U} : hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE)),
       paint: live && ((o, m) => live.paint(o, m, U, {base: isBase, item, whole}))});
+    if (isBase && !C?.npc) M.Tt.ink(THREE, c, bodyLayer, who, inked, {small: smallInk()});
     // the clothes' masks are drawn for the player's own body: on another upper body they'd cut the skin beside the clothes
     if (isBase) c.traverse(o => { if (o.isMesh && M.N.OTHER_BODY.test(o.name)) o.userData.sgNoMask = true; });
     c.userData.sgU = U;
@@ -785,6 +819,17 @@ export function create(ctx = {}) {
     return c;
   }
   const unpin = key => { if (key) cache?.unpin(key); perf.bytesDirty = true; };
+  // EXTRAS: other tattoos on the body that stands there, without making it again
+  async function reInk(w) {
+    const inks = inkNow(w);
+    if (!base || C?.npc || inks === inkKey) return;
+    const job = charJob, pics = await M.Tt.load(w, inks.split(','));
+    if (job !== charJob || w !== who || !base || !view?.renderer || inks !== inkNow(w)) return;
+    inkKey = inks; inked = pics;
+    M.Tt.ink(M.THREE, view.base.root, bodyLayer, w, pics, {small: smallInk()});
+    syncBar();
+    redraw();
+  }
 
   // ---- the character
   async function setCharacter(w, opts = {}) {
@@ -793,9 +838,10 @@ export function create(ctx = {}) {
   }
   async function makeCharacter(w, {shape: sh = ''} = {}, cj = charJob) {
     if (w !== 'lucia' && w !== 'jason') return;
-    const same = w === who && sh === shape && base && view?.renderer && npcNow(w) === npcWant && inkNow(w) === inkKey;
+    const same = w === who && sh === shape && base && view?.renderer && npcNow(w) === npcWant;
     who = w; shape = sh;
-    if (same) { emit('viewer:ready', {who}); return; }
+    if (same) { await reInk(w); emit('viewer:ready', {who}); return; }
+    lookOver();
     if (!el || paused) return;
     C = charOf(w);
     if (!C) {
@@ -833,7 +879,7 @@ export function create(ctx = {}) {
       const [eb, ...ehs] = await Promise.all([body,
         ...strands.map(x => template((x.src.hd && C.hairs && !phone() ? x.src.hd : S.tiersFor(x.src, 'web')[0].src), x.src.hd && C.hairs && !phone() ? 'hd' : 'web', {signal, priority: -5, ...(C.npc ? {onto: x.onto, body, full: x.full, wild: x.wild} : {})}).catch(e => { if (isAbort(e)) throw e; return null; }))]);
       await skinBody(eb, 'web', signal).catch(e => { if (isAbort(e)) throw e; });
-      await host.tattoosReady?.();
+      await Promise.all([host.tattoosReady?.(), M.Tt.ready()]);
       const inks = inkNow(w), pics = await M.Tt.load(w, inks.split(','));
       if (cj !== charJob || v !== view) throw abortErr();
       clearAll();
@@ -851,6 +897,7 @@ export function create(ctx = {}) {
       pose(true);
       v.cull(false);
       framed = true;
+      syncBar();                                                 // (EXTRAS: whether there's a tattoo to look at)
       camera(cam.preset, {instant: true});
       want = clothed(asked);
       gated = false; ghost(false); gate();
@@ -928,7 +975,8 @@ export function create(ctx = {}) {
     const covered = new Set();
     for (const [k, s] of slots) {
       if (!s.item?.m3d?.hair || s.hidden || k.endsWith('#hd')) continue;
-      view.slots.get(k)?.root.traverse(o => { if (o.userData?.sgHair) covered.add(o.userData.sgHair); });
+      const under = M.Hs?.UNDER.includes(k);                    // (a cut that leaves the crown bare: the character's own short hair stays under it)
+      view.slots.get(k)?.root.traverse(o => { if (o.userData?.sgHair && !under) covered.add(o.userData.sgHair); });
     }
     if (pv?.key && view.slots.get(pv.key)) view.slots.get(pv.key).root.traverse(o => { if (o.userData?.sgHair) covered.add(o.userData.sgHair); });
     const scalp = baseHair.some(h => h.scalp && !h.fading);
@@ -945,7 +993,10 @@ export function create(ctx = {}) {
   }
   // another colour on the hair shown: {hair, beard}, each '#rrggbb' or null for the file's own (the barber's colours are
   // a shade of their own in the game, not part of a hairstyle's file). Kept for what is put on later
-  let dyed = {hair: null, beard: null};
+  // (top: only the hair on top has it: shaved or faded sides stay as they grow)
+  let dyed = {hair: null, beard: null, top: false};
+  const CLOSE = 0.012, close = (o, person = C?.npc) => !person && hairKind(o) === 'hair' && o.geometry?.userData?.sgLong < CLOSE;      // (hair cut to the skin, metres: it shows through)
+  const onTop = () => { let long = false, short = false; if (dyed.top) for (const [k, s] of view.slots) if (!k.startsWith('base-')) s.root?.traverse(o => { if (hairKind(o) === 'hair') { long ||= o.geometry?.userData?.sgLong > 0.02; short ||= close(o); } }); return long && short; };
   const DYE = 0.42;                              // a swatch shows hair in light; the strands themselves are darker
   // a strong colour is taken darker still: lit, a red as light as a blonde glows
   const tone = (x, k) => { if (!x) return null; const c = new M.THREE.Color(x), hi = Math.max(c.r, c.g, c.b); return c.multiplyScalar(k * (hi ? 1 - 0.5 * (hi - Math.min(c.r, c.g, c.b)) / hi : 1)); };
@@ -953,13 +1004,13 @@ export function create(ctx = {}) {
   // Jason's buzz cuts ship as brows; so does the stubble of his own head (own), which keeps its colour
   const hairKind = (o, own) => { const k = o.userData?.sgHair; return k === 'beard' ? 'beard' : k === 'hair' || (!own && k === 'brows' && o.geometry?.userData?.sgBrow === 0) ? 'hair' : ''; };
   function dye(o = {}) {
-    dyed = {hair: isDye(o.hair) ? o.hair : null, beard: isDye(o.beard) ? o.beard : null};
+    dyed = {hair: isDye(o.hair) ? o.hair : null, beard: isDye(o.beard) ? o.beard : null, top: !!o.top};
     if (!view?.renderer) return;
     dyeNow(); scalpKey = ''; scalpNow(); view.render();
   }
   function dyeNow() {
     if (!M || !view) return;
-    const rgb = {hair: tone(dyed.hair, DYE), beard: tone(dyed.beard, DYE)}, lum = m => m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722;
+    const top = onTop(), rgb = {hair: tone(dyed.hair, DYE), beard: tone(dyed.beard, DYE)}, lum = m => m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722;
     const brown = m => { const w = [m[0], m[1] * 0.8, m[2] * 0.66], k = 0.7 * lum(m) / Math.max(1e-6, lum(w)); return {r: w[0] * k, g: w[1] * k, b: w[2] * k}; };      // (as viewer-hair.js warms the rest)
     // EXTRAS: a part of a style whose file leaves its colour out (all but black and without a hue: the game tints it)
     // takes the rest's, or a brown head has a black ponytail. The character's own hair is up to three files, one style
@@ -970,8 +1021,9 @@ export function create(ctx = {}) {
       for (const [o, slot] of all) {
         const u = o.material.uniforms.sgDye, k = hairKind(o, slot === 'base-hair'), m = o.geometry?.userData?.sgMean;
         const none = main && k === 'hair' && m && lum(m) < 0.008 && Math.max(...m) - Math.min(...m) < lum(m) * 0.2 && lum(main) > lum(m) * 3;
-        const ramp = rgb[k] ? null : o.userData.sgRamp, c = rgb[k] || (none && !ramp ? brown(main) : null);           // (a colour picked for it goes first)
-        if (c && m) u.value.set(c.r, c.g, c.b, Math.max(1e-4, lum(m)));
+        const short = close(o), mine = short && k === 'hair' && top ? null : rgb[k];
+        const ramp = mine ? null : o.userData.sgRamp, c = mine || (none && !ramp ? brown(main) : null);           // (a colour picked for it goes first)
+        if (c && m) u.value.set(c.r, c.g, c.b, Math.max(1e-4, lum(m)) / (mine && short ? (who === 'lucia' ? 2.6 : 1.6) : 1));
         else u.value.set(0, 0, 0, 0);
         M.H.setRamp(M.THREE, o, ramp, o.userData.sgPerson);
         o.userData.sgRoot = ramp ? ramp[0].map((x, i) => (x + ramp[1][i]) / 2) : null;
@@ -986,7 +1038,7 @@ export function create(ctx = {}) {
   const CROP = [1, 0.97, 0.94];                               // (a trace of the skin comes through)
   function scalpNow() {
     if (!view?.renderer || !base) return;
-    const worn = [], brows = [], seen = new Set();
+    const worn = [], brows = [], seen = new Set(), top = onTop();
     const add = (root, own) => root?.traverse(o => {
       const g = o.geometry, at = g?.userData?.sgRoots, k = o.userData?.sgHair;
       if (!at || !k || o.userData.sgHidden || o.visible === false || seen.has(at)) return;
@@ -997,23 +1049,25 @@ export function create(ctx = {}) {
       // the skin takes one colour: under dyed hair, stubble in its own colour would get the dye's (a blue lip)
       if (k === 'beard' && (dyed.hair || base.uniforms.sgEven?.value)) return;                             // (the game's people have the skin under their beards painted)
       if (dyed.hair && own) return;
-      worn.push({points: at, scale: (all / (at.length / 3)) * (k === 'beard' ? 0.07 * (all < 8000 ? 3 : 1) : 1), strands: k === 'beard' ? 0 : all, fair: o.userData.sgRamp && !dyed.hair ? M.H.lightOf(o.userData.sgRamp).fair : 0, mean: o.userData.sgRoot || g.userData.sgMean, n: k === 'beard' ? 0 : at.length, over: g.userData.sgOver,
+      worn.push({points: at, most: close(o) ? (dyed.hair && !top ? 0.9 : who === 'lucia' ? 0.62 : 0.3) : 1, scale: (all / (at.length / 3)) * (k === 'beard' ? 0.07 * (all < 8000 ? 3 : 1) : 1), strands: k === 'beard' ? 0 : all, fair: o.userData.sgRamp && !dyed.hair ? M.H.lightOf(o.userData.sgRamp).fair : 0, mean: o.userData.sgRoot || g.userData.sgMean, n: k === 'beard' ? 0 : at.length, over: g.userData.sgOver,
         crop: base.uniforms.sgEven?.value && k !== 'beard' ? cropped(g.userData.sgLong) : 0, all: (o.material?.uniforms?.sgRamped?.value.x ? o.material.uniforms.sgRamp.value[0].toArray() : g.userData.sgMean?.map(x => x * 2))?.map(x => x * (o.material?.uniforms?.sgTone?.value ?? 1))});
     });
     for (const [slot, s] of view.slots) add(s.root, slot === 'base-hair');
     const key = `${base.key}|${[...worn, ...brows].map(w => aid(w.points)).join()}`;
     if (key === scalpKey) return;
     scalpKey = key;
-    const top = worn.filter(w => w.n).sort((a, b) => b.n - a.n)[0] || worn[0], crop = top?.crop && M.L.onSkin(M.THREE, view.base.root, top.points) > 0.8 ? top.crop : 0;
+    const most = worn.filter(w => w.n).sort((a, b) => b.n - a.n)[0] || worn[0], crop = most?.crop && M.L.onSkin(M.THREE, view.base.root, most.points) > 0.8 ? most.crop : 0;
     // (a cut of few strands: each stands for more)
     const few = Math.max(1, Math.min(3, 24000 / Math.max(1, worn.reduce((n, w) => n + w.strands, 0))));
     for (const w of worn) w.scale *= shade(w.fair, w.n ? crop : 0) * (w.strands ? few : 1);
     M.L.scalpShade(M.THREE, view.base.root, worn, {crop, fore: base.uniforms.sgEven?.value ? base.uniforms.sgFore.value : null, line: base.uniforms.sgEven?.value > 1.5 ? M.L.hairline(who) : null, whole: who === 'lucia'});
     M.L.scalpShade(M.THREE, view.base.root, brows, {attr: 'sgbrow', ...M.L.BROW});
-    if (top && base.uniforms.sgScalpCol) {
-      const c = (dyed.hair ? tone(dyed.hair, 1).toArray() : top.mean).map((x, i) => x * [0.75, 0.6, 0.5][i]), own = !dyed.hair && crop && top.all;
+    if (most && base.uniforms.sgScalpCol) {
+      // (under hair cut to the skin: of the dye itself, or as grey as stubble looks)
+      const skin = most.most < 1, dye = dyed.hair && !top, k = !skin ? [0.75, 0.6, 0.5] : dye ? [0.85, 0.85, 0.85] : [0.6, 0.6, 0.6];
+      const c = (dye ? tone(dyed.hair, 1).toArray() : most.mean).map((x, i) => x * k[i]), own = !dyed.hair && crop && most.all;
       base.uniforms.sgScalpCol.value.setRGB(...c.map((x, i) => (own ? x + (own[i] * CROP[i] - x) * crop : x)));
-      base.uniforms.sgCrop.value = crop;
+      base.uniforms.sgCrop.value = skin && dye ? 1 : crop;
     }
     view.render();
   }
@@ -1172,7 +1226,7 @@ export function create(ctx = {}) {
   async function putOn(p, i, signal) {
     const v = view, {THREE, S, L} = M;
     try {
-      const e = await template(S.tiersFor(srcOf(p.item.m3d), 'web')[0].src, 'web', {signal, priority: i, item: clothOf(p.item)});
+      const e = await template(S.tiersFor(srcOf(p.item.m3d), 'web')[0].src, 'web', {signal, priority: i, item: clothOf(p.item), ...lentTo(p.item)});
         if (signal.aborted || v !== view || !want.some(x => x.id === p.id) || slots.has(p.id)) return;   // a stale load never lands
       const U = L.pieceUniforms(THREE), obj = instance(e, U, {item: clothOf(p.item)});
       obj.userData.sgShoe = p.item.part === 'feet'; obj.userData.sgCloth = CLOTH.has(p.item.part);
@@ -1216,7 +1270,7 @@ export function create(ctx = {}) {
   let coverRun = 0, coverBusy = false, coverTimer = 0;
   let coverMiss = 0;
   function coverSoon() { clearTimeout(coverTimer); coverTimer = setTimeout(() => { coverTimer = 0; coverAll().catch(e => { coverBusy = false; if (e instanceof TypeError && coverMiss++ < 5) coverSoon();         // a piece was let go meanwhile: compare what is worn now
-    else if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
+    else if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', quiet: true, detail: String(e?.message || e)}); }); }, 30); }
   const attrIds = new WeakMap();
   let attrNext = 0;
   const aid = a => { if (!a) return 0; let x = attrIds.get(a); if (!x) attrIds.set(a, x = ++attrNext); return x; };
@@ -1230,8 +1284,23 @@ export function create(ctx = {}) {
   }
   // an outer piece in model space, all its meshes in one: the vertices with their normals, whether they lie on an open edge
   // and which arm moves them (armSide), in cells, and the triangles in cells. Kept with its first mesh
+  // EXTRAS: the files of other characters' pieces are packed: their points are in numbers of the file's own, and only its bones
+  // say how these get back into the space all files share. (Compared as they are, a jacket stood somewhere else than the
+  // shirt under it, and the shirt came through it.) rest: each bone's inverse at rest, as the character's own body has it
+  const packed = o => !(o.geometry.getAttribute('position')?.array instanceof Float32Array), rests = new WeakMap();
+  function spaceOf(o, Rinv) {
+    const {THREE} = M, m = new THREE.Matrix4().multiplyMatrices(Rinv, o.matrixWorld), base = view?.base;
+    if (!o.isSkinnedMesh || !base || !packed(o)) return m;
+    let rest = rests.get(base);
+    if (!rest) {
+      rests.set(base, rest = new Map());
+      base.root.traverse(x => { if (x.isSkinnedMesh && !packed(x)) x.skeleton.bones.forEach((k, i) => { if (k?.name && !rest.has(k.name)) rest.set(k.name, x.skeleton.boneInverses[i]); }); });
+    }
+    const i = o.skeleton.bones.findIndex((k, n) => rest.has(k?.name) && o.skeleton.boneInverses[n]);
+    return i < 0 ? m : m.copy(rest.get(o.skeleton.bones[i].name)).invert().multiply(o.skeleton.boneInverses[i]).multiply(o.bindMatrix);
+  }
   async function shellOf(list, Rinv) {
-    const {THREE} = M, at = list.map(m => m.geometry.getAttribute('position')), mats = list.map(m => new THREE.Matrix4().multiplyMatrices(Rinv, m.matrixWorld));
+    const {THREE} = M, at = list.map(m => m.geometry.getAttribute('position')), mats = list.map(m => (m.geometry.getAttribute('position') ? spaceOf(m, Rinv) : new THREE.Matrix4()));   // EXTRAS: spaceOf
     if (at.some(a => !a)) throw abortErr();          // let go while the pieces were being compared: the next round has it
     const key = at.map((a, k) => `${aid(a)}:${mats[k].elements.map(x => x.toFixed(5)).join(',')}`).join('|'), made = at[0].sgShell ||= new Map();
     if (made.has(key)) return made.get(key);
@@ -1265,17 +1334,41 @@ export function create(ctx = {}) {
     const open = new Uint8Array(weld.size);
     for (const [k, c] of edges) if (c === 1) { open[Math.floor(k / 4194304)] = 1; open[k % 4194304] = 1; }
     for (let i = 0; i < n; i++) edge[i] = open[id[i]];
-    const S = {key, P, N, side, edge, id, cells, tris, ix: Uint32Array.from(ix), mark: new Int32Array(ix.length / 3).fill(-1), ray: 0};
+    const S = {key, wide: list.some(packed), P, N, side, edge, id, cells, tris, ix: Uint32Array.from(ix), mark: new Int32Array(ix.length / 3).fill(-1), ray: 0};
     if (made.size > 2) made.clear();
     made.set(key, S);
     return S;
   }
+  // EXTRAS: the files of other characters' clothes are made of larger triangles than the shops' are, and covered() looks for
+  // the outer piece's points: more of them, a good centimetre apart, or a shirt comes through the middle of every triangle
+  function denser(S) {
+    if (!S.wide || S.more) return S.more || S;
+    const {P, N, edge, ix} = S, Q = [], M3 = [], E = [], cells = new Map(), C = COVER.cell, n = P.length / 3;
+    for (const [k, l] of S.cells) cells.set(k, l.slice());
+    for (let t = 0; t < ix.length; t += 3) {
+      const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3, far = (i, j) => Math.hypot(P[i] - P[j], P[i + 1] - P[j + 1], P[i + 2] - P[j + 2]);
+      const k = Math.min(16, Math.ceil(Math.max(far(a, b), far(b, c), far(c, a)) / 0.012));
+      for (let i = 0; k > 1 && i <= k; i++) for (let j = 0; j <= k - i; j++) {
+        const u = i / k, v = j / k, w = 1 - u - v;
+        if (i === k || j === k || i + j === 0) continue;        // the corners are there already
+        const at = [0, 1, 2].map(e => P[a + e] * u + P[b + e] * v + P[c + e] * w), h = hk(Math.floor(at[0] / C), Math.floor(at[1] / C), Math.floor(at[2] / C));
+        let nor = [0, 1, 2].map(e => N[a + e] * u + N[b + e] * v + N[c + e] * w);
+        const len = Math.hypot(...nor) || 1;
+        nor = nor.map(x => x / len);
+        const border = (!i && edge[b / 3] && edge[c / 3]) || (!j && edge[a / 3] && edge[c / 3]) || (i + j === k && edge[a / 3] && edge[b / 3]);
+        let l = cells.get(h); if (!l) cells.set(h, l = []);
+        l.push(n + E.length); Q.push(...at); M3.push(...nor); E.push(border ? 1 : 0);
+      }
+    }
+    const join = (T, x, y) => { const z = new T(x.length + y.length); z.set(x); z.set(y, x.length); return z; };
+    return S.more = {...S, P: join(Float32Array, P, Q), N: join(Float32Array, N, M3), edge: join(Uint8Array, edge, E), cells};
+  }
   let byEdge = false;                                // the point covered() looked at last has an outer piece's edge near it
   function covered(S, x, y, z, nx, ny, nz) {
-    const C = COVER.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C), far = COVER.near * COVER.near;
+    const C = COVER.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C), w = S.wide ? 1.6 : 1, R = Math.ceil(w), far = (COVER.near * w) ** 2;   // EXTRAS: w, other characters' clothes stand off further
     let best = -1, d2 = far;
     byEdge = false;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) {
       const l = S.cells.get(hk(cx + i, cy + j, cz + k));
       if (l) for (const v of l) {
         const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2;
@@ -1286,7 +1379,7 @@ export function create(ctx = {}) {
     if (best < 0) return 0;
     if (S.edge[best]) return 2;
     const d = (x - S.P[best * 3]) * S.N[best * 3] + (y - S.P[best * 3 + 1]) * S.N[best * 3 + 1] + (z - S.P[best * 3 + 2]) * S.N[best * 3 + 2];
-    return d > -COVER.under && d2 - d * d < COVER.side * COVER.side ? 1 : 0;
+    return d > -COVER.under && d2 - d * d < (COVER.side * w) ** 2 ? 1 : 0;
   }
   // whether an outer piece's surface (not its edge) lies in front of or behind this point, further off than covered() looks
   function besideShell(S, x, y, z, side) {
@@ -1514,19 +1607,19 @@ export function create(ctx = {}) {
     const {THREE} = M, roots = new Set([...v.slots.values()].map(x => x.root));
     v.base.root.updateMatrixWorld(true);
     const Rinv = v.base.root.matrixWorld.clone().invert();
-    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({slot: x, layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), meshes: meshesUnder(x.root, roots)}));
+    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({slot: x, layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), meshes: meshesUnder(x.root, roots), kind: x.kind || {}}));
     const inner = [...pieces.map(pc => ({list: pc.meshes, layer: pc.layer, self: pc})), ...meshesUnder(v.base.root, roots).map(m => ({list: [m], layer: m.userData.sgLayer, self: null, body: true}))];
     const arms = armsOf(v.base), rounds = new Map();
     let changed = false;
     const put = (m, c, s = null) => { if (m.userData.sgCover !== c || (m.userData.sgShow || null) !== s) { m.userData.sgCover = c; m.userData.sgShow = s; changed = true; } };
     for (const it of inner) {
-      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer) && !(it.self && M.V.underLeg?.(pc.slot, it.self.slot, it.layer))).map(pc => pc.meshes.filter(m => m.visible !== false && !seeThrough(m))).filter(l => l.length) : [];
+      const outers = it.layer ? pieces.filter(pc => pc !== it.self && !(it.self?.kind.tie && pc.kind.part === 'top') && (pc.hides.includes(it.layer) || (pc.kind.apron && ['top', 'bottom', 'outer'].includes(it.self?.kind.part))) && !(it.self && M.V.underLeg?.(pc.slot, it.self.slot, it.layer))).map(pc => pc.meshes.filter(m => m.visible !== false && !seeThrough(m))).filter(l => l.length) : [];
       if (!outers.length || it.list.some(m => !m.geometry.getAttribute('normal'))) { for (const m of it.list) put(m, null); continue; }
       const key = `${it.list.map(m => `${aid(m.geometry.getAttribute('position'))}/${(m.userData.sgHide || []).join('')}`).join()}|${it.body ? 'b' : ''}|${outers.flat().map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}`;
       let done = coverCache.get(key);
       if (!done) {
         const shells = [];
-        for (const l of outers) { shells.push(await shellOf(l, Rinv)); if (run !== coverRun || v !== view) return; }
+        for (const l of outers) { shells.push(denser(await shellOf(l, Rinv))); if (run !== coverRun || v !== view) return; }
         // (all the meshes a piece comes in as one: a seam between two of them is no end of it)
         const G = await shellOf(it.list, Rinv), {P, N, ix} = G, n = P.length / 3, ins = it.body ? it.list[0].geometry.getAttribute('sginset') : null;
         if (run !== coverRun || v !== view) return;
@@ -1571,6 +1664,8 @@ export function create(ctx = {}) {
   // INSET for every layer of clothing over it, as the game's layer masks say (a piece covers another when it gives a
   // mask for that one's layer); the body by one more step where a piece covers its layer (not its hands and face)
   const INSET = 0.006, INSET_MAX = 0.015;
+  const OTHER_IN = 0.045, otherFile = id => { const u = itemOf(id)?.m3d?.web?.url || ''; return /[?&]src=lp&/.test(u) ? u : ''; };      // EXTRAS: see layering()
+  const isApron = id => /apron/.test(otherFile(id)), isOver = id => /apron|gilet|vest(?!i)|jacket|coat/.test(otherFile(id)), isTie = id => /neckweartie/.test(otherFile(id)), isSuit = id => itemOf(id)?.part === 'full' && /suit|overall/.test(otherFile(id)) && !/swim|wetsuit/.test(otherFile(id));
   const CLOTH = new Set(['top', 'bottom', 'full', 'outer']);
   // an accessory the size of a chest (a plate carrier, a backpack), not a watch or a pair of glasses
   const torso = new WeakMap();
@@ -1589,19 +1684,30 @@ export function create(ctx = {}) {
     if (live) earsUnder();
     const list = [], GEAR = 0.02;
     let gear = 0;
-    for (const [id, s] of v.slots) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({plain: want.some(p => p.id === id && p.plain), thin: M.D.thin(pieceOf(id)), top: itemOf(id)?.part === 'top', gear: itemOf(id)?.part === 'accessory' && onTorso(s.root), on: M.D.thin(pieceOf(id)) ? [] : BODY_UNDER[itemOf(id)?.part] || [], cut: itemOf(id)?.part === 'bottom' || /[?&]src=lp&/.test(itemOf(id)?.m3d?.web || '') ? OTHER_CUT : 0, layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
+    for (const [id, s] of v.slots) s.kind = {part: itemOf(id)?.part, apron: isApron(id), tie: isTie(id)};      // EXTRAS: for coverAll(), which comes after this
+    for (const [id, s] of v.slots) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({plain: want.some(p => p.id === id && p.plain), thin: M.D.thin(pieceOf(id)), top: itemOf(id)?.part === 'top', dress: ['top', 'bottom', 'outer'].includes(itemOf(id)?.part), gear: itemOf(id)?.part === 'accessory' && onTorso(s.root), on: M.D.thin(pieceOf(id)) ? [] : BODY_UNDER[itemOf(id)?.part] || [], cut: itemOf(id)?.part === 'bottom' || /[?&]src=lp&/.test(itemOf(id)?.m3d?.web || '') ? OTHER_CUT : 0, over: isOver(id), apron: isApron(id), tie: isTie(id), suit: isSuit(id), deep: 0, layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
     const covers = (a, layer) => a.hides.includes(layer);
     for (let n = 0; n < list.length; n++) {
       let moved = false;
       for (const a of list) for (const b of list) if (a !== b && ((a.plain && b.thin) || (covers(a, b.layer) && !(b.plain && a.thin))) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
       if (!moved) break;
     }
+    // EXTRAS: what is worn under another character's jacket, waistcoat or apron, or with their tie, was cut for another one: it
+    // may stand out of it by more than the few millimetres shop clothes do (an apron has no masks at all). So all the rest is
+    // drawn that much further back, in the same order among itself; a tie lies between the two
+    const over = list.some(a => a.over);
+    if (over || list.some(a => a.tie)) { for (const x of list) if (!x.over && (x.tie || !x.gear)) { x.deep = x.tie ? (over ? OTHER_IN - 0.005 : 0) : OTHER_IN + Math.min(INSET_MAX, x.up * INSET); if (x.tie) x.gear = false; } }
+    else if (list.some(a => a.suit)) for (const x of list) if (x.top) x.deep = OTHER_IN + Math.min(INSET_MAX, x.up * INSET);      // the shirt under an overall
     // a plate carrier, a bag: over the clothes though no mask says so, unless a piece covers it
     if (list.some(x => x.gear && !x.up)) gear = GEAR;
     // a corset is over a top only: pushed back as far, the skin would be behind the corset's own lining, and trousers
     // behind the skin
     const bodyGear = list.some(x => x.gear && !x.up && x.layer !== CORSET) ? GEAR : 0;
-    for (const x of list) x.U.sgInset.value = Math.min(INSET_MAX, x.up * INSET) + (x.gear ? 0 : x.top ? gear : bodyGear);
+    for (const x of list) x.U.sgInset.value = Math.max(x.deep, Math.min(INSET_MAX, x.up * INSET)) + (x.gear ? 0 : x.top ? gear : bodyGear);
+    const deepest = Math.max(0, ...list.map(x => x.deep));      // EXTRAS: the body stays behind them all
+    // EXTRAS: the head's own mesh goes down over the shoulders, where it came through a shirt beside its collar: its neck
+    // goes back by one step with the trunk (not the face: sginset)
+    const [trunk] = BODY_UNDER.top, [legs] = BODY_UNDER.bottom, neck = list.some(x => covers(x, trunk) || x.on.includes(trunk)) ? Math.max(INSET * 2, deepest && deepest + INSET) : 0;
     // the body: per mesh, one step under the deepest piece that covers its layer
     v.base.root.traverse(o => {
       if (!o.isMesh || !o.material) return;
@@ -1612,7 +1718,8 @@ export function create(ctx = {}) {
       // underwear only); skirts, trousers and what is cut for another character's body by more, as the body is fuller in places
       let cut = 0;
       for (const x of list) if (x.on.includes(layer)) { up = Math.max(up, x.up); cut = Math.max(cut, x.cut); }
-      for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = (up < 0 ? 0 : Math.max(cut, Math.min(INSET_MAX, (up + 1) * INSET) + 0.006)) + bodyGear; }
+      if (deepest) cut = Math.max(cut, deepest + 0.006);       // EXTRAS
+      for (const m of [].concat(o.material)) { const u = m.userData?.sgInset; if (u && !v.isSlotMesh(o)) u.value = (up < 0 ? (layer === trunk || layer === legs ? 0 : neck) : Math.max(cut, Math.min(INSET_MAX, (up + 1) * INSET) + 0.006)) + bodyGear; }
     });
   }
   // the colour a piece is dyed with. A few files say their colour is in the picture while there is none or it is plain white, and
@@ -1731,9 +1838,9 @@ export function create(ctx = {}) {
       if (by) r.matrix.premultiply(by);
       r.matrix.decompose(r.position, r.quaternion, r.scale);
       r.updateMatrixWorld(true);
-      if (strands) r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) { try { poseStrands(o); } catch (e) { emit('error', {module: NAME, code: 'hair-pose', detail: String(e?.message || e)}); } } });
+      if (strands) r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) { try { poseStrands(o); } catch (e) { emit('error', {module: NAME, code: 'hair-pose', quiet: true, detail: String(e?.message || e)}); } } });
     }
-    if (live) fall().catch(e => emit('error', {module: NAME, code: 'hair-fall', detail: String(e?.message || e)}));
+    if (live) fall().catch(e => emit('error', {module: NAME, code: 'hair-fall', quiet: true, detail: String(e?.message || e)}));
   }
   // EXTRAS: long hair falls over the body as it stands and what it wears (viewer-fit.js drape), a slice at a time
   let falling = 0, fallJob = 0, standing = null;
@@ -1948,13 +2055,20 @@ export function create(ctx = {}) {
     if (Number.isFinite(low)) { r.position.y += stance.floor + 0.002 - low; r.updateMatrixWorld(true); }
   }
   function setArmsOut(on) {
-    armsOut = !!on;
+    armsOut = !!on; armsLent = false;
     ctx.prefs?.set?.('armsOut', armsOut);
     syncBar();
     pose(true);
     afterChange();
     if (!cam.moved && base) camera(cam.preset, {instant: true});
     emit('announce', {text: armsOut ? 'Arms out, to check the fit' : 'Standing pose'});
+  }
+  // EXTRAS: the arms out only while a tattoo they'd hide is looked at; the player's own choice isn't touched
+  let armsLent = false;
+  function lendArms(on) {
+    if (on ? armsOut : !armsLent) return;
+    armsLent = armsOut = on;
+    syncBar(); pose(true); afterChange();
   }
   function emitProgress() { emit('viewer:progress', {loaded: progress.loaded, total: progress.total, hd: {...hd}}); hdBadge(); }
 
@@ -2024,7 +2138,7 @@ export function create(ctx = {}) {
       if (overBudget()) { hdJobs.delete(j.key); continue; }
       j.state = 'running'; hdRunning.add(j);
       hdOne(j, j.ctl.signal)
-        .catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'hd', detail: String(e?.message || e)}); })
+        .catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'hd', quiet: true, detail: String(e?.message || e)}); })
         .finally(() => {
           if (!hdRunning.delete(j)) return;       // cancelHd has already cleared the queue
           if (hdJobs.get(j.key) === j) j.state = 'done';
@@ -2197,7 +2311,7 @@ export function create(ctx = {}) {
     const it = itemOf(id), v = view;
     if (!it?.m3d?.web || !v?.renderer || !base) return;
     if ([...slots.values()].some(s => s.id === id)) { pv = {id, key: id, hidden: [], ctl, worn: true}; setRim(slots.get(id).uniforms, PREVIEW_RIM); pill(true); v.render(); return; }
-    const e = await template(M.S.tiersFor(srcOf(it.m3d), 'web')[0].src, 'web', {signal: ctl.signal, priority: -1, item: clothOf(it)});
+    const e = await template(M.S.tiersFor(srcOf(it.m3d), 'web')[0].src, 'web', {signal: ctl.signal, priority: -1, item: clothOf(it), ...lentTo(it)});
     if (ctl.signal.aborted || v !== view || pv?.ctl !== ctl) return;
     const U = M.L.pieceUniforms(M.THREE);
     U.sgFade.value = 0;
@@ -2251,10 +2365,20 @@ export function create(ctx = {}) {
 
   // ---- selection and visibility
   function setRim(U, rgb) { if (U) U.sgRim.value.setRGB(...(rgb || [0, 0, 0])); }
+  // EXTRAS: the rim says which piece is meant for a moment, then the clothes look as they are
+  let rimT = 0;
+  function dimRim(k) {
+    const on = k > 0.05;
+    for (const s of slots.values()) if (s.id === lit) setRim(s.uniforms, on ? ACCENT.map(x => x * k) : null);
+    if (on) rimT = setTimeout(dimRim, 60, k * 0.6); else lit = null;
+    view?.render();
+  }
   function highlight(id) {
     const next = id && [...slots.values()].some(s => s.id === id) ? id : null;
+    clearTimeout(rimT);
     for (const s of slots.values()) setRim(s.uniforms, s.id === next ? ACCENT : null);
     lit = next;
+    if (next) rimT = setTimeout(dimRim, 1500, 0.7);
     view?.render();
     return !!next;
   }
@@ -2303,7 +2427,9 @@ export function create(ctx = {}) {
     if (own.on === 'head') { const p = at('SKEL_Head'); if (p) { target.copy(p); target.y += 0.07; } }
     target.y += (own.up || 0) - tall * (bottom - top) / 2 / H;
     const cam3 = view.camera;
-    if (cam3.fov !== own.fov) { cam3.fov = own.fov; cam3.updateProjectionMatrix(); }
+    // right: pixels at the right side that something else takes (below 0: at the left side). The lens moves, not the camera, so the person still turns on the spot
+    const aside = (own.right || 0) / H * Math.tan(THREE.MathUtils.degToRad(own.fov) / 2) * cam3.getFilmWidth();
+    if (cam3.fov !== own.fov || cam3.filmOffset !== aside) { cam3.fov = own.fov; cam3.filmOffset = aside; cam3.updateProjectionMatrix(); }
     const dist = tall / 2 / Math.tan(THREE.MathUtils.degToRad(own.fov) / 2), a = THREE.MathUtils.degToRad(own.az || 0), e = THREE.MathUtils.degToRad(own.el || 0);
     return {target, dist, position: target.clone().add(new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(dist))};
   }
@@ -2377,8 +2503,8 @@ export function create(ctx = {}) {
     else if (k === 'ArrowDown') { if (view && base) { orbit(0, 0.12); view.controls.update(); view.render(); } }
     else if (k === '+' || k === '=') zoomBy(0.85);
     else if (k === '-' || k === '_') zoomBy(1 / 0.85);
-    else if (/^[1-7]$/.test(k)) camera(CAMERAS[Number(k) - 1]);
-    else if (k === 'r' || k === 'R') camera('reset');
+    else if (/^[1-7]$/.test(k)) { lookOver(); camera(CAMERAS[Number(k) - 1]); }
+    else if (k === 'r' || k === 'R') { lookOver(); camera('reset'); }
     else used = false;
     if (used) e.preventDefault();
   }
@@ -2413,6 +2539,63 @@ export function create(ctx = {}) {
     const d = Math.max(0.35, Math.max(size.y * 1.25 / 2 / tt, size.x * 1.25 / 2 / (tt * view.camera.aspect)));
     const dir = view.camera.position.clone().sub(view.controls.target).normalize();
     moveTo({target: centre, position: centre.clone().addScaledVector(dir, d)}, false);
+  }
+  // EXTRAS: a tattoo looked at (the list of tattoos, the outfit editor): it is on the skin at once, worn or not, and the
+  // camera goes to the side it is seen best from; look: false leaves it where it is. Where the arms are in the way they go
+  // out for the look. Without an id only the worn ones are there again, and the look is over.
+  // -> null: not known where it goes, or no body of the character's own there; else {covered: clothes lie over it}
+  async function tattoo(id, {look = true, instant = false, bar = false} = {}) {
+    shownInk = id && who ? {who, id} : null;
+    if (!bar) lookOver();
+    if (!base || C?.npc || !view?.renderer) return null;
+    await reInk(who);
+    const find = () => (id && shownInk?.id === id && base && view?.renderer && !C?.npc ? M.Tt.whereIs(M.THREE, view.base.root, bodyLayer, who, id) : null);
+    lendArms(false);
+    let at = find();
+    if (!at) return null;
+    const {THREE} = M;
+    if (look) {
+      const half = Math.tan(THREE.MathUtils.degToRad(view.camera.fov) / 2) * Math.min(1, view.camera.aspect), far = () => Math.max(0.45, at.size * 0.95 / half);
+      let side = M.Tt.sideOf(THREE, view.base.root, bodyLayer, at, far());
+      if (side.seen < 0.7 && !armsOut) { lendArms(true); at = find() || at; side = M.Tt.sideOf(THREE, view.base.root, bodyLayer, at, far()); }
+      cam.moved = true;
+      moveTo({target: at.at.clone(), position: at.at.clone().addScaledVector(side.dir, far())}, instant);
+    }
+    return {covered: underCloth(at)};
+  }
+  // do clothes lie over a tattoo? (its middle and both ends: a sleeve that stops half way still shows some). An arm hangs
+  // next to the clothes of the body, so only what is close to it counts
+  function underCloth(place) {
+    const {THREE} = M, over = [], far = place.arm ? 0.05 : 0.15;
+    for (const [k, s] of view.slots) if (!k.startsWith('base-') && s.root?.visible) s.root.traverse(o => { if (o.isMesh && o.visible) over.push(o); });
+    for (const o of over) if (o.isSkinnedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); o.boundingSphere.radius = Math.max(o.boundingSphere.radius, 1.5); }   // (the arms may have moved since)
+    return [place, ...place.ends].every(p => !p.bare || new THREE.Raycaster(p.at.clone().addScaledVector(p.out, far), p.out.clone().negate(), 0, far - 0.001).intersectObjects(over, false).length > 0);
+  }
+  let inkAt = '', inkRow = {key: '', ids: []};
+  // the bar of a look, in the place of the camera panel: the next one, and a line when there's something to say
+  function lookBar(on, text = dom.ink?.textContent || '') {
+    if (!dom.look) return;
+    dom.ink.textContent = text; dom.ink.hidden = !text;
+    dom.inkNext.hidden = inkRow.ids.length < 2;
+    dom.look.hidden = !on || !inkAt || (!text && dom.inkNext.hidden);
+  }
+  function lookOver() { inkAt = ''; lookBar(false, ''); lendArms(false); }
+  // the camera panel's own way to them: one worn tattoo after the other, the ones in sight first
+  async function nextInk() {
+    const all = inkNow(who).split(',').filter(Boolean), key = [who, inkNow(who), ...view.slots.keys()].join();
+    if (!all.length || !base || C?.npc) return;
+    if (inkRow.key !== key) {
+      lendArms(true);                                                        // (free of the hips; the look puts them where it needs them)
+      const under = new Set(all.filter(id => { const at = M.Tt.whereIs(M.THREE, view.base.root, bodyLayer, who, id); return !at || underCloth(at); }));
+      inkRow = {key, ids: [...all.filter(id => !under.has(id)), ...all.filter(id => under.has(id))]};
+    }
+    const id = inkRow.ids[(inkRow.ids.indexOf(inkAt) + 1) % inkRow.ids.length], r = await tattoo(id, {bar: true});
+    if (shownInk?.id !== id) return;
+    shownInk = null; inkAt = id;
+    const held = dom.camPop?.contains(document.activeElement);
+    camPop(false);
+    lookBar(true, r?.covered ? t('This tattoo is under the clothes.') : '');
+    if (held && !dom.inkNext.hidden) dom.inkNext.focus({preventScroll: true});
   }
 
   // ---- quality
@@ -2634,12 +2817,12 @@ export function create(ctx = {}) {
   function redraw() { still.go = false; view?.render(); }
 
   function dispose() {
-    disposed = true;
+    disposed = true; clearTimeout(rimT);
     for (const f of offs.splice(0)) { try { f(); } catch { /* gone */ } }
     teardown();
     queue?.dispose(); queue = null;
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {get live() { return live; }, mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, dye, prefetch, files, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
+  return {get live() { return live; }, mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, tattoo, tattoosChanged: () => (who ? reInk(who) : null), renderTo, stats, three, showLook, on, wear, dye, lend, prefetch, files, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
 }

@@ -691,12 +691,12 @@ class InTheBrowser(unittest.TestCase):
         for key, expanded in [('folded', False), ('restored', True)]:
             state = bar[key]
             self.assertEqual(state['expanded'], str(expanded).lower())
-            self.assertEqual(state['save'], expanded)
+            self.assertTrue(state['save'])          # EXTRAS: folded or not, Save stays in reach
             self.assertTrue(state['focused'])
             self.assertEqual(state['room'], state['height'])
         self.assertEqual(bar['value'], '90000')
         self.assertTrue(bar['review'])
-        self.assertFalse(bar['canFoldReview'])
+        self.assertTrue(bar['foldClosesReview'])    # EXTRAS: folding the bar closes an open review, the edit stays
 
     def test_no_errors(self):
         self.assertEqual(self.M['errors'], [])

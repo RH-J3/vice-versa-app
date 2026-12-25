@@ -326,6 +326,30 @@ Actions (`{type, who?, ...}`; `who` defaults to the store's):
 `untested {on}` (allowUntested: "Allow pieces with an untested way of wearing", per character), `acknowledge {on}`
 (acknowledgeUnverified: "Save this way of wearing anyway"). `stage()` passes the last two to `host.stageSlot` as its
 `opts`.
+Extras actions (Vice Versa only): `swap {id, to, state?}` (another colour or style in a worn piece's place, one undo
+step: what `to` can't be worn with comes off as with `wear`; the lock, the eye and a way of wearing `to` knows carry
+over; a picked card stays picked), `restore` (the outfit as the save has it), `load {outfit, keepPinned?}` (keepPinned,
+as `look:wear` asks: locked pieces stay, what of the look can't be worn with them stays off). A piece the engine's check
+refused whatever it is worn with (`unverified_garment` and the like) is `refused` from then on in this save.
+
+### worn.js (Extras, a private part of builder.js)
+The cards of what is worn. Imported by builder.js when it is mounted (a dynamic import; the strip stands as it was until
+then). Exports `NAME`, `MOODS`, `DOTS`, `rgbOf`, `nearest`, `create(ctx, b)` (`b`: builder's own helpers and its
+`apply`). Each card has its picture, name, kind and colour, "From your save" or "Changed", its garment's other colours as
+swatches, "Style 2 of 19" (the same category, kind, wardrobe slot and 3D part, in the nearest colour), lock (`pin`),
+heart, hide and take off, and the way back to what the save has there. Only pieces the save takes are offered. Three
+places: the dock at the side of the dressing room (desktop and compact with `.vv-room`; the shell gets
+`data-wdx-dock="true"`; Photo mode puts it away), a phone's or an upright tablet's strip with a sheet for the picked piece
+(`data-wdx-strip="true"`), and elsewhere builder's own strip with the new buttons in its details. `[data-wdx-wn]` buttons: colour, step, put-back, undo, restore, roll (`data-wdx-mood`), rolls,
+tab, body. A surprise the engine refuses a piece of is put right within its own undo step (`store.amend`).
+"Body shape" shows the page's own Body sliders card (`host.bodyShape(who)` -> `{html, on}` or null) with its own handlers
+and edits, and lays the amounts on the editor's body (`host.bodyPose(viewer, who, signal, redraw)` -> a function that
+answers a pose for `Viewer.setPose`): nothing is written here.
+What is worn is laid over the shaped body by **worn-wrap.js** (a dynamic import; no DOM, three.js as an argument):
+`createWrap(THREE, view)` -> `{lay(pose), clear(), ms}`. A garment seldom hangs on the bones the sliders move, so
+each of its points goes where the ten skin points nearest to it go (`nearSkin`, `moves`, `laid`); on a smaller body it
+hangs looser. It swaps the `position` attribute of a garment's geometry and puts the file's own back with `clear()`.
+`sane(pose, rest)` keeps the pose that is shown (never what is written) within what a body can be.
 
 ### looks.js (lane F)
 Exports `STYLE_TAGS` (everyday, street, smart, night, beach, sport, work, heist, biker, retro, dark, bright, story),
@@ -569,7 +593,7 @@ breaks a caller.
     "bus": {"lane": "H", "exports": ["NAME", "LANE", "EVENTS", "create"],
             "instance": ["on", "off", "once", "emit", "clear", "dispose"]},
     "store": {"lane": "E", "exports": ["NAME", "LANE", "WHO", "QUALITIES", "CAMERAS", "HISTORY_MAX", "DRAFT_KEY", "emptyOutfit", "piece", "initialState", "create"],
-              "instance": ["get", "set", "subscribe", "outfit", "commit", "seed", "undo", "redo", "canUndo", "canRedo", "history", "reset", "persist", "restore", "ext", "dispose"]},
+              "instance": ["get", "set", "subscribe", "outfit", "commit", "amend", "seed", "undo", "redo", "canUndo", "canRedo", "history", "reset", "persist", "restore", "ext", "dispose"]},
     "data": {"lane": "C", "exports": ["NAME", "LANE", "CATEGORIES", "FACETS", "SORTS", "create"],
              "instance": ["load", "ready", "query", "item", "group", "categories", "thumb", "storyLooks", "saveOutfits", "names", "info", "dispose"]},
     "viewer": {"lane": "A", "exports": ["NAME", "LANE", "CAMERAS", "AUTO_FRAME", "BUSY_DELAY", "PREFETCH_MAX", "dressPlan", "stillGone", "create"],
@@ -593,7 +617,8 @@ breaks a caller.
              "write:done", "share:open", "toast", "announce", "error"],
   "host": ["contract", "version", "demo", "file", "who", "api", "T", "esc", "lang", "experimental", "platform", "models3d", "loadModels3d",
            "viewerModule", "quality", "setQuality", "guard", "toast", "outfitEditor", "editorDraft", "stageSlot", "lastCheck", "outfitSlots", "lost",
-           "charLooks", "useCharLook", "goTo", "close", "npcLook", "pickModel", "wearNow", "wornNow", "takeEdit"],
+           "charLooks", "useCharLook", "goTo", "close", "npcLook", "pickModel", "wearNow", "wornNow",
+           "bodyShape", "bodyPose", "takeEdit"],
   "strings": ["Try the new Wardrobe (preview)",
               "An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.",
               "The new Wardrobe couldn’t load. Turn the preview off to use the Outfit editor.",
@@ -779,6 +804,12 @@ breaks a caller.
   beside the pieces), the Looks rail 208 to 264 px, the stage row `100dvh - 27.75rem`. On a phone the bar takes two
   rows (Quick mode as its icon, its words for screen readers). Lanes A, B, D, E and F's stylesheets were edited in
   this pass (viewer.css styling only). No new words.
+
+- Contract 1, Extras (additions only): worn.js (section 6), builder actions `swap`, `restore` and `load {keepPinned}`,
+  `store.amend(next, {who})` (the last step put right without a step of its own; false with nothing to undo or something to
+  redo), `looks.randomise({mood})` ('calm': quiet colours that go together, few extras; 'wild': any colour, more extras;
+  'colours': the same clothes in other colours; every mood keeps the locked pieces and takes only what the save takes),
+  host `bodyShape(who)` and `bodyPose(viewer, who, signal, redraw)`; worn-wrap.js, the clothes over the shaped body.
 
 ## 16. Switch-over plan (later; not done in the preview)
 

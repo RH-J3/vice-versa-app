@@ -52,7 +52,8 @@ export const LIMIT_MSG = Object.freeze({
 export const HEX8 = /^[0-9a-f]{8}$/;
 // npcpanelredesign-168: the same generous metric as the "Your wardrobe" grid (browse.js GRID), so the two tabs size
 // their tiles the same: ~2-3 across depending on width, a square studio thumbnail over two lines of text.
-const TILE_MIN = 112, TILE_GAP = 12, ROW_TEXT = 50, BUFFER = 2;     // grid metrics (a tile is square plus its text)
+const TILE_MIN = 112, TILE_GAP = 12, ROW_TEXT = 42, BUFFER = 2;     // grid metrics (a tile is square plus its text)
+const DOTS = 5, DOTS_TOUCH = 4, ROW_DOTS = 22, ROW_TOUCH = 44;                          // EXTRAS: and its colours' dots (one 44 px button on touch)
 const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const icon = (name, cls = '') => `<svg class="icon${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
@@ -74,7 +75,7 @@ export function catalogFrom(manifest, who, names) {
     const gn = typeof g.n === 'string' && g.n ? g.n : '';
     const nm = idx && idx[id] && typeof idx[id].name === 'string' && idx[id].name ? idx[id].name : '';
     out.push({id, who, slot: String(g.slot || ''), filter: filterOf(g.slot), body: g.body === true,
-      name: nm || gn || id, hasModel: !!(g.src && g.src.web)});
+      name: nm || gn || id, hasModel: !!(g.src && g.src.web), drawable: g.drawable && g.drawable !== id ? g.drawable : ''});
   }
   out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
   return out;
@@ -109,15 +110,62 @@ export function extrasFrom(pieces, who, names, have = new Set(), tr = s => s) {
     if (p.who !== who || have.has(id)) continue;
     const base = `${tr(p.noun)}${p.num ? ' ' + p.num : ''}`, nm = names?.[id]?.name;
     const shape = p.file ? `/api/extras/more/file?src=lp&p=${encodeURIComponent(`renders/${p.file[0] === 'c' ? 'clothing' : 'ped_part'}/${p.model}/model.thumb.webp`)}` : '';
-    out.push({id, who, slot: p.slot, filter: p.group, body: false, name: nm || (p.colour ? `${base} (${tr(p.colour)})` : base), hasModel: !!p.file, shape, hex: /^[0-9a-f]{6}$/.test(p.c1 || '') ? p.c1 : '', rare: true});
+    out.push({id, who, slot: p.slot, filter: p.group, body: false, name: nm || (p.colour ? `${base} (${tr(p.colour)})` : base), hasModel: !!p.file, shape, hex: /^[0-9a-f]{6}$/.test(p.c1 || '') ? p.c1 : '', rare: true, model: p.model, ...(nm ? {} : {look: tr(p.colour || '')})});
   }
   return out;
+}
+
+// ---- EXTRAS: the pieces sorted into kinds (kinds.js) and put together by garment, one tile each with its colours as dots.
+// K is kinds.js's table, H its colour helpers; without them (not read yet, or not there) every piece is its own garment
+// under the plain groups above.
+const COLOUR_OF = /^(.*\S)\s*\(([^()]*)\)$/;
+// pure: one catalogue entry with its place: {kind, group, key (one garment of one character), base, look (its colour in
+// words), hex, model (whose drawing it has)}; null for what stays out of the lists (no clothing, or nothing to wear)
+export function placed(e, K, H) {
+  const m = COLOUR_OF.exec(e.name || ''), base = m ? m[1] : e.name, look = e.look ?? (m && !/^(lucia|jason)$/i.test(m[2]) ? m[2] : '');
+  if (!K) return {...e, kind: null, group: e.filter, key: `${e.who}|${e.drawable || e.id}`, base, look, model: ''};
+  const at = e.model ? H.split(e.model) : null, own = at ? null : K.piece(e.id);
+  if (own?.type === '-' || (at && K.left(at)) || (!at && e.body)) return null;                // a head, hands, feet: no clothing
+  const type = at?.type || own?.type || '', num = at?.num || own?.num || '', body = at?.body || (e.who === 'jason' ? 'mr1' : 'fr1');
+  if (own && K.left({type, body, num})) return null;
+  if (!type && HEX8.test(e.name)) return null;                                             // nobody knows what it is
+  const kind = K.kindOf(type), cs = /^cs_/.test(e.model || '') ? 'cs_' : '';
+  return {...e, kind, group: kind.group, key: num ? `${e.who}|${cs}${type}_${num}` : `${e.who}|${e.drawable || e.id}`, base, look,
+    still: !e.rare && K.still(e.id), hex: e.hex || H.hexOfWords(look || base), model: e.model || (num ? `${type}_${body}_${num}` : '')};
+}
+// pure: the garments of placed entries, in the order of the kinds, then by name: {key, who, kind, group, base, ps: its
+// pieces from black to white and round the colours, first: the piece it is shown in until another is picked}
+// a colour a shape shows well in: neither nearly black nor nearly white, and a natural one (leather, sand, olive, denim)
+// before a vivid one
+const calm = (hex, vivid) => {
+  const n = parseInt(hex || '', 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255], hi = Math.max(r, g, b), l = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+  return n >= 0 && l > 0.17 && l < 0.92 && (vivid || (hi - Math.min(r, g, b)) / (hi || 1) <= (r >= g && g >= b ? 0.68 : 0.42));
+};
+export function garmentsOf(list, K, H) {
+  const by = new Map(), same = new Map();
+  for (const e of list) if (e.drawable && !e.key.endsWith(e.drawable)) same.set(`${e.who}|${e.drawable}`, e.key);     // its number is known from another colour
+  for (const e of list) { if (same.has(e.key)) e.key = same.get(e.key); const g = by.get(e.key); if (g) g.ps.push(e); else by.set(e.key, {key: e.key, who: e.who, kind: e.kind, group: e.group, ps: [e]}); }
+  const out = [...by.values()];
+  for (const g of out) {
+    const made = g.ps.find(p => p.rare);
+    g.base = (made || g.ps[0]).base;
+    // a plain noun takes the garment's own number ("Casual cap" of "Casual cap 3"); a name of its own stays
+    if (made && K) for (const p of g.ps) if (!p.rare && K.plain(p.base)) p.base = g.base;
+    const on = g.ps.filter(p => !p.still), ps = on.length ? on : g.ps;                    // one a save can wear first
+    g.first = ps.find(p => calm(p.hex)) || ps.find(p => calm(p.hex, true)) || ps[0];
+    if (g.ps.length > 1 && H) g.ps = g.ps.map(p => [H.hueKey(p.hex), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  }
+  const rank = g => (g.kind ? g.kind.i : SLOT_FILTERS.findIndex(([k]) => k === g.group));
+  const words = typeof Intl === 'undefined' ? null : new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
+  // (those no save can wear yet are the last of their kind)
+  return out.sort((a, b) => rank(a) - rank(b) || (a.first.still ? 1 : 0) - (b.first.still ? 1 : 0) || (words ? words.compare(a.base, b.base) : a.base < b.base ? -1 : 1) || (a.key < b.key ? -1 : 1));
 }
 
 export function create(ctx = {}) {
   const bus = ctx.bus, host = ctx.host || {};
   const esc = typeof ctx.esc === 'function' ? ctx.esc : escHtml;
-  const tr = (s, ...a) => (typeof ctx.t === 'function' ? ctx.t(s, ...a) : String(s).replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m));
+  // (the classic editor's own translator leaves {0} as it is)
+  const tr = (s, ...a) => String(typeof ctx.t === 'function' ? ctx.t(s, ...a) : s).replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m);
   const emit = (n, d) => { try { return bus?.emit(n, d); } catch { return 0; } };
   const search = () => (typeof window !== 'undefined' ? window.SGSearch : globalThis.SGSearch) || null;
   // onescroll-168: scroller is the panel root (.wdx-oc) itself, so the chrome and the tile grid scroll as ONE region
@@ -125,25 +173,34 @@ export function create(ctx = {}) {
   let el = null, box = null, scroller = null, gridBox = null, spaceEl = null, offs = [], active = false;
   let cat = {lucia: null, jason: null}, filter = 'all', charFilter = null, q = '', list = [], lay = null, raf = 0, previewId = null;
   let addHash = '', PIECES = null, askedPieces = false;
+  // EXTRAS: the kinds (kinds.js: K the table, H the module), where the list is (a group in filter, a kind, one garment's
+  // colours), the colour each tile shows, and whether everything the list is made of has been read
+  let K = null, H = null, kind = null, garment = '', gset = {lucia: null, jason: null}, kindsRead = false, listRead = false, rows = new Map(), wore = {};
+  const chosen = new Map(), looks = new Map();
+  const touch = () => { try { return matchMedia('(hover: none), (pointer: coarse)').matches; } catch { return false; } };
   // npcwearmerge-168: the NPC pieces the user has tapped on here, per character (a growing set). Reconciled against what
   // the builder actually has on, so a piece knocked off by a same-slot pick drops out of the set too.
   const picked = {lucia: new Set(), jason: new Set()};
 
-  const curWho = () => (typeof host.who === 'function' ? host.who() : 'lucia');
+  // whom the page dresses now: the Outfit editor's own store (the Lucia and Jason buttons over the 3D view change that
+  // one), else the page (the classic editor has no store). A tile says data-wdx-for and not data-wdx-who, which is the
+  // shell's own button: a tap on a piece would count as a change of character there and empty the search.
+  const curWho = () => ctx.store?.get?.()?.who || (typeof host.who === 'function' ? host.who() : 'lucia');
   function manifest() { try { return typeof host.models3d === 'function' ? (host.models3d() || {}).manifest || null : null; } catch { return null; } }
   function catalogue(who) {
     if (cat[who]) return cat[who];
     const m = manifest();
-    if (!m) return [];
-    const list = catalogFrom(m, who, NAMES).filter(e => !m.items[who][e.id].extra);
-    if (PIECES) list.push(...extrasFrom(PIECES, who, NAMES, new Set(list.map(e => e.id)), tr));
+    if (!m && !listRead) return [];
+    const items = m?.items?.[who] || {}, all = catalogFrom(m, who, NAMES).filter(e => !items[e.id].extra);
+    if (PIECES) all.push(...extrasFrom(PIECES, who, NAMES, new Set(all.map(e => e.id)), tr));
     else if (!askedPieces && typeof host.playerPieces === 'function') {
       askedPieces = true;
-      Promise.resolve(host.playerPieces()).then(p => { PIECES = p; cat = {lucia: null, jason: null}; if (active) draw(); }).catch(() => { askedPieces = false; });
+      Promise.resolve(host.playerPieces()).then(p => { PIECES = p; forget(); if (active) draw(); }).catch(() => { PIECES = new Map(); if (active) draw(); });
     }
-    cat[who] = list.sort((a, b) => !!b.rare - !!a.rare || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
-    return cat[who];
+    return (cat[who] = all.map(e => placed(e, K, H)).filter(Boolean));
   }
+  const garments = who => (gset[who] ||= garmentsOf(catalogue(who), K, H));
+  function forget() { cat = {lucia: null, jason: null}; gset = {lucia: null, jason: null}; }
   function drawable(id, who) {
     try { const m = manifest(); if (m && m.items && m.items[who] && m.items[who][id] && m.items[who][id].src && m.items[who][id].src.web) return true; } catch { /* none */ }
     try { if (ctx.data && ctx.data.item && ctx.data.item(id, who)) return true; } catch { /* none */ }
@@ -151,24 +208,60 @@ export function create(ctx = {}) {
   }
   function thumb(id, who) { try { return (ctx.data && ctx.data.thumb && ctx.data.thumb(id, who)) || null; } catch { return null; } }
 
-  // the pieces on view now: the character filter, the slot filter and the search, over the full catalogue
+  // the garments on view now: the character, where the list is, and the search over their names, kinds and colours
+  const scope = () => { const want = charFilter || curWho(); return want === 'both' ? [...garments('lucia'), ...garments('jason')] : garments(want); };
+  const inPlace = g => (kind ? g.kind === kind : filter === 'all' || g.group === filter);
+  const groupLabel = id => (K?.group(id)?.label) || (SLOT_FILTERS.find(([k]) => k === id) || [])[1] || '';
+  const twice = s => (s ? [s, tr(s)] : []);
+  function hay(g) {
+    if (!g.hay) { const S = search(); g.hay = S.prep([...new Set(g.ps.flatMap(p => [p.base, p.look]))].concat(twice(g.kind?.label), g.kind?.words || '', twice(groupLabel(g.group)))); }
+    return g.hay;
+  }
   function recompute() {
-    const want = charFilter || curWho();
-    let src = want === 'both' ? [...catalogue('lucia'), ...catalogue('jason')] : catalogue(want).slice();
-    if (filter !== 'all') src = src.filter(e => e.filter === filter);
-    const S = search(), compiled = q && S ? S.compile(q, {partial: true}) : null;
-    if (compiled) {
-      const label = f => (SLOT_FILTERS.find(([k]) => k === f) || [])[1] || '';
-      src = src.filter(e => compiled.test([e.name, e.id, label(e.filter), tr(label(e.filter))]));
+    let src = scope();
+    if (garment) { const g = src.find(x => x.key === garment); list = g ? g.ps.map(p => ({key: p.id, who: g.who, kind: g.kind, group: g.group, base: p.look || p.base, one: g, ps: [p], first: p})) : []; if (g) return; garment = ''; }
+    src = src.filter(inPlace);
+    const S = search(), c = q && S ? S.compile(q, {partial: true}) : null;
+    looks.clear();
+    if (c) {
+      const code = /^[0-9a-f]{4,8}$/i.test(q.trim()) ? q.trim().toLowerCase() : '', memo = new Map(), hits = [], meant = new Map();
+      // a kind one of the words names comes first ("boots": the boots, then a shirt with Booty on it)
+      const ws = q.trim().split(/\s+/).filter(w => w.length > 2).map(w => S.compile(w));
+      const named = k => { if (!k) return 0; if (!meant.has(k)) { const h = S.prep(twice(k.label)); meant.set(k, ws.some(w => w.test(h) >= 2) ? 1 : 0); } return meant.get(k); };
+      const say = p => { const w = p.rare ? p.look : `${p.base} ${p.look}`; if (!memo.has(w)) memo.set(w, w ? c.test(S.prep([w])) : 0); return memo.get(w); };
+      for (const g of src) {
+        const byCode = code && g.ps.find(p => p.id.startsWith(code)), n = byCode ? 9999 : c.test(hay(g));
+        if (!n) continue;
+        // the colour the words ask for, else the one it is shown in
+        let best = byCode || null, top = 0;
+        if (!best) for (const p of g.ps) { const x = say(p); if (x > top) { top = x; best = p; } }
+        if (best) looks.set(g.key, best.id);
+        hits.push([n, g, named(g.kind)]);
+      }
+      const whole = hits.some(x => x[0] >= 1000);          // the nearly fitting ones only when nothing fits
+      src = hits.filter(x => !whole || x[0] >= 1000).sort((a, b) => b[2] - a[2] || b[0] - a[0]).map(x => x[1]);
     }
     list = src;
   }
+  // how many pieces each group and kind has for the character on view
   function counts() {
-    const want = charFilter || curWho();
-    const src = want === 'both' ? [...catalogue('lucia'), ...catalogue('jason')] : catalogue(want);
-    const by = {all: src.length};
-    for (const e of src) by[e.filter] = (by[e.filter] || 0) + 1;
-    return by;
+    const by = {all: 0}, of = new Map(), worn = new Map(), stem = m => { const x = m && H ? H.split(m) : null; return x ? x.stem : ''; };
+    for (const g of scope()) {
+      by.all += g.ps.length; by[g.group] = (by[g.group] || 0) + g.ps.length;
+      if (!g.kind) continue;
+      of.set(g.kind, (of.get(g.kind) || 0) + g.ps.length);
+      if (!worn.has(g.kind)) worn.set(g.kind, {first: null, has: false});
+      const w = worn.get(g.kind); w.has ||= !!g.kind.cover && stem(g.first.model) === stem(g.kind.cover.model); w.first ||= K?.drawing(g.first.model) ? g.first : null;
+    }
+    // a kind's picture: the one picked for it. Only where a character has no such piece at all (no tool belt is made for
+    // Lucia, just the key chain and the pouch) it is one of theirs
+    const cover = k => { const w = k.id === 'tool-belts' && worn.get(k); return w && !w.has && w.first ? {model: w.first.model, hex: w.first.hex} : k.cover; };
+    return {by, of, cover};
+  }
+  // the piece a garment's tile shows: the one worn, the one the search asked for, the one picked, else its first
+  function shownOf(g) {
+    const on = wore[g.who], id = (on && g.ps.find(p => on.has(p.id))?.id) || looks.get(g.key) || chosen.get(g.key);
+    return (id && g.ps.find(p => p.id === id)) || g.first;
   }
 
   // ---- the windowed grid: only the rows in view are in the DOM, so thousands of tiles stay smooth ----
@@ -177,9 +270,9 @@ export function create(ctx = {}) {
     const w = (gridBox && gridBox.clientWidth) || (scroller && scroller.clientWidth) || 320;
     const cols = Math.max(2, Math.floor((w + TILE_GAP) / (TILE_MIN + TILE_GAP)));
     const tileW = Math.floor((w - (cols - 1) * TILE_GAP) / cols);
-    const rowH = tileW + ROW_TEXT + TILE_GAP;
-    const rows = Math.ceil(list.length / cols);
-    return {cols, tileW, rowH, rows, height: rows * rowH};
+    const rowH = tileW + ROW_TEXT + (garment ? 0 : touch() ? ROW_TOUCH : ROW_DOTS) + TILE_GAP;
+    const n = Math.ceil(list.length / cols);
+    return {cols, tileW, rowH, rows: n, height: n * rowH};
   }
   // npcthumbsheet-168: a sprite-sheet thumbnail (data.js thumbOf returns {sheet, x, y, w, h, sw, sh}) must be placed to
   // its single cell, exactly as browse.js's picHtml does, or background-size:cover showed the whole montage sheet in
@@ -191,68 +284,148 @@ export function create(ctx = {}) {
     const pos = `background-position: ${th.sw > th.w ? (th.x / (th.sw - th.w)) * 100 : 0}% ${th.sh > th.h ? (th.y / (th.sh - th.h)) * 100 : 0}%;`;
     return size + pos;
   }
-  function tileHtml(e) {
-    const th = e.hasModel ? thumb(e.id, e.who) : null;
-    const sprite = th && th.sheet ? spriteStyle(th) : '';
-    const pic = e.shape ? `<span class="wdx-oc-pic wdx-oc-shape"${e.hex ? ` style="--c:#${esc(e.hex)};--u:url(&quot;${esc(e.shape)}&quot;)"` : ''}><img src="${esc(e.shape)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256">${e.hex ? '<i></i>' : ''}</span>`
-      : th && th.url ? `<span class="wdx-oc-pic"><img src="${esc(th.url)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256"></span>`
-      : sprite ? `<span class="wdx-oc-pic"><span class="wdx-oc-cell" style="background-image: url(&quot;${esc(th.sheet)}&quot;); ${sprite}"></span></span>`
-        : `<span class="wdx-oc-pic wdx-is-ph">${icon(e.hasModel ? 'cube' : 'eyeoff', 'wdx-oc-ic')}</span>`;
-    const no3d = e.hasModel ? '' : `<span class="wdx-oc-pill">${icon('eyeoff')}<span>No 3D</span></span>`;
-    return `<button type="button" class="wdx-oc-tile${previewId === e.id ? ' wdx-is-preview' : ''}" role="gridcell" data-wdx-oc-try data-wdx-id="${esc(e.id)}" data-wdx-who="${esc(e.who)}" title="${esc(tr('Try on'))}: ${esc(e.name)}" data-no-i18n>
-      <span class="wdx-oc-picwrap">${pic}<span class="wdx-oc-badges">${no3d}</span></span>
-      <span class="wdx-oc-txt"><span class="wdx-oc-name" data-no-i18n>${esc(e.name)}</span><span class="wdx-oc-hash" data-no-i18n>${esc(e.id)}</span></span>
-      <span class="wdx-oc-limit" data-wdx-oc-limit hidden></span>
-    </button>`;
+  // EXTRAS: a drawing of ui/art/gear/ in a piece's colour: one element, its colour under the grey picture, cut out by it
+  function inkHtml(model, hex) {
+    const st = K ? H.inkStyle(model, hex) : '';
+    return st ? `<span class="wdx-oc-ink" style="${esc(st)}"></span>` : '';
+  }
+  function picHtml(e) {
+    const th = !e.rare && e.hasModel ? thumb(e.id, e.who) : null, sprite = th && th.sheet ? spriteStyle(th) : '';
+    if (th && th.url) return `<span class="wdx-oc-pic"><img src="${esc(th.url)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256"></span>`;
+    if (sprite) return `<span class="wdx-oc-pic"><span class="wdx-oc-cell" style="background-image: url(&quot;${esc(th.sheet)}&quot;); ${sprite}"></span></span>`;
+    const ink = inkHtml(e.model, e.hex);
+    if (ink) return `<span class="wdx-oc-pic">${ink}</span>`;
+    if (e.shape) return `<span class="wdx-oc-pic wdx-oc-shape"${e.hex ? ` style="--c:#${esc(e.hex)};--u:url(&quot;${esc(e.shape)}&quot;)"` : ''}><img src="${esc(e.shape)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256">${e.hex ? '<i></i>' : ''}</span>`;
+    return `<span class="wdx-oc-pic wdx-is-ph">${icon(e.hasModel ? 'cube' : 'eyeoff', 'wdx-oc-ic')}${e.hasModel ? '' : `<span class="wdx-oc-ph">${esc(tr('No 3D preview yet'))}</span>`}</span>`;
+  }
+  const dot = (p, cur, tag, at = '') => `<${tag} class="wdx-oc-dot${p === cur ? ' wdx-is-on' : ''}"${at}${p.hex ? ` style="--c: #${esc(p.hex)}"` : ''}></${tag}>`;
+  function dotsHtml(g, cur) {
+    if (g.one || g.ps.length < 2) return '';
+    // near the one shown, so that stepping through them moves the dots along
+    const fit = touch() ? DOTS_TOUCH : DOTS, n = g.ps.length, k = g.ps.indexOf(cur), from = n > fit ? Math.min(Math.max(0, k - 2), n - fit) : 0, some = g.ps.slice(from, from + fit), nx = g.ps[(k + 1) % n];
+    const all = n > fit ? `<button type="button" class="wdx-oc-more" data-wdx-oc-all aria-label="${esc(tr('{0} colours', n))}" title="${esc(tr('{0} colours', n))}" data-no-i18n>+${n - fit}</button>` : '';
+    if (touch()) return `<span class="wdx-oc-dots"><button type="button" class="wdx-oc-next" data-wdx-oc-next aria-label="${esc(tr('Next colour'))}: ${esc(nx.look || nx.base)}" data-no-i18n>${some.map(p => dot(p, cur, 'span')).join('')}</button>${all}</span>`;
+    return `<span class="wdx-oc-dots" role="group" aria-label="${esc(tr('Colours'))}">${some.map(p => dot(p, cur, 'button', ` type="button" data-wdx-oc-dot="${esc(p.id)}" aria-pressed="${p === cur}" aria-label="${esc(p.look || p.base)}" title="${esc(p.look || p.base)}" data-no-i18n`)).join('')}${all}</span>`;
+  }
+  const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : '');
+  function tileHtml(g, i) {
+    const e = shownOf(g), one = !!g.one, name = one ? cap(e.look) || e.base : e.base, sub = one ? e.id : cap(e.look);
+    return `<div class="wdx-oc-tile${previewId === e.id ? ' wdx-is-preview' : ''}" role="gridcell" data-wdx-oc-i="${i}">
+      <button type="button" class="wdx-oc-b" data-wdx-oc-try data-wdx-id="${esc(e.id)}" data-wdx-for="${esc(e.who)}" title="${esc(tr('Try on'))}: ${esc([e.base, e.look].filter(Boolean).join(', '))} (${esc(e.id)})" data-no-i18n>
+        <span class="wdx-oc-picwrap">${picHtml(e)}${e.still ? `<span class="wdx-oc-still">${esc(tr('3D only'))}</span>` : ''}<span class="wdx-oc-limit" data-wdx-oc-limit hidden></span></span>
+        <span class="wdx-oc-txt"><span class="wdx-oc-name${sub ? '' : ' wdx-is-long'}">${esc(name)}</span>${sub ? `<span class="wdx-oc-look">${esc(sub)}</span>` : ''}</span>
+      </button>${dotsHtml(g, e)}
+    </div>`;
   }
   // onescroll-168: the grid is virtualised against the OUTER panel scroller (.wdx-oc), not a dedicated scroll box. The
   // window of visible rows is worked out from how far the grid's own top has passed the top of the panel's viewport
   // (live rects, so the chrome's height above the grid is accounted for automatically), and the panel's visible height.
   // So only the rows on screen are ever in the DOM even though the chrome and the grid share one smooth scroll.
-  function paint() {
+  function paint(fresh) {
     if (!spaceEl || !scroller || typeof document === 'undefined') return;
+    const was = lay;
     lay = metrics();
     spaceEl.style.blockSize = lay.height + 'px';
+    if (fresh || !was || was.cols !== lay.cols || was.rowH !== lay.rowH) { for (const r of rows.values()) r.remove(); rows.clear(); }
+    if (fresh) wore = {lucia: new Set(wornKits('lucia').map(k => k[0])), jason: new Set(wornKits('jason').map(k => k[0]))};
     const sTop = scroller.getBoundingClientRect().top, gTop = spaceEl.getBoundingClientRect().top;
     const above = Math.max(0, sTop - gTop), h = scroller.clientHeight || 600;
     const first = Math.max(0, Math.floor(above / lay.rowH) - BUFFER);
     const last = Math.min(lay.rows - 1, Math.ceil((above + h) / lay.rowH) + BUFFER);
-    let html = '';
+    // a row that stays in view keeps its element (its pictures don't load again); the rest go
+    let made = false;
+    for (const [r, x] of rows) if (r < first || r > last) { x.remove(); rows.delete(r); }
     for (let r = first; r <= last; r++) {
-      html += `<div class="wdx-oc-row" role="row" style="transform: translateY(${r * lay.rowH}px); block-size: ${lay.rowH - TILE_GAP}px; --wdx-oc-cols: ${lay.cols};">`;
-      for (let c = 0; c < lay.cols; c++) { const i = r * lay.cols + c; if (i < list.length) html += tileHtml(list[i]); }
-      html += '</div>';
+      if (rows.has(r)) continue;
+      const x = document.createElement('div');
+      x.className = 'wdx-oc-row'; x.setAttribute('role', 'row');
+      x.style.cssText = `transform: translateY(${r * lay.rowH}px); block-size: ${lay.rowH - TILE_GAP}px; --wdx-oc-cols: ${lay.cols};`;
+      let html = '';
+      for (let c = 0; c < lay.cols; c++) { const i = r * lay.cols + c; if (i < list.length) html += tileHtml(list[i], i); }
+      x.innerHTML = html;
+      spaceEl.append(x); rows.set(r, x); made = true;
     }
-    spaceEl.innerHTML = html;
+    if (made) markWorn();
+  }
+  // one tile again (another colour of it), where it is
+  function again(i) {
+    const t = spaceEl?.querySelector(`[data-wdx-oc-i="${i}"]`);
+    if (!t || !list[i]) return;
+    const box2 = document.createElement('div'), had = document.activeElement && t.contains(document.activeElement) ? document.activeElement : null;
+    const keep = had?.hasAttribute('data-wdx-oc-next') ? '[data-wdx-oc-next]' : had?.dataset?.wdxOcDot ? `[data-wdx-oc-dot="${had.dataset.wdxOcDot}"]` : had ? '[data-wdx-oc-try]' : '';
+    box2.innerHTML = tileHtml(list[i], i);
+    const n = box2.firstElementChild;
+    t.replaceWith(n);
+    if (keep) n.querySelector(keep)?.focus({preventScroll: true});
     markWorn();
   }
   function schedule() { if (raf || typeof requestAnimationFrame === 'undefined') return; raf = requestAnimationFrame(() => { raf = 0; paint(); }); }
-  // onescroll-168: on a category/character/search change, scroll the panel so the first results sit at the top of the
-  // view (the category cards stay just above), instead of leaving the user stranded deep in the old, longer list.
+  // onescroll-168: on a category/character/search change, scroll the panel so the place picked and its first pieces sit at
+  // the top of the view, instead of leaving the user stranded deep in the old, longer list.
   function toResults() {
-    if (!scroller || !spaceEl) return;
-    const gTopContent = spaceEl.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-    scroller.scrollTop = Math.max(0, gTopContent - 8);
+    const nav = box && box.querySelector('[data-wdx-oc-nav]');
+    if (!scroller || !nav) return;
+    const crumb = box.querySelector('[data-wdx-oc-crumb]'), over = crumb && !crumb.hidden ? crumb.offsetHeight + 12 : 0;
+    const top = nav.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - over;
+    if (scroller.scrollTop > top || filter !== 'all' || q) scroller.scrollTop = Math.max(0, top);
   }
+  const ready = () => kindsRead && (!!manifest() || listRead) && (!!PIECES || typeof host.playerPieces !== 'function');
   function draw() {
     if (!box) return;
-    drawFilters();
-    recompute();
-    const empty = box.querySelector('[data-wdx-oc-empty]'), loading = box.querySelector('[data-wdx-oc-loading]');
-    const ready = !!manifest();
-    if (loading) loading.hidden = ready;
-    if (empty) empty.hidden = !(ready && !list.length);
+    const loading = box.querySelector('[data-wdx-oc-loading]'), empty = box.querySelector('[data-wdx-oc-empty]'), ok = ready();
+    if (kindsRead && (manifest() || listRead)) garments(curWho());        // asks for the table of pieces too
+    if (loading) loading.hidden = ok;
+    if (!ok) list = []; else { drawPlace(); recompute(); }
+    drawChars();
+    if (ok) drawSection();
+    if (empty) empty.hidden = !(ok && !list.length);
     syncWear();
-    paint();
+    paint(true);
   }
-  function drawFilters() {
-    const by = counts(), fbar = box.querySelector('[data-wdx-oc-filters]');
-    if (fbar) fbar.innerHTML = SLOT_FILTERS.filter(([k]) => k === 'all' || by[k]).map(([k, label, ic]) =>
-      `<button type="button" class="wdx-oc-chip${filter === k ? ' wdx-is-on' : ''}" data-wdx-oc-filter="${k}" aria-pressed="${filter === k}">${icon(ic)}<span>${esc(tr(label))}</span><span class="wdx-oc-n" data-no-i18n>${by[k] || 0}</span></button>`).join('');
+  // the character's button on
+  function drawChars() {
     const cbar = box.querySelector('[data-wdx-oc-chars]'), want = charFilter || curWho();
     if (cbar) for (const b of cbar.querySelectorAll('[data-wdx-oc-char]')) {
       const on = b.dataset.wdxOcChar === want; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('wdx-is-on', on);
     }
+  }
+  // EXTRAS: where the list is. At the start every group is a tile with its own picture and how many pieces it has; in a
+  // group its kinds are; in a kind (or in one garment's colours) a line says where you are, with a way back that stays in view
+  const card = (attr, label, n, cover, ic, on = false) => {
+    const ink = cover ? inkHtml(cover.model, cover.hex) : '';
+    return `<button type="button" class="wdx-oc-card${on ? ' wdx-is-on' : ''}" ${attr}><span class="wdx-oc-cardpic">${ink || icon(ic)}</span><span class="wdx-oc-cardname">${esc(tr(label))}</span><span class="wdx-oc-n" data-no-i18n>${n.toLocaleString()}</span></button>`;
+  };
+  function kindsOf(id) { return K ? K.kinds.filter(k => k.group === id) : []; }
+  function drawPlace() {
+    const nav = box.querySelector('[data-wdx-oc-filters]'), crumb = box.querySelector('[data-wdx-oc-crumb]'), {by, of, cover: own} = counts(), S = search();
+    const groups = (K ? K.groups.map(g => [g.id, g.label, g.icon, g.cover]) : SLOT_FILTERS.filter(([k]) => k !== 'all')).filter(([k]) => by[k]);
+    const g = garment ? scope().find(x => x.key === garment) : null;
+    const here = g ? [kind ? kind.label : groupLabel(filter) || 'All', g.base, g.ps.length, true] : kind ? [groupLabel(filter), kind.label, of.get(kind) || 0] : filter !== 'all' ? ['All', groupLabel(filter), by[filter] || 0] : null;
+    if (crumb) {
+      crumb.hidden = !here;
+      if (here) crumb.innerHTML = `<button type="button" class="wdx-oc-back" data-wdx-oc-back aria-label="${esc(tr('Back to {0}', tr(here[0])))}">${icon('chevron-down')}<span>${esc(tr(here[0]))}</span></button>
+        <strong class="wdx-oc-here"${here[3] ? ' data-no-i18n' : ''}>${esc(here[3] ? here[1] : tr(here[1]))}</strong><span class="wdx-oc-n">${esc(tr(here[3] ? '{0} colours' : '{0} pieces', here[2].toLocaleString()))}</span>`;
+    }
+    let html = '';
+    if (!g && !kind) {
+      const c = q && S ? S.compile(q) : null;
+      if (c && K) {
+        const hit = K.kinds.filter(k => of.get(k) && (filter === 'all' || k.group === filter)).map(k => [c.test([...twice(k.label), k.words]), k]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).slice(0, 8);
+        html = hit.map(([, k]) => card(`data-wdx-oc-kind="${esc(k.id)}"`, k.label, of.get(k), own(k), K.group(k.group)?.icon || 'bag')).join('');
+      } else if (!c && filter === 'all') html = groups.map(([k, label, ic, cover]) => card(`data-wdx-oc-filter="${esc(k)}"`, label, by[k], cover, ic)).join('');
+      else if (!c) html = kindsOf(filter).filter(k => of.get(k)).map(k => card(`data-wdx-oc-kind="${esc(k.id)}"`, k.label, of.get(k), own(k), K.group(k.group)?.icon || 'bag')).join('');
+    }
+    if (nav) { nav.innerHTML = html; nav.hidden = !html; }
+    const i = box.querySelector('[data-wdx-oc-q]');
+    if (i) i.placeholder = here && !g ? tr('Search in {0}', tr(here[1])) : tr('Search every piece');
+  }
+  // the line above the pieces: what they are, and the way out of a search that only looked in one place
+  function drawSection() {
+    const el2 = box.querySelector('[data-wdx-oc-sect]');
+    if (!el2) return;
+    const n = list.reduce((a, g) => a + g.ps.length, 0), wide = q && (filter !== 'all' || kind) && !garment;
+    el2.innerHTML = `<span>${esc(garment ? '' : q ? tr('{0} pieces match', n.toLocaleString()) : filter === 'all' ? tr('All pieces') : '')}</span>${wide ? `<button type="button" class="btn small" data-wdx-oc-wide>${esc(tr('Search everything'))}</button>` : ''}`;
+    el2.hidden = garment ? true : !(q || filter === 'all');
   }
 
   // reflect the builder's outcome for pieces on view: a refused or experimental tried-on piece shows its honest line
@@ -260,9 +433,9 @@ export function create(ctx = {}) {
     if (!box) return;
     if (typeof host.wearOutfitCheck === 'function') {          // worn now, not in a saved slot: the engine's reasons
       for (const t of box.querySelectorAll('[data-wdx-oc-try]')) {
-        const id = t.dataset.wdxId, w = t.dataset.wdxWho, limit = t.querySelector('[data-wdx-oc-limit]'), on = picked[w]?.has(id);
+        const id = t.dataset.wdxId, w = t.dataset.wdxFor, limit = t.querySelector('[data-wdx-oc-limit]'), on = picked[w]?.has(id);
         const why = (answer[w]?.left || []).find(x => x[0] === id)?.[1];
-        t.classList.toggle('wdx-is-on', !!on);
+        (t.closest('.wdx-oc-tile') || t).classList.toggle('wdx-is-on', !!on);
         if (limit) { limit.hidden = !(on && why); limit.textContent = on && why ? tr(LEFT[why] || 'it can’t go on') : ''; }
       }
       return;
@@ -271,7 +444,7 @@ export function create(ctx = {}) {
     const codes = {};
     try { for (const w of ['lucia', 'jason']) for (const b of (ctx.builder.blockers ? ctx.builder.blockers(w) : []) || []) for (const id of (b.ids || [])) codes[id] = b.code; } catch { /* none */ }
     for (const t of box.querySelectorAll('[data-wdx-oc-try]')) {
-      const id = t.dataset.wdxId, w = t.dataset.wdxWho, limit = t.querySelector('[data-wdx-oc-limit]');
+      const id = t.dataset.wdxId, w = t.dataset.wdxFor, limit = t.querySelector('[data-wdx-oc-limit]');
       let st = 'unknown';
       try { st = ctx.builder.status(id, w) || 'unknown'; } catch { st = 'unknown'; }
       const code = codes[id], msg = code && LIMIT_MSG[code] ? tr(LIMIT_MSG[code]) : (st === 'refused' ? tr('This one can’t be written to your save.') : '');
@@ -318,11 +491,11 @@ export function create(ctx = {}) {
   function drawWear() {
     const tray = box && box.querySelector('[data-wdx-oc-wear]');
     if (!tray) return;
-    if (typeof host.wearOutfitCheck !== 'function') { tray.hidden = true; return; }
-    const who = charFilter && charFilter !== 'both' ? charFilter : curWho(), a = answer[who], name = NAME_OF[who];
-    tray.hidden = false;
+    const who = charFilter && charFilter !== 'both' ? charFilter : curWho(), a = answer[who], name = NAME_OF[who], lead = box.querySelector('[data-wdx-oc-lead]');
+    if (lead) lead.textContent = tr('Tap a piece to put it on {0}', name);
+    tray.hidden = !a || typeof host.wearOutfitCheck !== 'function';
+    if (tray.hidden) return;
     tray.dataset.wdxTone = a && (a.error || a.left?.length) ? 'warn' : 'info';
-    if (!a) { tray.innerHTML = `<p class="wdx-oc-wear-h">${icon('user')}<span>${esc(tr('Tap a piece to put it on {0}', name))}</span></p>`; return; }
     if (a.error) { tray.innerHTML = `<p class="wdx-oc-wear-h">${icon('sign-caution')}<span>${esc(tr('This outfit can’t be put on in this save.'))}</span></p>`; return; }
     const rare = a.drawn?.length || 0;
     tray.innerHTML = `<p class="wdx-oc-wear-h">${icon('check')}<span>${esc(tr('{0} wears these {1} pieces when you save', name, a.go))}</span></p>
@@ -337,7 +510,7 @@ export function create(ctx = {}) {
   }
   // whether a garment carries its own body skin or dresses the whole ped (skinOrFull), from the live manifest item
   function skinFull(id, who) { try { const m = manifest(); return skinOrFull(m && m.items && m.items[who] ? m.items[who][id] : null); } catch { return false; } }
-  async function tryOn(id, who) {
+  async function tryOn(id, who, keep = false) {
     if (!HEX8.test(id || '')) return;
     if (who && who !== 'both') await ensureWho(who);
     const w = who && who !== 'both' ? who : curWho();
@@ -351,6 +524,7 @@ export function create(ctx = {}) {
     // shrinks with the taps; syncWear (on the builder's outfit:change) then stages and reports it.
     try { await host.needPieces?.(w, [id]); } catch { /* the 3D view goes without it */ }     // what it takes the place of is known then
     const onNow = wornKits(w).some(k => k[0] === id), rare = PIECES?.get(id)?.who === w;
+    if (onNow && keep) return;
     if (!picked[w]) picked[w] = new Set();
     if (onNow) picked[w].delete(id); else picked[w].add(id);
     emit('item:try', {id, who: w, force: true, skin: !rare && skinFull(id, w), off: onNow && typeof host.wearOutfitCheck === 'function'});
@@ -377,21 +551,57 @@ export function create(ctx = {}) {
   }
 
   function onClick(e) {
-    const f = e.target.closest && e.target.closest('[data-wdx-oc-filter]');
-    if (f) { filter = f.dataset.wdxOcFilter; draw(); toResults(); return; }
-    const c = e.target.closest && e.target.closest('[data-wdx-oc-char]');
-    if (c) { charFilter = c.dataset.wdxOcChar; const w = charFilter; if (w !== 'both') ensureWho(w).then(() => { cat = {lucia: null, jason: null}; draw(); toResults(); }); else { draw(); toResults(); } return; }
-    if (e.target.closest && e.target.closest('[data-wdx-oc-qclear]')) { q = ''; const i = box.querySelector('[data-wdx-oc-q]'); if (i) i.value = ''; box.querySelector('[data-wdx-oc-qx]').hidden = true; draw(); return; }
-    if (e.target.closest && e.target.closest('[data-wdx-oc-addtry]')) { if (HEX8.test(addHash)) tryOn(addHash, curWho()); return; }
-    const t = e.target.closest && e.target.closest('[data-wdx-oc-try]');
-    if (t) { tryOn(t.dataset.wdxId, t.dataset.wdxWho); }
+    const at = s => e.target.closest?.(s);
+    const f = at('[data-wdx-oc-filter]');
+    if (f) { go({filter: f.dataset.wdxOcFilter}); return; }
+    const kn = at('[data-wdx-oc-kind]');
+    if (kn && K) { const k = K.byId.get(kn.dataset.wdxOcKind); if (k) { clearQ(); go({filter: k.group, kind: k}); } return; }
+    if (at('[data-wdx-oc-back]')) { back(); return; }
+    if (at('[data-wdx-oc-wide]')) { go({}, true); return; }
+    const c = at('[data-wdx-oc-char]');
+    if (c) { charFilter = c.dataset.wdxOcChar; const w = charFilter; garment = ''; if (w !== 'both') ensureWho(w).then(() => { draw(); toResults(); }); else { draw(); toResults(); } return; }
+    if (at('[data-wdx-oc-qclear]') || at('[data-wdx-oc-qx]')) { clearQ(); draw(); return; }
+    if (at('[data-wdx-oc-addtry]')) { if (HEX8.test(addHash)) tryOn(addHash, curWho()); return; }
+    const cell = at('[data-wdx-oc-i]'), i = cell ? Number(cell.dataset.wdxOcI) : -1, g = list[i];
+    if (at('[data-wdx-oc-all]') && g) { came = scroller.scrollTop; go({filter, kind, garment: g.key}, true); return; }
+    const d = at('[data-wdx-oc-dot]'), nx = at('[data-wdx-oc-next]');
+    if ((d || nx) && g) {
+      const cur = shownOf(g), id = d ? d.dataset.wdxOcDot : g.ps[(g.ps.indexOf(cur) + 1) % g.ps.length].id;
+      chosen.set(g.key, id); looks.delete(g.key); wore[g.who]?.clear();
+      again(i); tryOn(id, g.who, true); return;
+    }
+    const t = at('[data-wdx-oc-try]');
+    if (t) tryOn(t.dataset.wdxId, t.dataset.wdxFor);
   }
+  // to a group, a kind or one garment's colours; back goes one step up, to where the list was
+  let came = 0, seen = null;
+  function go(to, keepQ = false) {
+    if (!keepQ) clearQ();
+    filter = to.filter || 'all'; kind = to.kind || null; garment = to.garment || '';
+    previewOff(); draw(); toResults();
+  }
+  function back() {
+    const y = garment ? came : 0;
+    if (garment) garment = ''; else if (kind) kind = null; else filter = 'all';
+    previewOff(); draw();
+    if (y) scroller.scrollTop = y; else if (filter === 'all') scroller.scrollTop = 0; else toResults();
+  }
+  function clearQ() { q = ''; const i = box?.querySelector('[data-wdx-oc-q]'), x = box?.querySelector('[data-wdx-oc-qx]'); if (i) i.value = ''; if (x) x.hidden = true; }
+  let typing = 0;
   function onInput(e) {
-    if (e.target.matches && e.target.matches('[data-wdx-oc-q]')) { q = e.target.value || ''; box.querySelector('[data-wdx-oc-qx]').hidden = !q; draw(); return; }
+    if (e.target.matches && e.target.matches('[data-wdx-oc-q]')) {
+      q = e.target.value || ''; garment = ''; box.querySelector('[data-wdx-oc-qx]').hidden = !q;
+      clearTimeout(typing); typing = setTimeout(draw, 90); return;
+    }
     if (e.target.matches && e.target.matches('[data-wdx-oc-add]')) { setAdd(e.target.value); }
   }
-  function onOver(e) { const t = e.target.closest && e.target.closest('[data-wdx-oc-try]'); if (t) previewOn(t.dataset.wdxId, t.dataset.wdxWho); }
-  function onOut(e) { const t = e.target.closest && e.target.closest('[data-wdx-oc-try]'); if (t && previewId === t.dataset.wdxId) previewOff(t.dataset.wdxId); }
+  // the piece under the pointer: a tile's, or the colour a dot stands for
+  function under(e) {
+    const d = e.target.closest?.('[data-wdx-oc-dot]'), t = e.target.closest?.('[data-wdx-oc-i]')?.querySelector('[data-wdx-oc-try]');
+    return t && (d || e.target.closest('[data-wdx-oc-try]')) ? {id: d ? d.dataset.wdxOcDot : t.dataset.wdxId, who: t.dataset.wdxFor} : null;
+  }
+  function onOver(e) { const x = under(e); if (x && e.pointerType !== 'touch') previewOn(x.id, x.who); }
+  function onOut(e) { const x = under(e); if (x && previewId === x.id) previewOff(x.id); }
 
   function mount(hostEl) {
     el = hostEl;
@@ -403,7 +613,12 @@ export function create(ctx = {}) {
     // smooth scroll, so there are no nested scroll strips and the clothes are the hero.
     el.insertAdjacentHTML('beforeend', `<div class="wdx-oc" data-wdx-oc-root hidden>
       <div class="wdx-oc-top">
-        <p class="wdx-oc-lead">Every clothing item in the game, other characters’ pieces included. Try one on, or add a code.</p>
+        <p class="wdx-oc-lead" data-wdx-oc-lead></p>
+        <div class="wdx-oc-chars" data-wdx-oc-chars role="group" aria-label="Character">${CHARS.map(([k, l]) => `<button type="button" class="wdx-oc-charb" data-wdx-oc-char="${k}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>
+        <div class="wdx-oc-search">${icon('search', 'wdx-oc-sicon')}
+          <input type="search" class="wdx-oc-q" data-wdx-oc-q placeholder="Search every piece" aria-label="Search every piece" autocomplete="off" spellcheck="false" enterkeyhint="search">
+          <button type="button" class="wdx-oc-qx" data-wdx-oc-qx aria-label="Clear the search" hidden>${icon('x')}</button>
+        </div>
         <div class="wdx-oc-meta">
           <details class="wd3-fold wdx-oc-fold"><summary>${icon('chevron-down')}<span>How it works</span></summary>
             <div class="wd3-fold-body">
@@ -412,23 +627,22 @@ export function create(ctx = {}) {
               <p>Not every rare piece has been tried in the game. One that doesn’t work may not show, or may bring back a default look. Keep a backup first.</p>
             </div>
           </details>
-        </div>
-        <div class="wdx-oc-chars" data-wdx-oc-chars role="group" aria-label="Character">${CHARS.map(([k, l]) => `<button type="button" class="wdx-oc-charb" data-wdx-oc-char="${k}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>
-        <div class="wdx-oc-search">${icon('search', 'wdx-oc-sicon')}
-          <input type="search" class="wdx-oc-q" data-wdx-oc-q placeholder="Search every piece" aria-label="Search every piece" autocomplete="off" spellcheck="false" enterkeyhint="search">
-          <button type="button" class="wdx-oc-qx" data-wdx-oc-qx aria-label="Clear the search" hidden>${icon('x')}</button>
-        </div>
-        <div class="wdx-oc-cats" data-wdx-oc-filters role="group" aria-label="Category"></div>
-        <details class="wd3-fold wdx-oc-fold wdx-oc-addfold"><summary>${icon('chevron-down')}<span>Add any item</span></summary>
-          <div class="wd3-fold-body">
-            <div class="wdx-oc-addrow">
-              <input type="text" id="wdx-oc-add" class="wdx-oc-addinput" data-wdx-oc-add placeholder="Type or paste an item code (8 hex)" aria-label="Add any item" autocomplete="off" spellcheck="false" maxlength="10">
-              <button type="button" class="btn small primary wdx-oc-addb" data-wdx-oc-addtry disabled>Try on</button>
+          <details class="wd3-fold wdx-oc-fold wdx-oc-addfold"><summary>${icon('chevron-down')}<span>Add any item</span></summary>
+            <div class="wd3-fold-body">
+              <div class="wdx-oc-addrow">
+                <input type="text" id="wdx-oc-add" class="wdx-oc-addinput" data-wdx-oc-add placeholder="Type or paste an item code (8 hex)" aria-label="Add any item" autocomplete="off" spellcheck="false" maxlength="10">
+                <button type="button" class="btn small primary wdx-oc-addb" data-wdx-oc-addtry disabled>Try on</button>
+              </div>
+              <div class="wdx-oc-addinfo" data-wdx-oc-addinfo hidden></div>
             </div>
-            <div class="wdx-oc-addinfo" data-wdx-oc-addinfo hidden></div>
-          </div>
-        </details>
+          </details>
+        </div>
         <div class="wdx-oc-wear" data-wdx-oc-wear role="status" hidden></div>
+      </div>
+      <div class="wdx-oc-crumb" data-wdx-oc-crumb hidden></div>
+      <div class="wdx-oc-nav" data-wdx-oc-nav>
+        <div class="wdx-oc-cats" data-wdx-oc-filters role="group" aria-label="Category" hidden></div>
+        <p class="wdx-oc-sect" data-wdx-oc-sect hidden></p>
       </div>
       <div class="wdx-oc-grid" data-wdx-oc-scroll>
         <div class="wdx-oc-space" data-wdx-oc-space role="grid" aria-label="NPC clothes"></div>
@@ -449,19 +663,22 @@ export function create(ctx = {}) {
     on(spaceEl, 'pointerout', onOut);
     if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => schedule()); ro.observe(scroller); offs.push(() => ro.disconnect()); }
     if (bus) {
-      offs.push(bus.on('char:change', () => { if (!charFilter || charFilter !== 'both') { previewOff(); q = ''; const i = box && box.querySelector('[data-wdx-oc-q]'); if (i) i.value = ''; } if (active) draw(); }));
-      offs.push(bus.on('host:update', () => { cat = {lucia: null, jason: null}; if (active) draw(); }));
+      offs.push(bus.on('char:change', () => { if (!charFilter || charFilter !== 'both') { previewOff(); clearQ(); garment = ''; if (charFilter) charFilter = curWho(); } if (active) draw(); }));
+      offs.push(bus.on('host:update', () => { const m = manifest(); if (m !== seen) { seen = m; forget(); } if (active) draw(); }));
       offs.push(bus.on('check:result', () => { if (active) markWorn(); }));
-      offs.push(bus.on('outfit:change', () => { if (active) { markWorn(); syncWear(); } }));
+      offs.push(bus.on('outfit:change', () => { if (active) { paint(true); syncWear(); } }));
     }
   }
   async function activate() {
     active = true;
     if (box) box.hidden = false;
     charFilter = charFilter || curWho();
-    if (!manifest() && typeof host.loadModels3d === 'function') { try { host.loadModels3d(); } catch { /* the page says why */ } }
+    // the 3D list, or without one (no 3D models yet) the table of pieces with our own drawings
+    if (!manifest() && typeof host.loadModels3d === 'function') { try { Promise.resolve(host.loadModels3d()).catch(() => null).then(() => { listRead = true; forget(); if (active) draw(); }); } catch { listRead = true; } }
+    // EXTRAS: the kinds and the drawings' places, read once
+    if (!kindsRead) import('./kinds.js' + new URL(import.meta.url).search).then(async h => { H = h; K = await h.loadKinds(); }).catch(() => null).then(() => { kindsRead = true; forget(); if (active) draw(); });
     // real item names: load the shipped index once, then rebuild the catalogue and redraw so hashes turn into names
-    if (!NAMES) { try { loadNames().then(() => { cat = {lucia: null, jason: null}; if (active) draw(); }).catch(() => {}); } catch { /* hashes then */ } }
+    if (!NAMES) { try { loadNames().then(() => { forget(); if (active) draw(); }).catch(() => {}); } catch { /* hashes then */ } }
     try { if (ctx.data && ctx.data.load && !(ctx.data.ready && ctx.data.ready(curWho()))) await ctx.data.load(curWho()); } catch { /* icons then */ }
     draw();
   }
@@ -470,7 +687,7 @@ export function create(ctx = {}) {
   function refresh() { if (active) draw(); }
   function dispose() {
     if (raf && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(raf);
-    raf = 0;
+    raf = 0; clearTimeout(typing);
     for (const f of offs.splice(0)) { try { f(); } catch { /* gone */ } }
     if (box && box.remove) box.remove();
     el = box = scroller = gridBox = spaceEl = null;

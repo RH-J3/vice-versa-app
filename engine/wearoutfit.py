@@ -20,8 +20,10 @@ A piece that can't go on is left out and the rest still goes on: check() and app
   bad_state, same_place (two pieces where one can be worn).
 
 EDIT SHAPE (savedit 'wearOutfit'): {'experimental': True, 'lucia': {'kits': [[item, state], ...]}, 'jason': {...}}, and
-'xbox', set by app.py. Refused with nothing written (FeatureError): experimental_off, bad_request, looks_layout,
-equip_layout, nothing_to_wear, slot_clash, verify_failed, and items.apply's refusals for a shop piece it adds.
+'xbox', set by app.py. A character may have 'like': {item: shop garment} beside the kits (moreoutfits.py): a piece that can't
+go on is then worn as that one, so that nobody is left without trousers because the save has no room for them.
+Refused with nothing written (FeatureError): experimental_off, bad_request, looks_layout, equip_layout, nothing_to_wear,
+half_dressed (with 'like' only), slot_clash, verify_failed, and items.apply's refusals for a shop piece it adds.
 """
 import json
 
@@ -83,7 +85,10 @@ def _norm(edit):
         c = edit.get(who)
         if c is None:
             continue
-        if not isinstance(c, dict) or set(c) != {'kits'} or not isinstance(c['kits'], list) or not 0 < len(c['kits']) <= MAX_KITS:
+        if not isinstance(c, dict) or set(c) - {'like'} != {'kits'} or not isinstance(c['kits'], list) or not 0 < len(c['kits']) <= MAX_KITS:
+            raise fl.FeatureError('bad_request', who)
+        like = c.get('like', {})
+        if not isinstance(like, dict) or len(like) > MAX_KITS or not all(isinstance(y, str) and L.HEX.match(y) for x in like.items() for y in x):
             raise fl.FeatureError('bad_request', who)
         kits = []
         for x in c['kits']:
@@ -184,6 +189,32 @@ def plan(t, inv, who, want, xbox=False):
             'room': room, 'flags': flags, 'add': [k for k, _ in shops if int(k, 16) not in owned]}
 
 
+def fitted(t, inv, who, want, like, xbox=False):
+    """plan(), with the shop garment like it for a piece that can't go on ('like', see EDIT SHAPE); the plan's 'swap' is
+    [(item, the one worn for it)]. When not one place is free for a piece from outside the shops, all of those are changed."""
+    swap, first = [], want
+    for go in range(5):
+        try:
+            p = plan(t, inv, who, want, xbox)
+            why = dict(p['left'])
+        except fl.FeatureError as e:
+            if go or not like or str(e).split(' ')[0] != 'nothing_to_wear':
+                raise
+            why = {k: 'no_room' for k, _ in want}
+        have = {k for k, _ in want}
+        new = [(k, s) if why.get(k) not in ('no_room', 'not_shown', 'garment_dropped', 'bad_state', 'no_data') or like.get(k) in {None, k} | have
+               else (like[k], L.BASE) for k, s in want]
+        if new == want:
+            break
+        swap += [(a[0], c[0]) for a, c in zip(want, new) if a != c]
+        want = new
+    if like:
+        from moreoutfits import covers, letter
+        if all(covers(letter(k) for k, _ in first)) and not all(covers(letter(k) for k, _ in p['put'])):
+            raise fl.FeatureError('half_dressed', ' '.join('%s:%s' % x for x in p['left']))
+    return {**p, 'swap': swap}
+
+
 def check(b, edit):
     """{who: {'on': [item], 'drawn': [item: another character's, with its drawing data], 'left': [[item, why]], 'room':
     places for such pieces, 'saved': a saved outfit is worn now}} or {who: {'error': code}}. Nothing is written."""
@@ -196,12 +227,12 @@ def check(b, edit):
     out = {}
     for who, kits in want.items():
         try:
-            p = plan(t, inv, who, kits, xbox)
+            p = fitted(t, inv, who, kits, edit[who].get('like') or {}, xbox)
         except fl.FeatureError as e:
             out[who] = {'error': str(e).split(' ')[0], 'detail': getattr(e, 'detail', None)}
             continue
         out[who] = {'on': [k for k, _ in p['put']], 'drawn': p['drawn'], 'left': [list(x) for x in p['left']],
-                    'room': p['room'], 'saved': bool(p['ptr'])}
+                    'room': p['room'], 'saved': bool(p['ptr']), **({'swap': [list(x) for x in p['swap']]} if p['swap'] else {})}
     return out
 
 
@@ -215,7 +246,7 @@ def apply(b, edit):
             t, inv = s.text(L.LOOKS), s.text(money.SEC_INV)
         except Exception as e:
             raise fl.FeatureError('looks_layout', 'section') from e
-        return s, t, inv, {who: plan(t, inv, who, kits, xbox) for who, kits in want.items()}
+        return s, t, inv, {who: fitted(t, inv, who, kits, edit[who].get('like') or {}, xbox) for who, kits in want.items()}
     log = []
     s, t, inv, plans = plans_of(b)
     add = [{'owner': who, 'item': k} for who, p in plans.items() for k in p['add']]

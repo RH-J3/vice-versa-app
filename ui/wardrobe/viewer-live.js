@@ -162,41 +162,58 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
   const better = () => !film.done || lamps.waiting > 0 || glance;
 
   // ---- a picture beside the view: w x h dots seen by cam, passes frames of it averaged. around(f): runs f with what the
-  // picture needs set for a moment (no room behind it). Answers a canvas, or null when the view is gone meanwhile
+  // picture needs set for a moment (no room behind it). Answers a canvas, or null when the view is gone meanwhile.
+  // For a picture larger than a card can draw at once (photo.js): view: which part of it this is (viewer-film.js frame), glow:
+  // the whole one's spill() and where in it this part lies, mono: grey, note(n): n more passes are done
   let apart = null;
-  async function picture(scene, cam, w, h, {passes = PICTURE[kind], around = f => f(), rest = () => new Promise(q => setTimeout(q, 0)), alive = () => true} = {}) {
-    const mine = apart = Fi.createFilm(THREE, r, {kind, size: {w, h}});
-    const out = new THREE.WebGLRenderTarget(w, h, {depthBuffer: false}), px = new Uint8Array(w * h * 4);
-    try {
-      let S = {};
-      cam.updateMatrixWorld();
-      for (let n = 0; n < passes;) {
-        if (!alive() || !v.renderer || v.lost) return null;
-        around(() => {
+  const nap = () => new Promise(q => setTimeout(q, 0)), gone = () => !v.renderer || v.lost;
+  async function expose(mine, scene, cam, {passes, around = f => f(), rest = nap, alive = () => true, view = null, note = null}) {
+    let S = {};
+    cam.updateMatrixWorld();
+    for (let n = 0; n < passes;) {
+      if (!alive() || gone()) return null;
+      const k = Math.min(4, passes - n);
+      around(() => {
+        const was = [shared.sgLive.value, shared.sgThin.value];
+        shared.sgLive.value = 1; if (passes >= 24) shared.sgThin.value = 0.28;          // every strand, as thin as it is
+        try {
           v.root.updateMatrixWorld(); gaze(cam, 0, false);
           stage()?.ready?.(r, cam); S = stage()?.film?.() || {};
           lamps.spin(n >> 2);
-          const k = Math.min(4, passes - n);
-          mine.frame(scene, cam, {passes: k, before, want: 1e9, ...S, silent: true, first: () => lamps.frame([v.root], cam, see(cam, 0, true), {budget: La.MAX, moved: n === 0})});
-          n += k;
-        });
-        await rest();
-      }
-      if (!alive() || !v.renderer || v.lost) return null;
-      const t = r.getRenderTarget(), auto = r.autoClear;
-      try { mine.develop(out, S); } finally { r.setRenderTarget(t); r.autoClear = auto; }
+          mine.frame(scene, cam, {passes: k, before, want: 1e9, ...S, silent: true, view, first: () => lamps.frame([v.root], cam, see(cam, 0, true), {budget: La.MAX, moved: n === 0})});
+        } finally { [shared.sgLive.value, shared.sgThin.value] = was; }
+      });
+      n += k; note?.(k);
+      await rest();
+    }
+    return alive() && !gone() ? S : null;
+  }
+  const over = mine => { mine.dispose(); if (apart === mine) apart = null; kept = null; seen = -1; };
+  const kindly = f => { const t = r.getRenderTarget(), auto = r.autoClear; try { return f(); } finally { r.setRenderTarget(t); r.autoClear = auto; } };
+  async function picture(scene, cam, w, h, {passes = PICTURE[kind], glow = null, mono = false, ...how} = {}) {
+    const mine = apart = Fi.createFilm(THREE, r, {kind, size: {w, h}});
+    const out = new THREE.WebGLRenderTarget(w, h, {depthBuffer: false}), px = new Uint8Array(w * h * 4);
+    try {
+      const S = await expose(mine, scene, cam, {passes, ...how});
+      if (!S) return null;
+      kindly(() => mine.develop(out, {...S, mono, from: glow, whole: true}));
       if (r.readRenderTargetPixelsAsync) await r.readRenderTargetPixelsAsync(out, 0, 0, w, h, px); else r.readRenderTargetPixels(out, 0, 0, w, h, px);
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const g = c.getContext('2d'), img = g.createImageData(w, h), row = w * 4;
       for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row);      // (the card's rows run bottom up)
-      // the colours came out times their share: a picture wants them whole
-      for (let i = 0; i < img.data.length; i += 4) { const a = img.data[i + 3]; if (a > 0 && a < 255) for (let j = 0; j < 3; j++) img.data[i + j] = Math.min(255, img.data[i + j] * 255 / a); }
       g.putImageData(img, 0, 0);
       return c;
-    } finally { mine.dispose(); out.dispose(); if (apart === mine) apart = null; kept = null; seen = -1; }
+    } finally { over(mine); out.dispose(); }
+  }
+  // what a whole picture spills over from its bright parts, from a small one of w x h dots: {texture, dispose}, or null
+  async function spill(scene, cam, w, h, {passes = 12, ...how} = {}) {
+    const mine = apart = Fi.createFilm(THREE, r, {kind, size: {w, h}});
+    const S = await expose(mine, scene, cam, {passes, ...how}).catch(e => { over(mine); throw e; });
+    if (!S) { over(mine); return null; }
+    return {texture: kindly(() => mine.spill(S.exposure)), dispose: () => over(mine)};
   }
 
-  return {lamps, film, tiles, draw, better, picture, see, body: bodyTone.value,
+  return {lamps, film, tiles, draw, better, picture, spill, kind, see, body: bodyTone.value,
     paint: (o, m, U, how) => coat.coat(o, m, U, {...how, redraw}),
     // the shaders of a model made ready before it is shown, as this view draws them. how: as paint
     async ready(obj, camera, scene, how = {}) {
@@ -208,8 +225,6 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
       try { done = r.compileAsync(obj, camera, scene); } finally { r.setRenderTarget(t); }
       await done;
     },
-    // one pass of somebody else's picture (photo.js): the lamps for its camera, the hair's own share of it
-    pass(cam, i, w, h) { v.root.updateMatrixWorld(); gaze(cam, 0, false); lamps.spin(i >> 1); lamps.frame([v.root], cam, see(cam, 0, true), {budget: La.MAX}); before(i, w, h); kept = null; },
     get idleMs() { return film.watch.ms; }, get movedAt() { return movedAt; }, get sparse() { return sparse; },
     dispose() { if (v.vvLamps === lamps) v.vvLamps = null; lamps.dispose(); film.dispose(); apart?.dispose(); tiles.dispose(); }};
 }

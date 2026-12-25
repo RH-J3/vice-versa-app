@@ -34,6 +34,8 @@ const PART_GROUP = Object.freeze({top: 'tops', outer: 'tops', bottom: 'bottoms',
 // in a roll of everything, the chance an accessory group gets a piece (the clothes always do; the rest come off)
 const ODDS = Object.freeze({hats: 0.35, glasses: 0.3, jewellery: 0.45});
 const NEUTRAL = ['black', 'white', 'grey'];         // colour families that go with any (sameColour's second choice)
+// EXTRAS (worn.js, "Surprise me"): how often the extras come along against ODDS, in each mood ('colours' keeps the pieces)
+const MOOD_ODDS = Object.freeze({calm: 0.4, wild: 1.7, colours: 1});
 const ONE_PIECE = 0.15;                             // how often a full roll picks a one-piece instead of top and bottoms
 const HEX8 = /^[0-9a-f]{8}$/;
 const WHO = ['lucia', 'jason'];
@@ -339,16 +341,45 @@ export function create(ctx = {}) {
     const q = d.query({who: w, limit: Infinity}) || {ids: [], total: 0};
     if (pool && pool.who === w && pool.n === q.total) return pool.groups;
     const groups = Object.fromEntries(ROLL_KEYS.map(k => [k, []]));
-    for (const id of q.ids || []) { const it = d.item(id, w), g = groupOf(it); if (g) groups[g].push(it); }
+    for (const id of q.ids || []) {
+      const it = d.item(id, w), g = groupOf(it);
+      if (g && it.cat !== 'under' && it.sub !== 'socks') groups[g].push(it);          // EXTRAS: a roll never dresses anybody in underwear, or in socks alone
+    }
     pool = {who: w, n: q.total, groups};
     return groups;
   }
   // slots: roll keys or 3D slot words (CONTRACT.md 'part words'); the rest stay as they are
   const rollKeys = slots => [...new Set(slots.map(s => (ROLL_KEYS.includes(s) ? s : PART_GROUP[s])).filter(Boolean))];
+  // EXTRAS: the same clothes in other colours (every piece that isn't locked; the hair keeps its own): one colour family
+  // for the pieces that come in it, a quiet colour for the rest. Only colours the save takes, as every roll
+  function recolour(w, o, rnd, st) {
+    const item = id => ctx.data.item(id, w), any = xs => xs[Math.floor(rnd() * xs.length)] || null;
+    const list = o.pieces.map(p => {
+      const it = item(p.id);
+      if (!it || p.pinned || groupOf(it) === 'hair') return [p, []];
+      const is = st(p.id), cs = [...new Set(it.colours || [])].filter(c => c !== p.id && ['safe', 'added', ...(['experimental', 'unknown'].includes(is) ? [is] : [])].includes(st(c))).map(item).filter(Boolean);
+      const solid = cs.filter(x => x.m3d);
+      return [p, it.m3d && solid.length ? solid : cs];
+    });
+    const fams = list.flatMap(([, cs]) => [...new Set(cs.map(x => x.colour?.family))]).filter(f => f && !NEUTRAL.includes(f));
+    if (!list.some(([, cs]) => cs.length)) { toast('None of these pieces comes in another colour.'); return false; }
+    const family = any(fams);
+    let n = 0;
+    const next = list.map(([p, cs]) => {
+      const lead = cs.filter(x => x.colour?.family === family), calm = cs.filter(x => NEUTRAL.includes(x.colour?.family));
+      const it = any(lead.length ? lead : calm.length ? calm : cs);
+      if (!it) return p;
+      n++;
+      return {...p, id: it.id};
+    });
+    const done = !!ctx.builder?.apply?.({type: 'load', who: w, outfit: {...clone(o), who: w, pieces: next}});
+    if (done) emit('announce', {text: n === 1 ? 'Randomised: 1 piece changed.' : `Randomised: ${n} pieces changed.`});
+    return done;
+  }
   // a random outfit as one undo step (through the builder): what is pinned and what isn't rolled stays on
   function randomise(opts = {}) {
     const w = WHO.includes(opts.who) ? opts.who : who(), rnd = typeof opts.random === 'function' ? opts.random : Math.random;
-    const groups = pieces(w), o = store?.outfit(w);
+    const groups = pieces(w), o = store?.outfit(w), mood = opts.mood in MOOD_ODDS ? opts.mood : null;
     if (!groups || !o) return false;
     const item = id => ctx.data.item(id, w);
     const exp = !!host.experimental?.() && opts.experimental !== false && (opts.experimental === true || !!prefRoll().experimental);
@@ -376,11 +407,12 @@ export function create(ctx = {}) {
     // never a piece the save would refuse (the builder's estimate: a way of wearing nobody has tested, a piece the game
     // never gave this character); experimental ones only when asked, else when nothing calmer is left
     const st = id => { try { return ctx.builder?.status?.(id, w) || 'unknown'; } catch { return 'unknown'; } };
-    const choose = (g, family) => {
-      let c = groups[g].filter(it => (!owned || it.owned === true) && (exp || tierOf(it) < 2) && !(it.slot && taken.has(it.slot)) && st(it.id) !== 'refused');
+    if (mood === 'colours') return recolour(w, o, rnd, st);
+    const choose = (g, family, fits = () => true) => {
+      let c = groups[g].filter(it => fits(it) && (!owned || it.owned === true) && (exp || tierOf(it) < 2) && !(it.slot && taken.has(it.slot)) && st(it.id) !== 'refused');
       // pieces the save is known to take first (safe, or added to the wardrobe), then the rest
       const sure = c.filter(it => ['safe', 'added'].includes(st(it.id)));
-      if (sure.length) c = sure;
+      if (sure.length || (mood && ODDS[g] !== undefined)) c = sure;          // EXTRAS: a mood goes without an extra rather than take one nobody knows
       else if (!exp) { const calm = c.filter(it => st(it.id) !== 'experimental'); if (calm.length) c = calm; }
       for (const tier of [0, 1, 2]) { const x = c.filter(it => tierOf(it) === tier); if (x.length) { c = x; break; } }
       const with3d = c.filter(it => it.m3d);
@@ -389,19 +421,29 @@ export function create(ctx = {}) {
         const same = c.filter(it => it.colour?.family === family), calm = c.filter(it => NEUTRAL.includes(it.colour?.family));
         c = same.length ? same : calm.length ? calm : c;
       }
-      return c.length ? c[Math.floor(rnd() * c.length)] : null;
+      const it = c.length ? c[Math.floor(rnd() * c.length)] : null;
+      if (!mood || !it) return it;
+      // EXTRAS: in which of its colours: calm takes a quiet one or the outfit's, wild any
+      const cs = (it.colours || []).map(item).filter(x => x && !!x.m3d === !!it.m3d && st(x.id) === st(it.id));
+      const quiet = mood === 'calm' ? cs.filter(x => (family && x.colour?.family === family) || NEUTRAL.includes(x.colour?.family)) : cs;
+      return quiet.length ? quiet[Math.floor(rnd() * quiet.length)] : it;
     };
     let family = null;
-    if (opts.sameColour) {
+    if (opts.sameColour || mood === 'calm') {
       const lead = ['tops', 'full', 'bottoms', 'shoes'].find(g => roll.has(g) && groups[g].length);
       family = lead ? choose(lead, null)?.colour?.family || null : null;
     }
     const picked = [];
     for (const g of ROLL_KEYS) {
       if (!roll.has(g)) continue;
-      if (all && ODDS[g] !== undefined && rnd() >= ODDS[g]) continue;    // this time without one
-      const it = choose(g, family);
+      if (all && ODDS[g] !== undefined && rnd() >= ODDS[g] * (MOOD_ODDS[mood] || 1)) continue;    // this time without one
+      let it = choose(g, family);
       if (!it) continue;
+      // EXTRAS: a jacket or a vest goes over a top, never on bare skin: a mood takes both, a plain roll the top alone
+      if (g === 'tops' && it.part === 'outer') {
+        const top = mood && choose(g, family, x => x.part !== 'outer' && !(it.slot && x.slot === it.slot));
+        if (top) { picked.push(piece(top.id)); if (top.slot) taken.add(top.slot); } else it = choose(g, family, x => x.part !== 'outer') || it;
+      }
       picked.push(piece(it.id));
       if (it.slot) taken.add(it.slot);
     }

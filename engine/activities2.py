@@ -576,7 +576,9 @@ RACE_CHALLENGES = ((0x5f1c728d, 'Mud Club mud oval time trial'), (0x751cc590, 'H
 # game-written saves), all five in the community hash list of the Save Library (GPL-3.0); an Xbox save played here holds
 # the Hamlet time trial's (gold: highestmedal 4, int 3, its best time beside it), and a finished PS5 save all thirteen at
 # 3. The names are the ones the hashes give (joaat 'mudclubmudovalambienttimetrial', 'hamletambienttimetrial',
-# 'ambrosiaambienttimetrial', 'mudclubmxambienttimetrial', 'waningsandsmx'). Not tested on a console for these five.
+# 'ambrosiaambienttimetrial', 'mudclubmxambienttimetrial', 'waningsandsmx'). Save Garage 1.69.0 has BMX and Motocross too,
+# written and seen in the game on an Xbox (Ischke), and found the other three in saves the game wrote; those three (Mount
+# Kalaga, Hamlet, Ambrosia) are not tested on a console.
 # The Gellhorn Raceway time trial (f1ce4060 is joaat 'gellhornracewayambienttimetrial'): its best time int is 3740a1c1
 # and its medal int 7cb93563. dewrano (Discord, 6 Dec 2026) set both by hand on a PS5 save: on loading, the game said
 # "Map updated" and the race showed the new time and medal in both Stats and the map, so this is the mechanism the map
@@ -584,12 +586,8 @@ RACE_CHALLENGES = ((0x5f1c728d, 'Mud Club mud oval time trial'), (0x751cc590, 'H
 RACE_MEDAL_INT = {0x5f1c728d: 0xe833ba3a, 0x9caae678: 0xe12a0d32, 'gellhornracewayambienttimetrial': 0x7cb93563,
                   'gellhornracewaydragstrip': 0xc346c9d9, 'mudclubairtime': 0xc36ba446, 'mudclubhillclimb': 0xb0084465,
                   'mudclubswamprun': 0x1374efb3, 'mudclubdragstrip': 0x6b2c8da5,
-                  # 1.69.0 (GitHub #750, Ischke): two of the five the comment above calls unknown, BMX and Motocross,
-                  # written and seen in the game on an Xbox. The other three keys are known too ('mountkalagadownhillmtb'
-                  # 0x2f4e0ec7, Boone 0x751cc590: 0x289f2ec7, Ambrosia 0x83bc934e: 0xead62c4b: in saves here that the
-                  # game wrote, the best time or score equals the stats' and the medal is one below highestmedal), but
-                  # nobody has written one and looked in the game yet, so they are left as they are.
-                  'hamletbackyardbmx': 0x882791b3, 0x5d16f293: 0x472b6791}
+                  'hamletbackyardbmx': 0x882791b3, 0x5d16f293: 0x472b6791,
+                  'mountkalagadownhillmtb': 0x2f4e0ec7, 0x751cc590: 0x289f2ec7, 0x83bc934e: 0xead62c4b}
 MEDAL_INT_GOLD = 3
 
 RANGE_TIERS = ('beginner', 'intermediate', 'advanced', 'master')

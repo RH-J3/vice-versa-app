@@ -17,6 +17,7 @@ export const FRAME_MARGIN = 0.92;          // the guide takes this much of the v
 export const TILE = 1024;                  // a tile's side in rendered pixels
 export const SS_PIXELS = 8.4e6;            // render at twice the size (then halve) while the doubled picture stays under this
 export const PASSES = {hq: 24, normal: 8};
+export const LIVE = {hq: 48, normal: 20, phone: 1024, other: 2048, reach: {phone: 150, other: 360}};   // shootLive
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // a text as HTML text: the page's words come from a translation file, so they are never written as markup
@@ -44,6 +45,14 @@ export function tiles(w, h, size = TILE) {
   const out = [];
   for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) out.push({x, y, w: Math.min(size, w - x), h: Math.min(size, h - y)});
   return out;
+}
+// (EXTRAS) the same with what has to be drawn around each part, so that a crease near its edge finds what lies beyond:
+// {x, y, w, h: the part, px, py, pw, ph: what is drawn for it}. Nothing is drawn past the picture itself
+export function parts(w, h, size, pad) {
+  return tiles(w, h, size).map(t => {
+    const px = Math.max(0, t.x - pad), py = Math.max(0, t.y - pad);
+    return {...t, px, py, pw: Math.min(w, t.x + t.w + pad) - px, ph: Math.min(h, t.y + t.h + pad) - py};
+  });
 }
 // save-garage-lucia-4x5-20261210-184500.png
 export function fileName(who, aspect, d = new Date()) {
@@ -166,12 +175,52 @@ void main() {
 }`;
 const tick = () => new Promise(r => setTimeout(r, 0));
 
-// three: {THREE, scene, camera, renderer}. o: {w, h, ratio, transparent, hq, paint, mono, key, override, onProgress, signal}.
+// EXTRAS (Vice Versa only): the photo as the view draws Lucia and Jason (viewer-live.js): the same lamps, skin, hair and
+// film, with more passes than the screen gets and up to 4096 dots. What doesn't fit the card in one piece is drawn in
+// parts, each from the same places in the same order, so no seam shows. What is bright spills over into its
+// surroundings; how far is measured on a small picture of the whole, as large as the guide is on the screen
+async function shootLive({THREE, scene, camera, renderer}, {w, h, ratio, transparent = false, hq = false, paint = null, mono = false, live, override = {}, onProgress, signal}) {
+  const gl = renderer.getContext(), on = live.kind === 'phone' ? 'phone' : 'other', maxTex = renderer.capabilities?.maxTextureSize || 4096;
+  const size = renderer.getSize(new THREE.Vector2()), FH = Math.max(1, size.y), fr = frameRect(Math.max(1, size.x), FH, ratio || w / h);
+  // the guide is the middle of the view: the photo's camera is the view's, as it stands now, with a longer lens
+  const cam = camera.clone();
+  cam.clearViewOffset();
+  cam.fov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * fr.h / FH) * 360 / Math.PI;
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+  const most = Math.min(0.09 * h, LIVE.reach[on]), pad = Math.ceil(most) + 2, list = parts(w, h, Math.min(LIVE[on], maxTex - pad * 2), pad);
+  const passes = hq ? LIVE.hq : LIVE.normal, first = 12, total = first + list.length * passes;
+  let done = 0, spill = null;
+  const how = {alive: () => !signal?.aborted && !gl?.isContextLost?.(), note: k => onProgress?.(done += k, total),
+    around: f => { const was = override.noRoom; override.noRoom = !!transparent; try { f(); } finally { override.noRoom = was || false; } }};
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const g = out.getContext('2d');
+  if (!transparent && paint) paintBackdrop(g, w, h, paint.kind === 'room' ? {kind: 'solid', colour: paint.colour} : paint);
+  try {
+    const sh = Math.max(64, Math.min(h, 1400, Math.round(fr.h * (renderer.getPixelRatio?.() || 1))));
+    spill = await live.spill(scene, cam, Math.max(64, Math.round(sh * w / h)), sh, {passes: first, ...how});
+    if (!spill) return null;
+    for (const t of list) {
+      // (the card counts from the bottom)
+      const at = [t.px / w, 1 - (t.py + t.ph) / h, t.pw / w, t.ph / h];
+      const c = await live.picture(scene, cam, t.pw, t.ph, {passes, mono, ...how, view: {W: w, H: h, x: t.px, y: t.py, most}, glow: {texture: spill.texture, at}});
+      if (!c) return null;
+      g.drawImage(c, t.x - t.px, t.y - t.py, t.w, t.h, t.x, t.y, t.w, t.h);
+      c.width = c.height = 0;
+    }
+  } finally { spill?.dispose(); }
+  return new Promise(r => out.toBlob(b => r(b || null), 'image/png'));
+}
+
+// three: {THREE, scene, camera, renderer}. o: {w, h, ratio, transparent, hq, paint, mono, key, override, onProgress, signal},
+// (EXTRAS) live: the live view's own drawing where there is one, or it is drawn as described at the top.
 // Answers a PNG Blob, or null (no WebGL, a lost context, cancelled)
 export async function shoot({THREE, scene, camera, renderer} = {}, o = {}) {
   if (!THREE || !scene || !camera || !renderer || typeof document === 'undefined') return null;
   const gl = renderer.getContext();
   if (gl?.isContextLost?.()) return null;
+  if (o.live?.spill) return shootLive({THREE, scene, camera, renderer}, o);
   const {w, h, transparent = false, hq = false, paint = null, mono = false, key = null, override = {}, onProgress, signal} = o;
   const maxTex = renderer.capabilities?.maxTextureSize || 4096;
   const ss = w * h * 4 <= SS_PIXELS && Math.max(w, h) * 2 <= maxTex ? 2 : 1, rw = w * ss, rh = h * ss;

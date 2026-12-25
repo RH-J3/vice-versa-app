@@ -8,6 +8,7 @@
   const H = () => globalThis.SGExtrasHost;
   const R = {file: '', vault: null, pick: '', res: null, busy: '', msg: '', err: ''};
   const nf = new Intl.NumberFormat('en-US');
+  const T = s => (globalThis.SGExtrasHost.T || (x => x))(s);   // lines joined from pieces are not found by the page's own translation: each piece asks for its words
   const STATUS = {changed: ['Changed since', 'rx-warn'], gone: ['Missing now', 'rx-bad'], elsewhere: ['Out in the game now', 'rx-warn'],
     same: ['Same as then', 'rx-ok'], cant: ['Can’t restore', '']};
   const WHY = {share_not_parked: 'It wasn’t parked in a garage in that save.', read_only: 'It was in a safehouse parking or a spot Save Garage only reads.',
@@ -42,18 +43,18 @@
     if (d.partsBack?.length) {
       const named = d.partsBack.map(partName).filter(Boolean).slice(0, 3);
       const worth = d.partsBack.reduce((a, p) => a + (price(p) || 0), 0);
-      out.push(`${d.partsBack.length} part${d.partsBack.length === 1 ? '' : 's'} come back${named.length ? ` (${named.join(', ')}${d.partsBack.length > named.length ? '…' : ''})` : ''}${worth ? `, worth $${nf.format(worth)}` : ''}`);
+      out.push(`${T(d.partsBack.length === 1 ? '1 part comes back' : `${d.partsBack.length} parts come back`)}${named.length ? ` (${named.join(', ')}${d.partsBack.length > named.length ? '…' : ''})` : ''}${worth ? `, ${T(`worth $${nf.format(worth)}`)}` : ''}`);
     }
-    if (d.partsOff?.length) out.push(`${d.partsOff.length} newer part${d.partsOff.length === 1 ? '' : 's'} come off`);
-    if (d.plate) out.push(`plate back to ${d.plate.then.trim() || 'the game’s'} (now ${d.plate.now.trim() || 'the game’s'})`);
-    if (d.rows) out.push(`${d.rows} upgrade or mod row${d.rows === 1 ? '' : 's'} differ`);
-    if (d.preset || d.name || d.spec || d.order) out.push([d.name && 'its phone name', d.preset && 'its preset', d.spec && 'its police spec', d.order && 'part order'].filter(Boolean).join(', ') + ' as then');
+    if (d.partsOff?.length) out.push(T(d.partsOff.length === 1 ? '1 newer part comes off' : `${d.partsOff.length} newer parts come off`));
+    if (d.plate) out.push(T(`plate back to ${d.plate.then.trim() || 'the game’s'} (now ${d.plate.now.trim() || 'the game’s'})`));
+    if (d.rows) out.push(T(d.rows === 1 ? '1 upgrade or mod row differs' : `${d.rows} upgrade or mod rows differ`));
+    if (d.preset || d.name || d.spec || d.order) out.push(`${T('as it was then:')} ${[d.name && 'phone name', d.preset && 'preset', d.spec && 'police spec', d.order && 'part order'].filter(Boolean).map(T).join(', ')}`);
     return out.join(' · ');
   }
 
   function row(h, g, c) {
     const esc = h.esc, [tag, cls] = STATUS[c.status], at = inDraft(g, c);
-    const sub = c.status === 'changed' ? diffText(c) + (c.drive ? ' · its drive goes to the car’s own' : '') : c.status === 'gone' ? 'Not in this save now. Goes back into a free garage spot.'
+    const sub = c.status === 'changed' ? diffText(c) + (c.drive ? ` · ${T('its drive goes to the car’s own')}` : '') : c.status === 'gone' ? 'Not in this save now. Goes back into a free garage spot.'
       : c.status === 'elsewhere' ? 'It’s in this save but not parked in a garage, so it can’t be swapped. A copy can go into a free spot.'
         : c.status === 'cant' ? (WHY[c.why] || c.why || '') : c.drive ? 'Parts and looks are the same. Only its drive differs: set that under Garage, Your garages.' : 'Nothing to do.';
     const can = ['changed', 'gone', 'elsewhere'].includes(c.status);
@@ -77,7 +78,7 @@
     if (!list.length) return head + '<p class="detail">No earlier downloads kept yet. Every Xbox download is kept on this PC, so after your next download, the one before it shows here.</p></section>';
     if (!R.pick || !list.some(x => x.id === R.pick)) R.pick = (list.find(x => x.kind === 'download') || list[0]).id;
     const pickBox = `<div class="row vv-rs-pick"><label for="vv-rs-save"><b>Earlier save</b></label>
-      <select id="vv-rs-save" data-vr="pick">${list.slice(0, 80).map(x => `<option value="${esc(x.id)}" ${x.id === R.pick ? 'selected' : ''}>${esc(`${x.title || x.slot} · ${x.slot} · ${when(x.at)} · ${x.kind === 'download' ? 'downloaded' : 'before a send'}`)}</option>`).join('')}</select>
+      <select id="vv-rs-save" data-vr="pick">${list.slice(0, 80).map(x => `<option value="${esc(x.id)}" ${x.id === R.pick ? 'selected' : ''}>${esc(`${x.title || x.slot} · ${x.slot} · ${when(x.at)} · ${T(x.kind === 'download' ? 'downloaded' : 'before a send')}`)}</option>`).join('')}</select>
       <button type="button" class="btn small" data-vr="load" ${R.busy ? 'disabled' : ''}>${h.ic('search')}Find my cars</button></div>`;
     let body = '';
     if (R.busy === 'load') body = '<p class="detail">Comparing cars…</p>';

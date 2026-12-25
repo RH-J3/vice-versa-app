@@ -156,7 +156,7 @@ WEBEDIT_ALLOW = frozenset((
     '/api/state', '/api/drafts', '/api/slot', '/api/slot-note', '/api/savedata', '/api/world', '/api/teleport/ground',
     '/api/completion', '/api/completion/reapply', '/api/progress-export', '/api/trophies', '/api/missions',
     '/api/items', '/api/items/catalog', '/api/garments', '/api/garment-names', '/api/models3d', '/api/outfit-art',
-    '/api/player-pieces', '/api/player-pieces/look', '/api/wear-outfit/check', '/api/outfit-editor', '/api/item-code', '/api/equip', '/api/story-hair', '/api/modded-looks', '/api/wardrobe-check',
+    '/api/player-pieces', '/api/player-pieces/look', '/api/wear-outfit/check', '/api/extras/outfits/plan', '/api/outfit-editor', '/api/item-code', '/api/equip', '/api/story-hair', '/api/modded-looks', '/api/wardrobe-check',
     '/api/garage', '/api/mymods/char', '/api/mymods/origwords', '/api/local-open', '/api/local-close', '/api/local-file',
     '/api/preview', '/api/patch', '/api/patch-many', '/api/stash-edits', '/api/stunt-edits', '/api/cancel',
     '/api/webedit/download', '/api/webedit/guide',
@@ -9460,7 +9460,7 @@ class _Parts:
 # pick).
 SCAN_QUIET_POSTS = frozenset(('/api/preview', '/api/discover', '/api/network', '/api/drafts', '/api/slot-note',
                               '/api/garage/buildpreset-preview', '/api/worker/test', '/api/update/check', '/api/update/ok',
-                              '/api/outfit-editor/check', '/api/wear-outfit/check', '/api/local-open-folder'))
+                              '/api/outfit-editor/check', '/api/wear-outfit/check', '/api/extras/outfits/plan', '/api/local-open-folder'))
 
 
 def public_state(polling=False):
@@ -11170,8 +11170,8 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
         if path == '/api/player-pieces':               # every piece made for Jason's and Lucia's bodies (static, display only)
-            import playerpieces
-            return self._send(200, {'rows': playerpieces.ROWS})
+            import extras_gear                         # EXTRAS: with plain names (engine/extras_gear.py over playerpieces.py)
+            return self._send(200, {'rows': extras_gear.rows()})
         if path == '/api/player-pieces/look':          # what each piece covers, for the 3D view (from its drawing data)
             import playerpieces
             ids = (parse_qs(url.query).get('ids') or [''])[0].split(',')[:64]
@@ -11697,7 +11697,7 @@ class H(BaseHTTPRequestHandler):
                 if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
                                 '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
                                 '/api/update/ok', '/api/update/back',      # EXTRAS
-                                '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/wear-outfit/check', '/api/garage/share', '/api/charlooks/check',
+                                '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/wear-outfit/check', '/api/extras/outfits/plan', '/api/garage/share', '/api/charlooks/check',
                                 '/api/charlooks/custom',   # 1.65.0 (kerosene-165): session store only, nothing written to the save
                                 '/api/garage/import', '/api/garage/remove-preview', '/api/garage/recover-preview', '/api/garage/buildpresets',
                                 '/api/garage/buildpreset-preview') and not xbox_multi:
@@ -12024,6 +12024,17 @@ class H(BaseHTTPRequestHandler):
                 edit = body.get('edit')
                 try:
                     return self._send(200, wearoutfit.check(slot_bytes(slot), {**edit, 'xbox': not is_ps5_session()} if isinstance(edit, dict) else edit))
+                except _fl.FeatureError as e:
+                    return self._send(200, {'refused': str(e), 'detail': getattr(e, 'detail', None)})
+            if path == '/api/extras/outfits/plan':     # EXTRAS: what people wear, whole or in part, over what is worn (moreoutfits.py), nothing written
+                import featurelib as _fl
+                import moreoutfits
+                slot = slot_by_file(body.get('file') or '') if STATE['session'] else None
+                if not slot:
+                    raise Fail('bad_slot')
+                try:
+                    xbox = not is_ps5_session()
+                    return self._send(200, moreoutfits.answer(slot_bytes(slot), body, xbox))
                 except _fl.FeatureError as e:
                     return self._send(200, {'refused': str(e), 'detail': getattr(e, 'detail', None)})
             if path in ('/api/outfit-editor/check', '/api/outfit-editor/import'):   # nothing written

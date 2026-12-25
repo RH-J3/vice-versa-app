@@ -34,6 +34,9 @@ import {GroundedSkybox} from 'three/addons/objects/GroundedSkybox.js';
 import {RectAreaLightTexturesLib} from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import {MeshoptDecoder} from './vendor/meshoptimizer/meshopt_decoder_reference.js';
 import {initEdit} from './studio-edit.js';
+import {shotOf} from './studio-part.js';
+import {initPhoto} from './studio-photo.js';
+import {initPad} from './studio-pad.js';
 import {preview as fitPreview, end as fitPreviewEnd} from './studio-preview.js';
 import {initMore} from './studio-more.js';
 import {take, tidy, fingerprint, lookKey} from './studio-direct.js';
@@ -369,7 +372,7 @@ async function start() {
   } else {
     S.edit = initEdit({showCar: showEdited, changed: changedLive, say: msg, first: PICK ? () => fromHandoff() : null,
       // a size slider being dragged: the car here moves at once (studio-preview.js); null puts it back. ?preview=0: off
-      preview: q => { if (QS.get('preview') === '0') return; if (!q) fitPreviewEnd(); else if (!fitPreview(S.car?.root, q)) return; poke(); }});
+      preview: q => { if (QS.get('preview') === '0') return; if (!q) fitPreviewEnd(); else if (!fitPreview(S.car?.root, q)) return; poke(); }, look: STUDIO ? lookAt : null});
     try { if ((S.car || STUDIO) && bridgeOf()?.panel()) await S.edit.show(true); } catch { /* opened by itself */ }
   }
   if (none && (QS.get('gpu') === '1' || store.get('gpu') === '1')) msg('WebGPU is not on here (' + none + '), so this is WebGL 2. Everything but Photo mode works.');
@@ -1895,6 +1898,7 @@ function flatPic(t) {
   flatMade.set(t, flat);
   return flat;
 }
+const bare = t => !t || flatPic(t);
 function lampOf(m, kind, glass, pipe) {
   const key = (kind || 'half') + (glass ? 'g' : '') + (pipe ? 'p' : ''), had = lampMade.get(m) || {};
   if (had[key]) return had[key];
@@ -2009,6 +2013,15 @@ function stripOf(m) {
   if (m.normalMap) { p.normalMap = m.normalMap; p.normalScale.copy(m.normalScale); }
   p.userData.snStrip = true;
   stripMade.set(m, p);
+  return p;
+}
+// A DISPLAY IN THE CABIN WITHOUT ITS PICTURE: the game draws some gauges itself, so the car's file has only a bare white
+// lamp piece in their place (the Emerus: a white sheet behind the wheel). It is shown as a dark screen on standby
+const dashMade = new WeakMap();
+function dashOf(m) {
+  if (dashMade.has(m)) return dashMade.get(m);
+  const p = new THREE.MeshStandardMaterial({name: 'dash_screen', color: 0x030406, emissive: 0x0b1a26, emissiveIntensity: 0.5, metalness: 0, roughness: 0.14, envMapIntensity: 0.7, side: m.side});
+  dashMade.set(m, p);
   return p;
 }
 // a lamp by the name of its piece: 'head' (headlights), 'tail' (tail and brake lights), 'none' (reversing, plate, cabin
@@ -2511,6 +2524,12 @@ function prepModel(root) {
     pb.setFromObject(o);
     return (pb.min.y + pb.max.y) / 2 - all.min.y > H * 0.7 && (pb.max.x - pb.min.x > W * 0.5 || pb.max.z - pb.min.z > L * 0.22);
   };
+  // in front of the seats, and no bigger than a dashboard's display
+  const onDash = o => {
+    pb.setFromObject(o);
+    const x = (pb.min.x + pb.max.x - all.min.x - all.max.x) / 2, y = (pb.min.y + pb.max.y) / 2 - all.min.y, z = (pb.min.z + pb.max.z - all.min.z - all.max.z) / 2;
+    return Math.abs(x) < W * 0.4 && z < 0 && z > L * -0.26 && y > H * 0.35 && y < H * 0.95 && Math.max(pb.max.x - pb.min.x, pb.max.z - pb.min.z) < W * 0.4;
+  };
   // the biggest piece of a wheel is its tyre
   root.traverse(o => { if (o.isMesh && /wheel_[lr][fmr]/i.test(o.name + ' ' + (o.parent?.name || ''))) { o.geometry.boundingSphere || o.geometry.computeBoundingSphere(); wheelRad = Math.max(wheelRad, o.geometry.boundingSphere.radius); } });
   root.userData.snSoftTop = softTop(root, QS.get('top') === '0');
@@ -2520,6 +2539,10 @@ function prepModel(root) {
   root.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true;
+    // which way a bump leans: nine pieces in ten of a car say nothing about it and it is worked out from the picture's own
+    // place on them. A few files do say it, and some of those say it the wrong way round (dents where there are bumps), so
+    // it is worked out for every piece alike. ?tangents=file: as the file says
+    if (o.geometry?.attributes?.tangent && QS.get('tangents') !== 'file') o.geometry.deleteAttribute('tangent');
     const list = [].concat(o.material), kind = lampKind(o), lens = !!kind && /_glass/i.test(o.name || '');
     for (let i = 0; i < list.length; i++) {
       let m = list[i];
@@ -2529,6 +2552,7 @@ function prepModel(root) {
       if (m.userData.mmPr) { m = list[i] = printOf(m); m.userData.snIsPrint = true; o.castShadow = false; o.material = Array.isArray(o.material) ? list : m; }
       if (hasLook(o, m)) root.userData.snLook = true;
       if (m.userData.snLamp) o.userData.snLamps = true;
+      else if (!kind && isLamp(m) && bare(m.map) && bare(m.emissiveMap) && !m.transparent && m.color.r + m.color.g + m.color.b > 2.4 && onDash(o) && QS.get('dash') !== '0') { m = list[i] = dashOf(m); o.material = Array.isArray(o.material) ? list : m; }
       else if (/headlightcase/i.test(o.name || '') && m.map && !m.transparent && (m.metalness ?? 0) < 0.2 && QS.get('blade') !== '0' && flatPic(m.map)) { m = list[i] = lampOf(m, 'head', false, true); o.userData.snLamps = true; }
       else if (kind !== 'none' && (m.emissive || kind) && (isLamp(m) || (kind && (lens || glows(m))))) { m = list[i] = lampOf(m, kind, lens); o.userData.snLamps = true; }
       else if (!kind && m.map && !m.transparent && !m.alphaTest && !isLamp(m) && !isPaint(m) && /^other$/i.test(m.name || '') && m.color.r + m.color.g + m.color.b > 2.7 && /bumper|trim|strip|chrome|moulding/i.test(o.name || '') && flatPic(m.map) && QS.get('strip') !== '0') m = list[i] = stripOf(m);
@@ -2801,7 +2825,6 @@ const STUDIO = document.documentElement.hasAttribute('data-car-editor');
 function carWorkspace() {
   $('sn-panel').hidden = true;
   $('sn-panel').inert = true;
-  $('sn-edit-tab').textContent = 'Edit car';
   $('sn-ba').title = 'Compare with the original car (B)';
   $('sn-acts').prepend($('sn-babox'));
   // The same dock can close via its button, keyboard or the editor itself.
@@ -2857,7 +2880,7 @@ function frameDock() {
   if (!camera) return;
   const w = innerWidth, h = innerHeight, below = UPRIGHT.matches, whole = !STUDIO && (S.exporting || S.photo);
   if (!w || !h) return;
-  const dock = $(STUDIO ? 'sn-edit' : 'sn-panel').getBoundingClientRect();
+  const dock = STUDIO && S.shoot ? {right: 0, width: 0, height: 0} : $(STUDIO ? 'sn-edit' : 'sn-panel').getBoundingClientRect();   // taking a picture: the whole window
   const left = !STUDIO || below ? 0 : dock.right, right = STUDIO || below || whole || !dock.width ? 0 : w - dock.left;
   const bottom = below && !whole && dock.height ? h - dock.top : 0;
   const top = !below || whole ? 0 : STUDIO ? 50 : 106;          // the rows of buttons
@@ -3157,6 +3180,15 @@ function viewOf(name) {
   }
   if (!car) return null;
   const s = car.size, extra = per ? 0.9 : 0, ty = s.y * 0.42;
+  // ONE PART OF THE CAR, near enough to see it change: the car editor turns to it when it is opened (lookAt)
+  const part = /^part-(front|rear|side|roof|engine|sill)$/.exec(name)?.[1];
+  if (part) {
+    const x = s.x / 2, z = s.z / 2, k = Math.max(0.8, s.x / 1.95);
+    const [at, d, far] = {front: [V3(-x * 0.1, s.y * 0.4, -z * 0.8), [-0.6, 0.2, -0.8], 3.3], rear: [V3(-x * 0.1, s.y * 0.46, z * 0.8), [-0.58, 0.24, 0.82], 3.3],
+      side: [V3(-x * 0.8, s.y * 0.45, 0), [-1, 0.14, -0.22], 3.9], sill: [V3(-x * 0.8, s.y * 0.22, 0), [-0.86, 0.06, -0.5], 3.6],
+      roof: [V3(0, s.y * 0.85, 0), [-0.72, 0.5, -0.62], 4.1], engine: [V3(0, s.y * 0.55, -z * 0.62), [-0.45, 0.72, -0.8], 2.9]}[part];
+    return {t: at, p: indoors(at.clone().addScaledVector(V3(...d).normalize(), far * k), at)};
+  }
   const dirs = {hero: [-0.93, 0.16, -0.5], side: [-1, 0.1, -0.02], front: [-0.02, 0.14, -1], rear: [-0.78, 0.2, 0.8], top: [-0.3, 1.25, -0.5], low: [-0.9, 0.03, -0.62]};
   // in the neon room the hero view comes from the other front corner: from the usual one a light bar stands in front of the car
   if (S.place === 'cove' && name === 'hero') dirs.hero = [-.94,.123,-1];
@@ -3276,6 +3308,26 @@ function view(name, ms = 650) {
   cabin(false);
   const v = viewOf(name);
   if (v) flyTo(v.p, v.t, ms);
+}
+// THE CAMERA GOES TO THE PART that is opened in the car editor (studio-part.js shotOf says which view it is), and back to
+// where it was once the part is closed. Turned by hand meanwhile, it stays where the player put it
+let looked = null;
+function lookAt(part) {
+  if (S.photo || !S.car) return;
+  if (!part) {
+    const was = looked; looked = null;
+    if (!was || was.hand) return;
+    if (was.inside) view('inside'); else { cabin(false); flyTo(was.p, was.t, 650); }
+    return;
+  }
+  const name = shotOf(part);
+  if (!name) return;
+  if (!looked) {
+    looked = {p: (S.fly?.p1 || camera.position).clone(), t: (S.fly?.t1 || controls.target).clone(), inside: !!S.inside, hand: false};
+    if (!lookAt.on) { lookAt.on = true; controls.addEventListener('start', () => { if (looked) looked.hand = true; }); }
+  }
+  looked.hand = false;
+  view(name);
 }
 function flyTo(p1, t1, ms = 650) {
   if (S.photo) return;
@@ -3698,6 +3750,17 @@ function photoPrep(on) {
     else if (S.place !== 'sunset') fogOf(P.bg);
   }
 }
+// THE TRACER WRITES WHAT A GEOMETRY MISSES (tangents, a second set of UVs) INTO THE MODEL ITSELF, as zeros. Left there, the
+// live view takes them for real ones: after Photo mode the car's roof, mirrors and sills stayed black. What it added is
+// taken out again when Photo mode ends
+const traceHad = new Map();
+function traceKeep() { scene.traverse(o => { const g = o.geometry; if (o.isMesh && g?.attributes && !traceHad.has(g)) traceHad.set(g, new Set(Object.keys(g.attributes))); }); }
+function traceDrop() {
+  const hit = new Set();
+  for (const [g, had] of traceHad) for (const k of Object.keys(g.attributes)) if (!had.has(k)) { g.deleteAttribute(k); hit.add(g); }
+  traceHad.clear();
+  if (hit.size) scene.traverse(o => { if (hit.has(o.geometry)) for (const m of [].concat(o.material)) if (m) m.needsUpdate = true; });
+}
 async function photoOn() {
   if (!renderer.backend?.isWebGPUBackend) { $('sn-photo-note').textContent = 'Photo mode needs WebGPU: tick “Use WebGPU” under Effects (a recent Chrome or Edge). Wallpaper works everywhere.'; return; }
   if (!S.car && !S.person) { $('sn-photo-note').textContent = 'Load a model first.'; return; }
@@ -3730,6 +3793,7 @@ async function photoOn() {
     photoPrep(true);
     S.photo = true; ptReady = false;
     if (!STUDIO) frameDock();
+    traceKeep();
     await pt.setScene(scene, camera);
     if (!S.photo || my !== S.photoSeq) { if (!S.photo) $('sn-photo-note').textContent = ''; return; }   // switched off (or again) meanwhile
     ptReady = true;
@@ -3746,6 +3810,7 @@ async function photoOn() {
 async function photoOff() {
   S.photo = false; ptReady = false;
   if (!STUDIO) frameDock();
+  traceDrop();
   photoPrep(false);
   $('sn-photo').setAttribute('aria-pressed', 'false');
   $('sn-save-picture').disabled = true;
@@ -4070,9 +4135,10 @@ function wire() {
   $('sn-show').addEventListener('click', () => bare(false));
   viewBar();
   addEventListener('keydown', e => {
-    if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT') return;
+    if (e.defaultPrevented || e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT') return;      // answered by the editor's lists (studio-dock.js keys)
     if (!STUDIO && (e.key === 'h' || e.key === 'H')) bare(!$('sn').classList.contains('bare'));
     if (STUDIO && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'l' || e.key === 'L')) scene(!document.documentElement.hasAttribute('data-scene-open'));
+    if (STUDIO && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'p' || e.key === 'P')) $('sn-sc-photo').click();
     if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'e' || e.key === 'E')) S.edit?.show(!S.edit.open);
     if ((e.key === 'b' || e.key === 'B') && !$('sn-babox').hidden) before(!(S.baBusy ? S.baWant : S.before));
     const v = {1: 'hero', 2: 'side', 3: 'front', 4: 'rear', 5: 'wheel-front', 6: 'wheel-rear', 7: 'top'}[e.key];
@@ -4093,6 +4159,31 @@ function viewBar() {
   const tog = (id, box) => $(id).addEventListener('click', () => { const c = $(box); c.checked = !c.checked; c.dispatchEvent(new Event('change')); tick(); });
   tog('sn-sc-lamps', 'sn-lamps');
   tog('sn-sc-spin', 'sn-spin');
+  // a phone has one button for the camera: the next view of the car with every press
+  let turnAt = 0;
+  if (STUDIO) initPhoto({$, frame: on => { S.shoot = on; frameDock(); }, strong: () => S.level === 'full' && !!renderer?.backend?.isWebGPUBackend});
+  if (STUDIO) initPad({press: padKey, used: on => dispatchEvent(new CustomEvent('vc-pad', {detail: on})), turn(x, y) {
+    if (S.photo) return;
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    controls.dispatchEvent({type: 'start'});                 // as when a hand takes the car: a flight of the camera ends
+    s.theta -= x * 0.04; s.phi = Math.min(controls.maxPolarAngle, Math.max(0.15, s.phi - y * 0.025));
+    camera.position.copy(controls.target).add(V3().setFromSpherical(s));
+    controls.update(); poke();
+  }});
+  // one press of a controller, as the key it stands for (studio-dock.js keys, studio-photo.js)
+  function padKey(k) {
+    const send = key => document.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+    if (k === 'Y') return $('sn-sc-photo').click();
+    if (S.shoot && k !== 'Escape') {
+      const bs = [...$('vc-photo').querySelectorAll('button')].filter(b => !b.hidden), i = Math.max(0, bs.indexOf(document.activeElement));
+      if (k === 'A') bs[i].click(); else if (/^Arrow/.test(k)) bs[(i + (/Right|Down/.test(k) ? 1 : -1) + bs.length) % bs.length].focus();
+      return;
+    }
+    const open = document.querySelector('.vc-part:not([hidden])'), ask = open?.querySelector('.vc-p-exp:not([hidden])');
+    if (k === 'A') return ask ? ask.click() : send(open ? 'Escape' : 'Enter');       // the lit tile is on the car already: A is done with it
+    send(k);
+  }
+  $('sn-sc-cam').addEventListener('click', () => { const vs = [...bar.querySelectorAll('[data-view]:not([hidden])')]; if (vs.length) vs[turnAt = (turnAt + 1) % vs.length].click(); });
   $('sn-sc-ba').addEventListener('click', () => { $('sn-ba').click(); setTimeout(tick, 50); });
   function tick() {
     $('sn-sc-lamps').setAttribute('aria-pressed', String($('sn-lamps').checked));

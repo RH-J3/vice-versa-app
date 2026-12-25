@@ -29,9 +29,8 @@
 
   // Lucia's and Jason's levels, as they are and as the edits will leave them
   function levels(s) {
-    const h = H(), {esc, T} = h, W = h.S.world[s.file], dw = h.draftOf(s.file).world || {}, L = W && !W.failed ? W.levels : null;
-    const why = W?.failed ? h.ERR[W.failed] || h.ERR.internal : L?.problem ? h.ERR['save_' + L.problem] || h.ERR.save_layout_changed : '';
-    if (why) return `<span>${esc(why)}</span>`;
+    const h = H(), {esc, T} = h, W = h.S.world[s.file], dw = h.draftOf(s.file).world || {}, L = W?.levels;
+    if (W?.failed || L?.problem) return '';      // not readable: the page itself says why, here it stays a picture with its name
     return `<span class="vh2-lv">${[['lucia', 'Lucia'], ['jason', 'Jason']].map(([key, name]) => {
       const c = L?.characters?.find(x => x.key === key), lv = dw.levels?.[key] || {};
       return `<span><b data-no-i18n>${name}</b>${RATES.map(([a, label, most]) => {
@@ -39,14 +38,6 @@
         return `<span class="vh2-b"><i>${esc(T(label))}</i>${Array.from({length: n}, (_, i) => `<u class="${i < Math.min(now, to) ? 'on' : i < to ? 'new' : ''}"></u>`).join('')}<span class="vh">${x ? esc(T(`level ${to} of ${n}`)) : ''}</span></span>`;
       }).join('')}</span>`;
     }).join('')}</span>`;
-  }
-
-  // the car on the Garage's panel: one this save owns that there is a good picture of, else a standout's photo
-  function car(s) {
-    const G = H().S.garage[s.file], list = G && !G.failed && !G.problem ? G.vehicles || [] : [];
-    const pic = new Map((G?.standouts || []).filter(x => x.image).map(x => [x.model, x.image]));
-    const v = list.find(x => pic.has(x.model));
-    return 'art/standouts/' + (v ? pic.get(v.model) : '3e3d1f59-9f91b4b6.webp');
   }
 
   // what a group's panel shows: its picture, and the lines under its name
@@ -57,7 +48,7 @@
     if (id === 'garage') {
       const G = S.garage[s.file], cars = G && !G.failed && !G.problem ? G : null, n = cars?.vehicles?.length || 0;
       const names = [...new Set((cars?.vehicles || []).map(v => v.label || v.nice || '').filter(Boolean))].slice(0, 3);
-      return {img: car(s), more: cars ? line(esc(T(`${nf.format(n)} vehicles, ${nf.format(cars.freeSpots ?? 0)} free spots`)), names.length ? `<span data-no-i18n>${esc(names.join(', '))}</span>` : '') : ''};
+      return {img: 'art/scenes/lowrider.webp', at: '24% 50%', more: cars ? line(esc(T(`${nf.format(n)} vehicles, ${nf.format(cars.freeSpots ?? 0)} free spots`)), names.length ? `<span data-no-i18n>${esc(names.join(', '))}</span>` : '') : ''};
     }
     if (id === 'guns') {
       const a = s.ammo || [], full = a.filter(x => x.full && x.value >= x.full).length;
@@ -73,7 +64,7 @@
     return {img: 'art/scenes/workshop.webp', at: '55% 50%', more: line(esc(T('Only in Vice Versa')))};
   }
 
-  let last = 'garage';      // the panel that is open; the one touched last stays open
+  let last = 'crew';      // the panel that is open; the one touched last stays open
   function panel(s) {
     const h = H(), {esc, T} = h, Sh = window.SGShell, W = h.S.world[s.file];
     return `<ul class="vh2" role="list">${Sh.groups().map(g => {

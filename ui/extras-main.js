@@ -50,8 +50,9 @@
   }
   const gsCount = g => g ? ['lucia', 'jason'].reduce((n, w) => n + ((g[w] || []).length), 0) : 0;
   const soCount = so => so ? ['hideout', 'justParked', 'owned'].reduce((n, k) => n + ((so[k] || []).length), 0) : 0;
-  const rlKeys = d => ['cooldowns', 'clock', 'tough', 'spec', 'missables', 'standouts'].filter(k => d.extras && d.extras[k] && (k !== 'standouts' || soCount(d.extras[k])));
-  const count = d => gsCount(d.extrasGameSlots) + rlKeys(d).length;
+  const bpCount = d => globalThis.SGBodyParts?.own(d) || 0;   // the parts picked in Face and body (extras-bodyparts.js)
+  const rlKeys = d => ['cooldowns', 'clock', 'tough', 'spec', 'missables', 'standouts', 'bodyparts'].filter(k => d.extras && d.extras[k] && (k !== 'standouts' || soCount(d.extras[k])) && (k !== 'bodyparts' || bpCount(d)));
+  const count = d => gsCount(d.extrasGameSlots) + rlKeys(d).filter(k => k !== 'bodyparts').length + bpCount(d);
   const list = d => ({...(gsCount(d.extrasGameSlots) ? {extrasGameSlots: {...JSON.parse(JSON.stringify(d.extrasGameSlots)), experimental: true}} : {}),
     ...(rlKeys(d).length ? {extras: JSON.parse(JSON.stringify(Object.fromEntries(rlKeys(d).map(k => [k, d.extras[k]]))))} : {})});
   const changed = msg => { H().redraw(); H().toast(msg + ' Press Save edits to this save when you’re ready.', 'ok'); };
@@ -747,13 +748,17 @@
       ${list}
       <ol class="rx-steps"><li>Best car to test: one with a Stage 4 engine now (listed first).</li><li>Pick an engine, press the button on the car, then Save edits to this save and send it.</li><li>Load the save. At a mod shop, open Engine and write down the Acceleration and Top speed bars. Don’t buy anything.</li><li>Also time the same straight run, 0 to top speed, before and after.</li><li>See if the shop shows the engine as bought. Street Stage 1 slower than Stage 4 means the swap works.</li></ol>`);
   }
+  // a line joined from pieces, or cut by bold words, is put into the chosen language here: the page only knows whole sentences
+  const tt = s => (H().T || (x => x))(String(s ?? ''));
+  const named = (s, ...names) => names.reduce((a, n) => a.replace(esc(n), `<b data-no-i18n>${esc(n)}</b>`), esc(tt(s)));   // names on Vice Studio's own buttons stay English
   // EXTRAS: Vice Studio, the 3D showroom (studio-next.html; the button comes from extras-studio.js)
   function studioHtml() {
     return card('Vice Studio', `<span class="risk caution">${H().sign('caution')}Looks only: changes nothing in your save</span>`,
       'A showroom for your cars and characters: a garage over the bay at dusk, at night or by day, a wet floor that mirrors the car, a light sweep over the paint, camera views down to the wheels, your character beside your car, 4K wallpapers and a path traced Photo mode.',
-      `<ol class="rx-steps"><li>Open any 3D view (Car Editor Studio, View in 3D, the Wardrobe).</li><li>Press the <b>✦ Vice Studio</b> button in its top-left corner. The model opens in a new tab as you built it.</li>
-      <li>Do the same on a character: the last car and the last character are both kept, so <b>Together</b> stands them side by side.</li>
-      <li>Try <b>▶ Light sweep</b>, the camera views, and <b>4K desktop</b> under Wallpaper.</li></ol>
+      `<ol class="rx-steps"><li>Open any 3D view (Car Editor Studio, View in 3D, the Wardrobe).</li>
+      <li>${named('Press the ✦ Vice Studio button in its top-left corner.', '✦ Vice Studio')} ${esc(tt('The model opens in a new tab as you built it.'))}</li>
+      <li>${named('Do the same on a character: the last car and the last character are both kept, so Together stands them side by side.', 'Together')}</li>
+      <li>${named('Try ▶ Light sweep, the camera views, and 4K desktop under Wallpaper.', '▶ Light sweep', '4K desktop')}</li></ol>
       <p class="detail">Best in a recent Chrome or Edge with WebGPU. Without it the page uses WebGL 2 and Photo mode is off. <a href="studio-next.html" target="_blank" rel="noopener">Open Vice Studio on its own</a> (then open a .glb file there).</p>`);
   }
   // ---- Standout spawns (extras_standouts.py, EXPERIMENTAL, not tested on a console). Hideout cars: the gang hideout item slot's
@@ -766,13 +771,13 @@
     if (!c || c.problem) return note('', `Can’t read this save${c && c.problem ? ` (${esc(c.problem)})` : ''}.`);
     const hide = (c.hideout || {}).cars || [], cars = c.cars || [];
     const hrow = x => { const v = {owner: x.owner, slot: x.slot}, on = soHas('hideout', v);
-      return `<li><div><b>${esc(x.place)}</b><small>${esc(x.item)}${x.gang ? ' · ' + esc(x.gang) : ''} · ${x.taken ? 'taken' : 'still there'}${x.cleared ? ' · hideout cleared' : ''}${x.recovering ? ' · restocking' : ''}</small></div>
+      return `<li><div><b>${esc(x.place)}</b><small>${esc([tt(x.item), x.gang, tt(x.taken ? 'taken' : 'still there'), x.cleared && tt('hideout cleared'), x.recovering && tt('restocking')].filter(Boolean).join(' · '))}</small></div>
         ${x.taken ? `<button type="button" class="btn small${on ? '' : ' primary'}" data-ra="${on ? 'so-hide-off' : 'so-hide'}" data-k="${esc(JSON.stringify(v))}" ${R.soOk || on ? '' : 'disabled'}>${on ? `${ic('check')}Put back (undo)` : 'Put it back'}</button>` : '<span class="rx-tag rx-ok">Waiting there</span>'}</li>`; };
     const crow = x => { const jp = soHas('justParked', x.key), ow = soHas('owned', x.key);
       const btn = x.justParked ? `<button type="button" class="btn small${ow ? '' : ' primary'}" data-ra="${ow ? 'so-own-off' : 'so-own'}" data-k="${esc(x.key)}" ${R.soOk || ow ? '' : 'disabled'}>${ow ? `${ic('check')}Owned again (undo)` : 'Make it owned again'}</button>`
         : x.canJustPark ? `<button type="button" class="btn small${jp ? '' : ' primary'}" data-ra="${jp ? 'so-park-off' : 'so-park'}" data-k="${esc(x.key)}" ${R.soOk || jp ? '' : 'disabled'}>${jp ? `${ic('check')}Just parked (undo)` : 'Make it just parked'}</button>`
         : `<span class="rx-tag rx-warn">${x.parked ? 'Can’t change this one' : 'Not in a garage spot'}</span>`;
-      return `<li><div><b>${esc(x.standout || x.model)}</b><small>${x.justParked ? 'Just parked, not owned' : 'Owned'}${x.parked ? ' · garage spot ' + x.spot : ''} · ${esc(x.owner)}</small></div>${btn}</li>`; };
+      return `<li><div><b>${esc(x.standout || x.model)}</b><small>${esc([tt(x.justParked ? 'Just parked, not owned' : 'Owned'), x.parked && `${tt('garage spot')} ${x.spot}`, tt(x.owner)].filter(Boolean).join(' · '))}</small></div>${btn}</li>`; };
     return card('Before you test', '', '', `${toggle('rx-so-ok', R.soOk, 'I made a copy first (this is untested)')}
         <ol class="rx-steps"><li>Use a fresh manual save, not your main one.</li><li>Tick the box, pick one change below, then Save edits to this save and Send to Xbox.</li><li>Load it. For a hideout car, wait for the hideout to restock and go look. For just parked, take the car out and try to sell it.</li></ol>`)
       + card('Hideout cars', badge('exp'), 'Gang hideout cars you took. Put it back clears the “taken” mark so the hideout may give the car again when it restocks. Your money, stats and hideout progress stay.',

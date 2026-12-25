@@ -56,6 +56,30 @@ export const WORN = Object.freeze({
   'b0f7c9f880055f78': {drop: [6], loose: 26},                                                                         // straight high ponytail (the file has a strip across the brows)
   'fdc5b01d776cb6ff': {drop: [0], curl: 0},                                                                           // bun, forehead curl
 });
+// cuts the game's barber shaves close to the skin, whose files hold hair as long as a finger is wide: how much of it is left (metres).
+// own: the hair in Jason's own files, which is the first of them
+export const SHAVED = Object.freeze({'5839b4abae4b8300': 0.0018, own: 0.0018});
+// cuts of Jason's whose files leave the crown bare, where the game has short hair painted: his own stays on under them (viewer.js hairCover)
+export const UNDER = Object.freeze(['ae893a57', 'a16f66bc']);
+export function shave(THREE, lines, index, left) {
+  const v = new THREE.Vector3(), r = new THREE.Vector3();
+  let n = 0;
+  for (const o of lines) {
+    const pos = o.geometry?.getAttribute('position'), idx = pos && index(o), segs = idx ? idx.length >> 1 : 0;
+    for (let s = 0, from = 0; s < segs; s++) {
+      if (s + 1 < segs && idx[s * 2 + 2] === idx[s * 2 + 1]) continue;
+      let long = 0;
+      const at = [idx[from * 2]];
+      for (let k = from; k <= s; k++) { const a = idx[k * 2], b = idx[k * 2 + 1]; at.push(b); long += r.fromBufferAttribute(pos, a).distanceTo(v.fromBufferAttribute(pos, b)); }
+      const f = Math.min(1, left * (0.7 + 0.6 * chance(from + 5)) / Math.max(1e-6, long));
+      r.fromBufferAttribute(pos, at[0]);
+      for (let k = 1; k < at.length; k++) { v.fromBufferAttribute(pos, at[k]).sub(r).multiplyScalar(f).add(r); pos.setXYZ(at[k], v.x, v.y, v.z); }
+      from = s + 1; n++;
+    }
+    o.geometry?.boundingSphere && (o.geometry.boundingSphere = null);
+  }
+  return n;
+}
 const smooth = x => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
 const chance = n => { let x = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); x = Math.imul(x ^ (x >>> 12), 0x297a2d39); return ((x ^ (x >>> 15)) >>> 0) / 4294967296; };

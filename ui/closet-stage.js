@@ -1,58 +1,60 @@
-// Vice Versa's own 3D stage: Lucia or Jason in the game's walk-in wardrobe under one warm light, without the Wardrobe
+// Vice Versa's own 3D stage: Lucia or Jason in the dressing room (wardrobe/den.js), without the Wardrobe
 // editor around them. The outfit wall and the hair screen (ui/closet.js) use it. It is the new Wardrobe's own viewer and
 // lighting (wardrobe/viewer.js, lighting.js) on a small context of its own, so nothing here changes the editor's draft or its
 // lighting. One picture at a time: open() answers the handle, dispose() lets the graphics memory go.
 export const NAME = 'stage';
 
-// the lights: a soft key from the front left, a little fill, and a warm edge from behind
-const key = {c: '#fff0e0', i: 5, az: -42, el: 34, spot: {angle: 0.27, penumbra: 1}};
-const side = {c: '#ffe8d6', i: 1.3, az: 45, el: 12, spot: {angle: 0.27, penumbra: 1}};
-const head = (back, rim) => ({lights: [key, side, {c: '#fff6ec', i: back, az: 160, el: 38}, {c: '#ffdcb8', i: rim, az: -150, el: 30}],
-  hemi: null, env: 0.42, exposure: 1, ground: 0.75, tint: '#1b222b'});
+// the light is the dressing room's (lighting.js RIGS.den), here only what differs from it: close up a head gets more of it
+// from the front and from above, so the eyes and dark hair don't sink into the shade, and a stronger edge from behind
+const lobes = (front, sky, side, back) => [{c: '#fff6ec', e: front, az: -44, el: 28, r: 17, n: 4, blur: 0.006, big: true}, {c: '#eef2ff', e: sky, az: 20, el: 80, r: 60, n: 3, blur: 0.03}, {c: '#f3efff', e: side, az: 44, el: 14, r: 34, n: 2, blur: 0.024},
+  {c: '#cfe0ff', e: back, az: 160, el: 34, r: 13, n: 2, blur: 0.012}, {c: '#ffbd80', e: back, az: -157, el: 32, r: 11, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.12, az: 0, el: -62, r: 30, n: 1, blur: 0.03}];
 export const LIGHT = Object.freeze({
-  body: {lights: [key, {c: '#ffe8d6', i: 1.15, az: 45, el: 12, spot: {angle: 0.27, penumbra: 1}}, {c: '#fff6ec', i: 1.7, az: 160, el: 38}],
-    hemi: null, env: 0.3, exposure: 1.12, ground: 0.75, tint: '#1b222b'},
-  head: head(1.5, 1), headDark: head(3, 2.2),       // more light from behind for short dark hair
+  body: {lobes: lobes(3.5, 0.55, 0.95, 2.4)},                     // the clothes are what one looks at: more light on them than the room gives
+  head: {exposure: 1.12, lobes: lobes(2.3, 0.5, 1.05, 2.1)},
+  headDark: {exposure: 1.12, lobes: lobes(2.3, 0.7, 1.05, 3)},     // more light from behind and above for short dark hair
 });
 // how the pictures and the live view are framed (viewer.js frame)
 export const VIEW = Object.freeze({
   body: {on: 'body', fit: 1.86, az: -24, el: 3, fov: 30},
   card: {on: 'body', fit: 1.5, up: 0.26, az: -24, el: 2, fov: 15},
   head: {on: 'head', fit: 0.42, az: -16, el: 2, fov: 18},
+  hero: {on: 'head', fit: 0.5, up: -0.055, az: -16, el: 2, fov: 18},      // the hair card's picture: room for the words under the face
 });
 const query = () => { try { return new URL(import.meta.url).search; } catch { return ''; } };
 
 // root: an element the stage fills; host: the page's bridge (app.js nw3Host)
 // isTop: id => true for a piece the 3D list calls an accessory that is a top all the same (a corset)
 // spare: who => [a plain top, plain trousers], worn when what is asked for has none that can be drawn
+// lent: {who: {style: people}}: hairstyles with no 3D model of their own, and which of the game's people wear the same one (viewer.js lend)
 // rush: nobody is looking (the wall's pictures), so everything goes in at once with no fades and no waiting for frames
 // the code of all this, fetched before it is needed
-export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-live', 'viewer-lamps', 'viewer-film', 'viewer-cloth', 'viewer-coat', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc', 'viewer-dress'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
-export async function open(root, host, {who = 'lucia', light = 'body', spare = () => [], isTop = () => false, rush = false} = {}) {
+export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-live', 'viewer-lamps', 'viewer-film', 'viewer-cloth', 'viewer-coat', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc', 'viewer-dress', 'viewer-style', 'viewer-fit', 'viewer-brow', 'viewer-muscle', 'viewer-tattoo', 'den'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
+export async function open(root, host, {who = 'lucia', light = 'body', spare = () => [], isTop = () => false, lent = {}, rush = false} = {}) {
   const v = query(), abort = new AbortController();
   const [Bus, Store, Viewer, Lighting] = await Promise.all(['bus', 'store', 'viewer', 'lighting'].map(n => import(`./wardrobe/${n}.js${v}`)));
   const ctx = {
-    root, host, signal: abort.signal, rush: () => rush, rig: LIGHT[light] || LIGHT.body,
+    root, host, signal: abort.signal, rush: () => rush, rig: {...Lighting.RIGS.den, ...LIGHT[light]},
     t: (s, ...a) => String(host.T?.(s) ?? s).replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m),
     esc: host.esc,
     css(name) {
       if (document.querySelector(`link[data-wdx-css="${name}"]`)) return;
       document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="${new URL('wardrobe/' + name, import.meta.url).pathname + v}" data-wdx-css="${name}">`);
     },
-    announce() {}, layout: () => 'phone',
+    announce() {}, layout: () => (matchMedia('(max-width: 900px), (pointer: coarse)').matches ? 'phone' : 'desktop'),
     prefs: {get: (k, d = null) => (k === 'idle' ? false : d), set() {}},   // its own light and camera; standing still, so the smooth still picture is drawn
   };
   ctx.bus = (Bus.create || (() => Bus))(ctx);
   ctx.store = Store.create({bus: ctx.bus, session: null, initial: {who, file: '', quality: host.quality?.() || 'web'}});
-  ctx.store.set({lighting: {mood: 'neutral', backdrop: 'room', colour: '#1b222b', lights: []}});
+  ctx.store.set({lighting: {mood: 'den', backdrop: 'den', colour: Lighting.RIGS.den.tint, lights: []}});
   const viewer = ctx.viewer = Viewer.create(ctx);
   const lighting = ctx.lighting = Lighting.create(ctx);
   root.classList.add('wdx');
   viewer.mount(root);
+  const lentOnce = new Set();
   let closed = false;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // the room is on, or there is none to wait for
-  const placed = () => { const x = viewer.three?.()?.viewer, b = x?.bd; return !b?.kind || b.on || b.state === 'failed' || x.quality === 'simple'; };
+  const placed = () => lighting.den() !== 'loading';
   // nobody is ever shown half dressed: which of these pieces cover the top and the legs, and whether both are on (an
   // outfit of Jason's may leave his chest bare, as in the game)
   const partOf = (w, id) => { const g = host.models3d?.()?.manifest?.items?.[w]?.[id]; return g?.src?.web ? g.slot : ''; };
@@ -70,17 +72,18 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
     return false;
   }
   return {
-    viewer, bus: ctx.bus,
+    viewer, bus: ctx.bus, lighting,
     get who() { return viewer.stats().char || ''; },
     rush(on) { rush = !!on; },
     files: ids => viewer.files(ids),
-    relight(name) { if (LIGHT[name] && ctx.rig !== LIGHT[name]) { ctx.rig = LIGHT[name]; ctx.bus.emit('quality:change', {}); } },
+    relight(name) { if (LIGHT[name] && name !== light) { light = name; ctx.rig = {...Lighting.RIGS.den, ...LIGHT[name]}; ctx.bus.emit('quality:change', {}); } },
     async wear(w, ids, dye = null) {
       // the 3D list first: the viewer only waits for it when the page tells it so
       if (!host.models3d?.()) host.loadModels3d?.();
       await until(() => { const m = host.models3d?.(); return m?.manifest || m?.failed || m?.error; }, 30000);
       if (closed) return;
       if (w !== viewer.stats().char) await viewer.setCharacter(w);
+      if (!lentOnce.has(w)) { lentOnce.add(w); await viewer.lend(w, lent[w]); }
       if (closed) return;
       viewer.dye(dye || {});
       await host.needPieces?.(w, ids);

@@ -19,6 +19,8 @@
   scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--sg-night-700) transparent; -webkit-overflow-scrolling: touch;
 }
 .wdx .wdx-oc[hidden] { display: none; }
+/* (in the classic editor its parent is a row: the whole width there too) */
+.wdx .w3e-npc-root > .wdx-oc { flex: 1 1 auto; min-inline-size: 0; }
 
 /* the chrome scrolls WITH the grid (not a fixed header): it simply leads the one scroll region */
 .wdx .wdx-oc-top { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--sg-space-3); min-inline-size: 0; }
@@ -27,7 +29,7 @@
 /* How it works + the forcing warning, tucked into the app's own fold (styles.css .wd3-fold) so they read native and
    stay out of the way until opened. Two compact summaries on one row where there is room. */
 .wdx .wdx-oc-meta { display: flex; flex-wrap: wrap; gap: .1rem 1rem; }
-.wdx .wdx-oc-fold { margin: 0; }
+body #panel#panel .wdx .wdx-oc-meta .wdx-oc-fold, .wdx .wdx-oc-meta .wdx-oc-fold.wd3-fold { margin: 0; }
 .wdx .wdx-oc-fold > summary { min-block-size: 2.2rem; font-size: .9em; color: var(--sg-text-2); }
 .wdx .wdx-oc-fold[open] { flex-basis: 100%; }
 .wdx .wdx-oc-fold .wd3-fold-body { padding-block: .1rem .3rem; }
@@ -56,26 +58,42 @@
 .wdx .wdx-oc-qx[hidden] { display: none; }
 .wdx .wdx-oc-qx .icon { inline-size: 1rem; block-size: 1rem; }
 
-/* category cards: a clean grid of icon + name + count, no inner horizontal scroll. The one picked lifts and lights in
-   the accent, the rest sit on a quiet surface. */
-.wdx .wdx-oc-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .4rem; min-inline-size: 0; }
-.wdx .wdx-oc-chip {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem;
-  min-block-size: 3.6rem; padding: .5rem .35rem; min-inline-size: 0;
-  border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md); background: var(--sg-surface-2);
-  color: var(--sg-text-2); font: inherit; text-align: center; cursor: pointer;
-  transition: background var(--sg-dur-fast) var(--sg-ease-out), color var(--sg-dur-fast) var(--sg-ease-out), border-color var(--sg-dur-fast) var(--sg-ease-out), box-shadow var(--sg-dur-fast) var(--sg-ease-out);
+/* EXTRAS: the groups and the kinds as picture cards: our own drawing of a garment (ui/art/gear/) in a colour, its name
+   below, how many pieces it has in the corner. */
+.wdx .wdx-oc-nav { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--sg-space-3); min-inline-size: 0; }
+.wdx .wdx-oc-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); gap: .5rem; min-inline-size: 0; }
+.wdx .wdx-oc-cats[hidden] { display: none; }
+.wdx .wdx-oc-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .1rem; min-inline-size: 0; min-block-size: 6.6rem; padding: .45rem .3rem .45rem;
+  border: 0; border-radius: var(--sg-radius-md); overflow: hidden; background: var(--wdx-studio, radial-gradient(110% 80% at 50% 18%, #8b889f 0%, #5f5c76 48%, #3a3853 100%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), inset 0 0 0 1px rgb(255 255 255 / .06), 0 1px 3px rgb(3 2 14 / .5);
+  color: #fff; font: inherit; text-align: center; cursor: pointer;
+  transition: box-shadow var(--sg-dur-medium) var(--sg-ease-out), translate var(--sg-dur-medium) var(--sg-ease-out);
 }
-.wdx .wdx-oc-chip .icon { inline-size: 1.25rem; block-size: 1.25rem; flex: none; color: var(--sg-text-3); }
-.wdx .wdx-oc-chip > span:not(.wdx-oc-n) { font-size: .82em; font-weight: 600; line-height: 1.2; max-inline-size: 100%; }
-.wdx .wdx-oc-chip:hover { color: var(--sg-text-1); border-color: var(--sg-line-2); background: var(--sg-surface-3); }
-.wdx .wdx-oc-chip:focus-visible { outline: 2px solid var(--sg-accent-solid); outline-offset: 2px; }
-.wdx .wdx-oc-chip.wdx-is-on, .wdx .wdx-oc-chip.wdx-is-on:hover {
-  border-color: var(--sg-accent-solid); background: var(--sg-surface-1); color: var(--sg-text-1); box-shadow: var(--sg-elev-1);
-}
-.wdx .wdx-oc-chip.wdx-is-on .icon { color: var(--sg-accent-solid); }
-.wdx .wdx-oc-n { font-size: .74em; font-weight: 400; color: var(--sg-text-3); font-variant-numeric: tabular-nums; }
-.wdx .wdx-oc-chip.wdx-is-on .wdx-oc-n { color: var(--sg-text-2); }
+.wdx .wdx-oc-card::before { content: ""; position: absolute; inset: auto 0 0; block-size: 62%; background: linear-gradient(to top, rgb(16 14 38 / .82) 34%, transparent); }
+.wdx .wdx-oc-cardpic { position: relative; display: grid; place-items: center; inline-size: 100%; block-size: 4.1rem; flex: none; }
+.wdx .wdx-oc-cardpic .wdx-oc-ink { inline-size: 4.1rem; block-size: 4.1rem; }
+.wdx .wdx-oc-cardpic .icon { inline-size: 2.1rem; block-size: 2.1rem; color: rgb(255 255 255 / .8); }
+.wdx .wdx-oc-cardname { position: relative; margin-block: auto; font-size: .8em; font-weight: 650; line-height: 1.18; max-inline-size: 100%; overflow-wrap: anywhere; hyphens: auto; text-shadow: 0 1px 2px rgb(3 2 14 / .7); }
+.wdx .wdx-oc-card .wdx-oc-n { position: absolute; inset-block-start: .3rem; inset-inline-end: .35rem; padding: 0 .32rem; border-radius: var(--sg-radius-pill); background: rgb(16 14 38 / .62); color: #e9e7f5; font-size: .66em; font-weight: 650; line-height: 1.5; }
+.wdx .wdx-oc-card:hover { box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 0 0 1px rgb(255 255 255 / .2), 0 2px 4px rgb(3 2 14 / .5), 0 14px 22px -12px rgb(3 2 14 / .9); }
+.wdx .wdx-oc-card:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
+.wdx .wdx-oc-n { font-size: .78em; font-weight: 400; color: var(--sg-text-3); font-variant-numeric: tabular-nums; }
+@media (hover: hover) and (pointer: fine) { .wdx .wdx-oc-card:hover { translate: 0 var(--sg-lift); } }
+
+/* where the list is: the way back, the place, how many pieces. It stays in view while the pieces scroll under it */
+.wdx .wdx-oc-crumb { position: sticky; inset-block-start: 0; z-index: 5; display: flex; align-items: center; gap: .6rem; min-block-size: 44px; margin-block: calc(-1 * var(--sg-space-1, .25rem)); background: var(--sg-surface-1); box-shadow: 0 1px 0 var(--sg-line-1); }
+.wdx .wdx-oc-crumb[hidden] { display: none; }
+.wdx .wdx-oc-back { display: inline-flex; align-items: center; gap: .3rem; flex: none; max-inline-size: 46%; min-block-size: 36px; padding-inline: .45rem .8rem; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-pill); background: var(--sg-surface-2); color: var(--sg-text-1); font: inherit; font-size: .86em; font-weight: 600; cursor: pointer; }
+.wdx .wdx-oc-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wdx .wdx-oc-back .icon { inline-size: 1.1rem; block-size: 1.1rem; flex: none; rotate: 90deg; }
+.wdx .wdx-oc-back:dir(rtl) .icon { rotate: -90deg; }
+.wdx .wdx-oc-back:hover { background: var(--sg-surface-3); }
+.wdx .wdx-oc-back:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
+.wdx .wdx-oc-here { flex: 1 1 auto; min-inline-size: 0; font-size: 1em; line-height: 1.2; color: var(--sg-text-1); }
+.wdx .wdx-oc-crumb .wdx-oc-n { flex: none; }
+.wdx .wdx-oc-sect { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0; font-size: .86em; font-weight: 600; color: var(--sg-text-2); }
+.wdx .wdx-oc-sect[hidden] { display: none; }
 
 /* add any item: a compact fold, so the code path stays but never crowds the grid */
 .wdx .wdx-oc-addrow { display: flex; gap: .5rem; }
@@ -111,45 +129,75 @@
 .wdx .wdx-oc-empty, .wdx .wdx-oc-loading { padding: var(--sg-space-4); color: var(--sg-text-2); text-align: center; }
 .wdx .wdx-oc-empty[hidden], .wdx .wdx-oc-loading[hidden] { display: none; }
 
-/* a tile: the same studio booth and lift as the "Your wardrobe" tiles (browse.css .wdx-tile), so the two tabs match */
-.wdx .wdx-oc-tile { position: relative; display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+/* a tile: the same studio booth and lift as the "Your wardrobe" tiles (browse.css .wdx-tile), so the two tabs match.
+   EXTRAS: one tile a garment: the picture with its name and colour is one button (it puts the piece on), its colours are
+   dots below */
+.wdx .wdx-oc-tile { position: relative; display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
+.wdx .wdx-oc-b { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .wdx .wdx-oc-pic {
   position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--sg-radius-md); overflow: hidden;
-  background: var(--wdx-studio);   /* the same photo booth the "Your wardrobe" tiles use (browse.css), so the tabs match */
+  background: var(--wdx-studio, radial-gradient(110% 80% at 50% 18%, #8b889f 0%, #5f5c76 48%, #3a3853 100%));   /* the same photo booth the "Your wardrobe" tiles use (browse.css), so the tabs match */
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), inset 0 0 0 1px rgb(255 255 255 / .06), 0 1px 3px rgb(3 2 14 / .5);
   transition: box-shadow var(--sg-dur-medium) var(--sg-ease-out), translate var(--sg-dur-medium) var(--sg-ease-out);
 }
-.wdx .wdx-oc-pic::after { content: ""; position: absolute; inset-block-end: 8%; inset-inline: 18%; block-size: 10%; border-radius: 50%; background: radial-gradient(closest-side, rgb(3 2 14 / .55), transparent); z-index: 0; }
+.wdx .wdx-oc-pic::after { content: ""; position: absolute; inset-block-end: 6%; inset-inline: 18%; block-size: 10%; border-radius: 50%; background: radial-gradient(closest-side, rgb(3 2 14 / .5), transparent); z-index: 0; }
 .wdx .wdx-oc-pic img, .wdx .wdx-oc-cell { position: relative; z-index: 1; inline-size: 88%; block-size: 88%; object-fit: contain; }
 .wdx .wdx-oc-cell { background-repeat: no-repeat; background-position: center; }
-.wdx .wdx-oc-ic { inline-size: 38%; block-size: 38%; color: rgb(255 255 255 / .7); position: relative; z-index: 1; }
-.wdx .wdx-oc-tile:hover .wdx-oc-pic { box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 0 0 1px rgb(255 255 255 / .14), 0 2px 4px rgb(3 2 14 / .5), 0 14px 22px -12px rgb(3 2 14 / .9); }
-.wdx .wdx-oc-tile:focus-visible { outline: none; }
-.wdx .wdx-oc-tile:focus-visible .wdx-oc-pic { box-shadow: 0 0 0 2px var(--sg-focus); }
+/* our own drawing: a grey picture over the piece's colour (multiplied), cut out by the picture itself */
+.wdx .wdx-oc-ink {
+  position: relative; z-index: 1; display: block; inline-size: 86%; block-size: 86%;
+  background: var(--s) var(--p) / var(--z) no-repeat var(--c); background-blend-mode: multiply;
+  -webkit-mask: var(--s) var(--p) / var(--z) no-repeat; mask: var(--s) var(--p) / var(--z) no-repeat;
+}
+.wdx .wdx-oc-ic { inline-size: 34%; block-size: 34%; color: rgb(255 255 255 / .7); position: relative; z-index: 1; }
+.wdx .wdx-oc-pic.wdx-is-ph { align-content: center; gap: .3rem; }
+.wdx .wdx-oc-ph { position: relative; z-index: 1; padding-inline: .5rem; font-size: .7em; line-height: 1.2; text-align: center; color: rgb(255 255 255 / .86); }
+.wdx .wdx-oc-b:hover .wdx-oc-pic { box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 0 0 1px rgb(255 255 255 / .14), 0 2px 4px rgb(3 2 14 / .5), 0 14px 22px -12px rgb(3 2 14 / .9); }
+.wdx .wdx-oc-b:focus-visible { outline: none; }
+.wdx .wdx-oc-b:focus-visible .wdx-oc-pic { box-shadow: 0 0 0 2px var(--sg-focus); }
 .wdx .wdx-oc-tile.wdx-is-preview .wdx-oc-pic { box-shadow: inset 0 0 0 2px var(--sg-lagoon, #46ded6), 0 0 22px -4px rgb(70 222 214 / .55); }
-@media (hover: hover) and (pointer: fine) { .wdx .wdx-oc-tile:hover .wdx-oc-pic { translate: 0 var(--sg-lift); } }
-.wdx .wdx-oc-tile:hover .wdx-oc-name { color: var(--sg-text-1); }
-.wdx .wdx-oc-txt { display: flex; flex-direction: column; gap: 1px; min-inline-size: 0; padding-inline: 2px; }
+@media (hover: hover) and (pointer: fine) { .wdx .wdx-oc-b:hover .wdx-oc-pic { translate: 0 var(--sg-lift); } }
+.wdx .wdx-oc-txt { display: flex; flex-direction: column; gap: 1px; min-inline-size: 0; block-size: 34px; padding-inline: 2px; }
 .wdx .wdx-oc-name { font-size: .82em; font-weight: 600; line-height: 1.25; color: var(--sg-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wdx .wdx-oc-hash { font-size: .72em; color: var(--sg-text-3); font-variant-numeric: tabular-nums; }
-.wdx .wdx-oc-picwrap { position: relative; display: block; }
-.wdx .wdx-oc-badges { position: absolute; z-index: 2; inset-block-start: 6px; inset-inline-start: 6px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
-.wdx .wdx-oc-pill { display: inline-flex; align-items: center; gap: .25rem; align-self: flex-start; padding: 1px .4rem; border-radius: var(--sg-radius-pill); font-size: .64em; font-weight: 700; background: rgb(16 15 39 / .78); color: var(--sg-text-1); }
-.wdx .wdx-oc-pill .icon { inline-size: .9em; block-size: .9em; }
-.wdx .wdx-oc-limit { font-size: .7em; line-height: 1.3; color: var(--sg-sign-yellow-text); padding-inline: 2px; }
+.wdx .wdx-oc-name.wdx-is-long { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.wdx .wdx-oc-look { font-size: .76em; line-height: 1.25; color: var(--sg-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wdx .wdx-oc-picwrap { position: relative; display: block; border-radius: var(--sg-radius-md); }
+/* a piece to look at only (no save can wear it yet) */
+.wdx .wdx-oc-still { position: absolute; z-index: 2; inset-block-start: 5px; inset-inline-start: 5px; padding: .12rem .4rem; border-radius: var(--sg-radius-sm); background: rgb(16 14 38 / .74); font-size: .68em; line-height: 1.35; color: var(--sg-text-2); }
+.wdx .wdx-oc-limit { position: absolute; z-index: 2; inset: auto 4px 4px; padding: .2rem .35rem; border-radius: var(--sg-radius-sm); background: rgb(16 14 38 / .86); font-size: .68em; line-height: 1.25; color: var(--sg-sign-yellow-text); }
 .wdx .wdx-oc-limit[hidden] { display: none; }
 .wdx .wdx-oc-limit[data-wdx-state="refused"] { color: var(--sg-sign-red-text); }
+/* its colours: dots, or on a touch screen one 44 px button that puts on the next one; "+12" opens all of them */
+.wdx .wdx-oc-dots { display: flex; align-items: center; gap: 5px; block-size: 18px; padding-inline: 2px; min-inline-size: 0; }
+.wdx .wdx-oc-dot { position: relative; flex: none; inline-size: 13px; block-size: 13px; padding: 0; border: 0; border-radius: 50%; background: var(--c, conic-gradient(#999, #555, #999)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); cursor: pointer; transition: scale var(--sg-dur-fast) var(--sg-ease-out); }
+button.wdx-oc-dot::after { content: ""; position: absolute; inset: -5px -3px; }
+.wdx button.wdx-oc-dot:hover { scale: 1.18; }
+.wdx .wdx-oc-dot.wdx-is-on { box-shadow: inset 0 0 0 1px rgb(0 0 0 / .3), 0 0 0 1.5px var(--sg-surface-1), 0 0 0 3px var(--sg-text-1); }
+.wdx .wdx-oc-dot:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 3px; }
+.wdx .wdx-oc-more { position: relative; flex: none; margin-inline-start: auto; padding: 0 .3rem; border: 0; border-radius: var(--sg-radius-pill); background: var(--sg-surface-3); color: var(--sg-text-2); font: inherit; font-size: .68em; font-weight: 650; line-height: 1.6; font-variant-numeric: tabular-nums; cursor: pointer; }
+.wdx .wdx-oc-more::after { content: ""; position: absolute; inset: -4px; }
+.wdx .wdx-oc-more:hover { color: var(--sg-text-1); }
+.wdx .wdx-oc-more:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 1px; }
+@media (hover: none), (pointer: coarse) {
+  .wdx .wdx-oc-dots { block-size: 40px; gap: 0; }
+  .wdx .wdx-oc-next { flex: 1 1 auto; display: flex; align-items: center; gap: 5px; min-inline-size: 0; block-size: 44px; padding: 0 2px; border: 0; border-radius: var(--sg-radius-sm); background: transparent; overflow: hidden; cursor: pointer; }
+  .wdx .wdx-oc-next:active { background: var(--sg-surface-2); }
+  .wdx .wdx-oc-more { padding: .15rem .45rem; font-size: .72em; }
+  .wdx .wdx-oc-more::after { inset: -12px -4px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .wdx .wdx-oc-pic, .wdx .wdx-oc-chip { transition: none; }
-  .wdx .wdx-oc-tile:hover .wdx-oc-pic { translate: none; }
+  .wdx .wdx-oc-pic, .wdx .wdx-oc-card, .wdx .wdx-oc-dot { transition: none; }
+  .wdx .wdx-oc-b:hover .wdx-oc-pic, .wdx .wdx-oc-card:hover { translate: none; }
 }
 @media (forced-colors: active) {
-  .wdx .wdx-oc-charb.wdx-is-on, .wdx .wdx-oc-chip.wdx-is-on { outline: 2px solid Highlight; outline-offset: -2px; }
+  .wdx .wdx-oc-charb.wdx-is-on { outline: 2px solid Highlight; outline-offset: -2px; }
+  .wdx .wdx-oc-card { border: 1px solid ButtonBorder; }
+  .wdx .wdx-oc-ink, .wdx .wdx-oc-dot { forced-color-adjust: none; }
   .wdx .wdx-oc-tile.wdx-is-preview .wdx-oc-pic { outline: 3px solid Highlight; outline-offset: -3px; }
 }
 
 /* a rare piece: the garment's shape, in the piece's colour */
 .wdx .wdx-oc-shape { isolation: isolate; }
 .wdx .wdx-oc-shape i { position: absolute; inset: 6%; z-index: 2; background: var(--c); mix-blend-mode: multiply; -webkit-mask: var(--u) center/contain no-repeat; mask: var(--u) center/contain no-repeat; }
-.wdx .wdx-oc-tile.wdx-is-on .wdx-oc-picwrap { outline: 2.5px solid currentColor; outline-offset: -2px; border-radius: 6px; }
+.wdx .wdx-oc-tile.wdx-is-on .wdx-oc-picwrap { outline: 2.5px solid var(--wdx-ring, var(--sg-accent-solid)); outline-offset: 1px; }

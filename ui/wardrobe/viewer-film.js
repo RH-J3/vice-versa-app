@@ -18,7 +18,7 @@ const VERT = 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4( positi
 const RESOLVE = `
 #define BONES ${SEGMENTS}
 uniform highp sampler2D tNew, tDepth, tOld;
-uniform vec2 uIn, uOut, uJit, uTex, uSide; uniform float uMix, uClip, uFirst, uSeed, uAO, uReach, uMoved; uniform vec4 uProj; uniform vec2 uZ;
+uniform vec2 uIn, uOut, uJit, uTex, uSide; uniform float uMix, uClip, uFirst, uSeed, uAO, uReach, uMost, uMoved; uniform vec4 uProj; uniform vec2 uZ;
 uniform highp mat4 uBack, uNow, uWas;
 uniform int uBones; uniform highp vec4 uA[ BONES ], uB[ BONES ], uX[ BONES ], uY[ BONES ], uQ[ BONES ];
 varying vec2 vU;
@@ -34,7 +34,7 @@ float shade( vec2 p ) {
   vec3 r = real( p + vec2( 1.0, 0.0 ) ) - P, l = P - real( p - vec2( 1.0, 0.0 ) );
   vec3 t = real( p + vec2( 0.0, 1.0 ) ) - P, b = P - real( p - vec2( 0.0, 1.0 ) );
   vec3 N = normalize( cross( abs( r.z ) < abs( l.z ) ? r : l, abs( t.z ) < abs( b.z ) ? t : b ) );
-  float px = clamp( uReach * uProj.y * 0.5 * uIn.y / max( - P.z, 0.02 ), 3.0, 0.09 * uIn.y ), a = ( hash( p ) + uSeed ) * 6.2831853, s = 0.0, reach = px * 2.0 * max( - P.z, 0.02 ) / ( uProj.y * uIn.y );
+  float px = clamp( uReach * uProj.y * 0.5 * uIn.y / max( - P.z, 0.02 ), 3.0, uMost ), a = ( hash( p ) + uSeed ) * 6.2831853, s = 0.0, reach = px * 2.0 * max( - P.z, 0.02 ) / ( uProj.y * uIn.y );
   for ( int i = 0; i < 9; i ++ ) {
     float k = ( float( i ) + fract( hash( p.yx + 17.0 ) + uSeed * 1.7 ) ) / 9.0, g = a + float( i ) * 2.39996323;
     vec2 q = floor( p + 0.5 + vec2( cos( g ), sin( g ) ) * ( 1.0 + px * k * k ) );
@@ -143,7 +143,7 @@ vec3 developed( vec3 c, vec3 glow, float exposure, int mode, vec4 look ) {
   c = mode == 1 ? aces( c ) : mode == 2 ? neutral( c ) : clamp( c, 0.0, 1.0 );
   return srgb( clamp( c, 0.0, 1.0 ) );
 }`;
-const SHOW = `uniform highp sampler2D tNew; uniform highp sampler2D tGlow; uniform vec2 px; uniform float uExposure, uSharp, uSeed, uMono; uniform int uMode; uniform vec4 uLook; varying vec2 vU;
+const SHOW = `uniform highp sampler2D tNew; uniform highp sampler2D tGlow; uniform vec2 px; uniform float uExposure, uSharp, uSeed, uMono, uWhole; uniform int uMode; uniform vec4 uLook, uFrom; varying vec2 vU;
 ${TONE}
 float hash( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 vec3 one( vec4 a ) { return a.rgb / max( a.a, 0.001 ); }
@@ -159,12 +159,13 @@ void main() {
       c = clamp( c + ( c - ( n.rgb + s.rgb + e.rgb + w.rgb ) * 0.25 ) * uSharp, lo, hi );
     }
   }
-  vec3 glow = uLook.w > 0.0 ? textureLod( tGlow, vU, 1.0 ).rgb * 0.4 + textureLod( tGlow, vU, 2.5 ).rgb * 0.35 + textureLod( tGlow, vU, 4.0 ).rgb * 0.25 : vec3( 0.0 );
+  vec2 g = uFrom.xy + vU * uFrom.zw;
+  vec3 glow = uLook.w > 0.0 ? textureLod( tGlow, g, 1.0 ).rgb * 0.4 + textureLod( tGlow, g, 2.5 ).rgb * 0.35 + textureLod( tGlow, g, 4.0 ).rgb * 0.25 : vec3( 0.0 );
   c = developed( max( c, 0.0 ), glow, uExposure, uMode, uLook );
   if ( uMono > 0.5 ) c = vec3( clamp( ( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) - 0.5 ) * 1.08 + 0.5, 0.0, 1.0 ) );
-  float al = min( a.a, 1.0 );
+  float al = a.a > 0.995 ? 1.0 : a.a;                        // an average of many passes: whole is whole
   c = clamp( c + ( hash( gl_FragCoord.xy + uSeed * 517.0 ) - 0.5 ) / 255.0, 0.0, 1.0 );      // (no bands in a soft shade)
-  gl_FragColor = vec4( c * al, al );
+  gl_FragColor = vec4( uWhole > 0.5 ? c : c * al, al );
 }`;
 
 // how long the card takes for a frame, in milliseconds, smoothed. Read a few frames later, so nothing waits for it
@@ -202,10 +203,10 @@ export function createFilm(THREE, renderer, {kind = 'hd', size = null} = {}) {
   const glow = keep(new THREE.WebGLRenderTarget(1, 1, {...half, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter}));
   const mat = (fragmentShader, uniforms) => keep(new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false}));
   const v2 = () => ({value: new THREE.Vector2()}), m4 = () => ({value: new THREE.Matrix4()}), val = value => ({value});
-  const resolve = mat(RESOLVE, {tNew: val(scn.texture), tDepth: val(scn.depthTexture), tOld: val(null), uIn: v2(), uOut: v2(), uJit: v2(), uTex: v2(), uSide: v2(), uMix: val(1), uClip: val(0), uFirst: val(1), uSeed: val(0), uAO: val(0.6), uReach: val(0.05), uMoved: val(0),
+  const resolve = mat(RESOLVE, {tNew: val(scn.texture), tDepth: val(scn.depthTexture), tOld: val(null), uIn: v2(), uOut: v2(), uJit: v2(), uTex: v2(), uSide: v2(), uMix: val(1), uClip: val(0), uFirst: val(1), uSeed: val(0), uAO: val(0.6), uReach: val(0.05), uMost: val(80), uMoved: val(0),
     uProj: val(new THREE.Vector4()), uZ: v2(), uBack: m4(), uNow: m4(), uWas: m4(), uBones: val(0), uA: val(v4()), uB: val(v4()), uX: val(v4()), uY: val(v4()), uQ: val(v4())});
   const bright = mat(GLOW, {tNew: val(null), px: v2(), uExposure: val(1)});
-  const show = mat(SHOW, {tNew: val(null), tGlow: val(glow.texture), px: v2(), uExposure: val(1), uSharp: val(0.2), uSeed: val(0), uMode: val(3), uMono: val(0), uLook: val(new THREE.Vector4(1, 1, 0, 0))});
+  const show = mat(SHOW, {tNew: val(null), tGlow: val(glow.texture), px: v2(), uExposure: val(1), uSharp: val(0.2), uSeed: val(0), uMode: val(3), uMono: val(0), uWhole: val(0), uFrom: val(new THREE.Vector4(0, 0, 1, 1)), uLook: val(new THREE.Vector4(1, 1, 0, 0))});
   const quad = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2))), flat = new THREE.Camera(); quad.frustumCulled = false; flat.matrixWorldAutoUpdate = false;
   const watch = stopwatch(renderer.getContext()), buf = new THREE.Vector2(), kept = new THREE.Vector4(), now = new THREE.Matrix4(), was = new THREE.Matrix4(), back = new THREE.Matrix4();
   const st = {w: 0, h: 0, x0: 0, x1: 0, n: 0, i: 0, at: 0, level: 0, now: 0, calm: 0, wait: 24, grew: -1e9, first: true};
@@ -241,9 +242,10 @@ export function createFilm(THREE, renderer, {kind = 'hd', size = null} = {}) {
   function plan(still = false) { return st.now = still && st.n >= 5 && watch.ms / cost(st.level) < 70 ? 0 : st.level; }
   // one frame, in passes parts. first(): the shadows, counted in the frame's time; changed: what is drawn is not what it was; segments():
   // the bones that moved (createTrail); before(i, w, h): before each part is drawn, its number and its size; exposure, mode, look, mono:
-  // how it is developed; want: the milliseconds it may take; part: the sides of what can be seen (cut); silent: not shown yet.
+  // how it is developed; want: the milliseconds it may take; part: the sides of what can be seen (cut); silent: not shown yet;
+  // view: this is a part of a larger picture, {W, H: all of it, x, y: where this part begins, most: how far a crease may reach}.
   // Answers {calls, triangles}
-  function frame(scene, camera, {passes = 1, changed = false, segments = null, before = null, exposure = 1, mode = 1, look = null, mono = false, want = 11, ao = 0.6, sharp = 0.2, first = null, part = null, silent = false} = {}) {
+  function frame(scene, camera, {passes = 1, changed = false, segments = null, before = null, exposure = 1, mode = 1, look = null, mono = false, want = 11, ao = 0.6, sharp = 0.2, first = null, part = null, silent = false, view = null} = {}) {
     fit(); cut(part); if (st.now === st.level) pace(want);
     const s = {t: renderer.getRenderTarget(), c: renderer.getClearColor(new THREE.Color()), a: renderer.getClearAlpha(), auto: renderer.autoClear, aspect: camera.aspect};
     const [w, h] = inner(), R = resolve.uniforms;
@@ -262,7 +264,8 @@ export function createFilm(THREE, renderer, {kind = 'hd', size = null} = {}) {
       for (let p = 0; p < passes; p++) {
         const i = ++st.i, fr = x => x - Math.floor(x), jx = fr(0.5 + i * 0.7548776662) - 0.5, jy = fr(0.5 + i * 0.5698402910) - 0.5, moved = p === 0 && (turned || bones > 0);
         before?.(i, w, h);
-        camera.setViewOffset(st.w, st.h, jx * st.w / w, jy * st.h / h, st.w, st.h);
+        const V = view || {W: st.w, H: st.h, x: 0, y: 0, most: 0.09 * h};
+        camera.setViewOffset(V.W, V.H, V.x + jx * st.w / w, V.y + jy * st.h / h, st.w, st.h); R.uMost.value = V.most;
         scn.viewport.set(0, 0, w, h); scn.scissor.set(Math.floor(st.x0 * w / st.w), 0, Math.min(w, Math.ceil((st.x1 - st.x0) * w / st.w) + 1), h); scn.scissorTest = true;
         renderer.setRenderTarget(scn); renderer.autoClear = true; renderer.render(scene, camera);
         const ri = renderer.info.render; info = {calls: ri.calls, triangles: ri.triangles};
@@ -288,11 +291,15 @@ export function createFilm(THREE, renderer, {kind = 'hd', size = null} = {}) {
     }
     return info;
   }
-  // the average as the screen shows it, on the screen (null) or in a picture
-  function develop(target, {exposure = 1, mode = 1, look = null, mono = false, sharp = 0.2} = {}) {
+  // the light that spills over from what is bright: a small picture of it
+  function spill(exposure = 1) { bright.uniforms.tNew.value = past[st.at].texture; bright.uniforms.px.value.set(1 / st.w, 1 / st.h); bright.uniforms.uExposure.value = exposure; renderer.autoClear = false; run(bright, glow); return glow.texture; }
+  // the average as the screen shows it, on the screen (null) or in a picture. For a picture: from: a whole picture's spill() and
+  // which part of it this is ({texture, at: [left, bottom, width, height], 0 to 1}); whole: the colours not times their share
+  function develop(target, {exposure = 1, mode = 1, look = null, mono = false, sharp = 0.2, from = null, whole = false} = {}) {
     const S = show.uniforms;
     renderer.autoClear = false;
-    if (look?.[3] > 0) { bright.uniforms.tNew.value = past[st.at].texture; bright.uniforms.px.value.set(1 / st.w, 1 / st.h); bright.uniforms.uExposure.value = exposure; run(bright, glow); }
+    if (look?.[3] > 0 && !from) spill(exposure);
+    S.tGlow.value = from?.texture || glow.texture; S.uFrom.value.set(...(from?.at || [0, 0, 1, 1])); S.uWhole.value = whole ? 1 : 0;
     S.tNew.value = past[st.at].texture; S.px.value.set(1 / st.w, 1 / st.h); S.uExposure.value = exposure; S.uMode.value = mode; S.uMono.value = mono ? 1 : 0; S.uSharp.value = sharp; S.uSeed.value = (st.i * 0.618034) % 1; S.uLook.value.set(...(look || [1, 1, 0, 0]));
     const some = !target && st.x1 - st.x0 < st.w, test = renderer.getScissorTest(), pr = renderer.getPixelRatio();
     if (some) { renderer.getScissor(kept); renderer.setScissor(st.x0 / pr, 0, (st.x1 - st.x0) / pr, st.h / pr); renderer.setScissorTest(true); }
@@ -300,7 +307,7 @@ export function createFilm(THREE, renderer, {kind = 'hd', size = null} = {}) {
     if (some) { renderer.setScissor(kept); renderer.setScissorTest(test); }
   }
   const same = (a, b) => { for (let i = 0; i < 16; i++) if (Math.abs(a.elements[i] - b.elements[i]) > 1e-6) return false; return true; };
-  return {frame, plan, develop, uniforms: resolve.uniforms, target: scn, watch, get past() { return past[st.at]; },
+  return {frame, plan, develop, spill, uniforms: resolve.uniforms, target: scn, watch, get past() { return past[st.at]; },
     // what is drawn has changed for good (another outfit, another light): the average starts over, softly
     renew() { st.n = Math.min(st.n, 3); }, restart() { st.first = true; st.n = 0; },
     get done() { return st.n >= max; }, get count() { return st.n; }, get max() { return max; }, get level() { return st.level; }, set level(l) { st.now = st.level = Math.max(0, Math.min(SCALES.length - 1, l)); }, get size() { return inner(); },

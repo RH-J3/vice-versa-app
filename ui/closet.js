@@ -9,7 +9,7 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const PIC = {w: 620, h: 1140};                  // a wall picture, in pixels
 const HERO = {w: 1120, h: 1050};                // the hair card's picture
-const PIC_V = 5;                                // raised when the pictures should be made again
+const PIC_V = 9;                                // raised when the pictures should be made again
 const KEEP = 80;                                // pictures kept
 const HEIGHTS = [1.62, 1.84, 1.84, 1.62, 1.5, 1.6];   // the cards' heights, as a share of their width
 
@@ -61,7 +61,10 @@ async function remember(k, blob) {
   }
 }
 // ---- the hair pictures (art/hair): which cuts have one, the colour a cut comes with, and the cuts with a pattern
-let PICS = {lucia: [], jason: [], dye: {}, pattern: []};
+// (lent: the cuts with no 3D model of their own, and where a picture of one like it comes from: viewer.js lend)
+let PICS = {lucia: [], jason: [], dye: {}, pattern: [], lent: {}};
+const lentTo = (who, id) => !!PICS.lent?.[who]?.[id], BROWN = '#3b2a20';
+const OWN = new Set(['2e50b2e8', '5305781b']);       // her own brows and lashes are on her face already (and the brows' file holds a part of her own hair, which would stand for all of it)
 export async function load() { try { PICS = await (await fetch('art/hair/hair.json' + query())).json(); } catch { /* names only */ } }
 const portrait = (who, model) => model && PICS[who]?.includes(model) ? `art/hair/${who}/${model}.webp${query()}` : '';
 const itemOf = (K, id) => K && (K.list.find(x => x.id === id) || (K.now?.id === id ? K.now : null));
@@ -70,9 +73,10 @@ function hairOf(who, sel = {}) {
   const H = host.hair(who), ids = [], dye = {hair: null, beard: null};
   if (!H) return host.owned(who);
   const on = k => itemOf(H.kinds[k], sel[k] ?? (H.kinds[k]?.pick || H.kinds[k]?.now?.id));
-  for (const k of ['style', 'beard', 'brows', 'lashes']) { const x = on(k); if (x?.model && !x.flat) ids.push(x.model); }
+  for (const k of ['style', 'beard', 'brows', 'lashes']) { const x = on(k); if (x?.model && (!x.flat || lentTo(who, x.model)) && !OWN.has(x.model)) ids.push(x.model); }
   const own = PICS.dye[on('style')?.model], c = on('colour')?.sw?.[0];
-  dye.hair = sel.colour ? c || null : own || c || null;
+  dye.hair = (sel.colour ? c : own || c) || (lentTo(who, on('style')?.model) ? BROWN : null);      // (a lent cut has its owner's colour)
+  dye.top = !sel.colour && !!own;                      // (a cut's own colour is on top: the shaved sides grow as they do)
   dye.beard = on('beardColour')?.sw?.[0] || null;
   return {ids, dye};
 }
@@ -90,7 +94,7 @@ async function getStage(who, light) {
   clearTimeout(idleT);
   if (dead) return null;
   if (stage) { stage.relight(light); stage.rush(!big); return stage; }
-  opening ||= import('./closet-stage.js' + query()).then(m => m.open(box(), host.base, {who, light, spare: w => host.plain(w), isTop: id => host.isTop(id), rush: !big}).then(s => ({s, m}))).then(({s, m}) => { stage = Object.assign(s, {VIEW: m.VIEW}); stage.rush(!big); return stage; })
+  opening ||= import('./closet-stage.js' + query()).then(m => m.open(box(), host.base, {who, light, spare: w => host.plain(w), isTop: id => host.isTop(id), lent: PICS.lent, rush: !big}).then(s => ({s, m}))).then(({s, m}) => { stage = Object.assign(s, {VIEW: m.VIEW}); stage.rush(!big); return stage; })
     .catch(e => { dead = String(e?.message || e); console.error('Closet:', e); return null; }).finally(() => { opening = null; });
   return opening;
 }
@@ -110,7 +114,7 @@ function want(list) {
 }
 async function make() {
   while (queue.length && slot && !big) {
-    const {who, ids, key, head} = queue[0], v = head ? 'head' : 'card', size = head ? HERO : PIC, light = !head ? 'body' : who === 'jason' ? 'headDark' : 'head';
+    const {who, ids, key, head} = queue[0], v = head ? 'hero' : 'card', size = head ? HERO : PIC, light = !head ? 'body' : who === 'jason' ? 'headDark' : 'head';
     if (await recall(key)) { queue.shift(); paint(key); continue; }
     const st = await getStage(who, light);
     if (!st) { queue = []; wallFailed(); return; }
@@ -119,7 +123,7 @@ async function make() {
     await st.wear(who, [...p.ids, ...ids], p.dye);
     if (big || !slot) return;
     ahead(st, queue.slice(1).filter(x => x.who === who));
-    if (!wall.listed && !head) { wall.listed = true; wall(); }                   // the 3D list is in: the names in order
+    if (!wall.listed && !head && kind === 'outfits') { wall.listed = true; wall(); }     // the 3D list is in: the names in order (the player may be at the Barber by now)
     // the first time round the full body and hair may still be on their way: a picture without them now, the full one
     // after the others have theirs
     const first = !head && !quick.has(key);
@@ -190,7 +194,7 @@ function openBig(o) {
   el.className = `clo clo-big is-${o.kind}`;
   el.setAttribute('aria-label', T(o.kind === 'hair' ? 'Hair' : o.kind === 'code' ? 'Outfit code' : 'Outfits'));
   big = {who: host.who(), sel: {}, tab: 'style', group: 'all', q: '', run: 0, ...o, el, back: document.activeElement};
-  el.innerHTML = `<div class="clo-bg" data-clo-bg></div><div data-clo-stage></div><div class="clo-shade"></div>
+  el.innerHTML = `<div class="clo-bgw" data-clo-bgw></div><div class="clo-bg" data-clo-bg></div><div data-clo-stage></div><div class="clo-shade"></div>
     <header class="clo-top"><button type="button" class="clo-g clo-c" data-clo="close" aria-label="${TE('Back')}">${ic('back')}</button>
       ${seg('')}
       <button type="button" class="clo-g clo-c" data-clo="turn" aria-label="${TE('Turn around')}">${ic('turn', 20)}</button></header>
@@ -229,7 +233,7 @@ const say = s => { const el = $('[data-clo-say]'); if (el) el.textContent = s; }
 function free() {
   const H = big.el.clientHeight, ui = $('[data-clo-ui]')?.firstElementChild, top = big.kind === 'hair' ? 76 : 96;
   const wide = big.el.clientWidth >= 900;
-  if (wide) return {top: big.kind === 'hair' ? 60 : 84, bottom: 48};
+  if (wide) return {top: big.kind === 'hair' ? 60 : 84, bottom: 48, right: big.kind === 'hair' ? 0 : -big.el.clientWidth * 0.16};      // (the words and the slots stand on the left)
   const h = ui ? H - ui.getBoundingClientRect().top + (big.el.getBoundingClientRect().top) : 0;
   // a short note instead of the hair list: the head stays the size it is with the list
   return {top, bottom: Math.max(big.kind === 'hair' ? H * 0.42 : 0, h - (big.kind === 'hair' ? 0 : 6))};
@@ -245,6 +249,10 @@ function aim() {
   bg.style.height = `${1.5 * ppm}px`; bg.style.width = `${1.5 * ppm * PIC.w / PIC.h}px`;
   bg.style.top = `${f.top + area / 2 - (0.26 + 0.75) * ppm}px`;
 }
+// u: the picture that stands there meanwhile, and the same one wide and out of focus behind it; none: both go
+function behind(u = '') {
+  for (const n of ['bg', 'bgw']) { const el = $(`[data-clo-${n}]`); if (!el) continue; if (u) el.style.backgroundImage = `url("${u}")`; el.classList.toggle('is-in', !!u); }
+}
 async function show() {
   const b = big, n = ++b.run, hair = b.kind === 'hair';
   const wait = v => { const w = $('[data-clo-wait]'); if (w) w.hidden = !v; };
@@ -253,13 +261,13 @@ async function show() {
   if (hair) { const l = hairOf(b.who, b.sel); ids = [...l.ids, ...host.plain(b.who)]; dye = l.dye;
     // the cut's own picture, soft, until the first 3D view is there
     const H = host.hair(b.who), cut = H && itemOf(H.kinds.style, b.sel.style ?? (H.kinds.style?.pick || H.kinds.style?.now?.id)), bg = $('[data-clo-bg]'), u = portrait(b.who, cut?.model) || faceOf(b.who);
-    if (!stage || stage.who !== b.who || !b.shown) { bg.style.backgroundImage = `url("${u}")`; bg.classList.add('is-in', 'is-soft'); } }
+    if (!stage || stage.who !== b.who || !b.shown) { behind(u); bg.classList.add('is-soft'); } }
   else {
     const r = b.kind === 'code' ? (b.fit && {ids: b.fit.ids}) : rowNow();
     ids = [...p.ids, ...(r?.ids.length ? r.ids : host.plain(b.who))]; dye = p.dye;     // an empty slot: plain clothes, the picture is never bare
     const bg = $('[data-clo-bg]'), k = r?.ids.length ? picKey(b.who, r.ids) : '', u = k ? await recall(k) : '';
     if (big !== b || n !== b.run) return;
-    if (b.shown !== `${b.who}|${ids?.join()}`) { bg.style.backgroundImage = u ? `url("${u}")` : ''; bg.classList.toggle('is-in', !!u); room?.classList.add('is-out'); }
+    if (b.shown !== `${b.who}|${ids?.join()}`) { behind(u); room?.classList.add('is-out'); }
   }
   wait(true);
   const st = await getStage(b.who, hair ? (b.who === 'jason' ? 'headDark' : 'head') : 'body');
@@ -272,7 +280,7 @@ async function show() {
   const on = await st.dressed(30000);
   if (big !== b || n !== b.run) return;
   reframe(true);
-  if (on) { room?.classList.remove('is-out'); $('[data-clo-bg]')?.classList.remove('is-in'); b.shown = `${b.who}|${ids.join()}`; }
+  if (on) { room?.classList.remove('is-out'); behind(); b.shown = `${b.who}|${ids.join()}`; }
   await st.ready(45000);
   if (big !== b || n !== b.run) return;
   wait(false);
@@ -343,7 +351,7 @@ function drawHair() {
   let list = K.list.filter(x => inG(x) && words.every(w => x.name.toLowerCase().includes(w)));
   const mine = K.list.find(x => x.id === (K.now?.id || ''));
   if (mine && !words.length && g[0] === 'all') list = [mine, ...list.filter(x => x !== mine)];
-  if (b.tab === 'style' && !words.length) list = [...list.filter(x => !x.flat), ...list.filter(x => x.flat)];     // the ones with no 3D model last
+  if (b.tab === 'style' && !words.length) { const flat = x => x.flat && !lentTo(b.who, x.model); list = [...list.filter(x => !flat(x)), ...list.filter(flat)]; }     // the ones with no 3D model last
   const tile = x => `<button type="button" class="clo-h" data-clo="pick" data-id="${E(x.id)}" aria-pressed="${x.id === sel}">${portrait(b.who, x.model) ? `<img src="${E(portrait(b.who, x.model))}" alt="" width="168" height="210" loading="lazy" decoding="async">` : `<i>${ic('cut', 24)}</i>`}<b>${E(x.name)}</b>${mine === x ? `<small>${TE('Now')}</small>` : ''}</button>`;
   const dot = x => `<button type="button" class="clo-col" data-clo="pick" data-id="${E(x.id)}" aria-pressed="${x.id === sel}"><i style="background:${x.sw?.[1] ? `linear-gradient(135deg,${x.sw[0]} 50%,${x.sw[1]} 50%)` : x.sw?.[0] || '#555'}"></i><b>${E(x.name)}</b>${mine === x ? `<small>${TE('Now')}</small>` : ''}</button>`;
   const picks = Object.entries(b.sel).filter(([k, id]) => H.kinds[k] && id !== (H.kinds[k].pick || H.kinds[k].now?.id || ''));
@@ -351,7 +359,7 @@ function drawHair() {
   const staged = Object.values(H.kinds).some(k => k.pick);
   const go = picks.length ? `<button type="button" class="clo-btn is-main" data-clo="use">${ic('check', 20)}<span>${one ? TE('Use {0}', one.name) : TE('Use this look')}</span></button>`
     : staged ? `<button type="button" class="clo-btn is-main is-soft" data-clo="keep">${ic('undo', 20)}<span>${TE('Undo the hair changes')}</span></button>` : '';
-  const onNow = b.tab === 'style' && b.sel.style ? itemOf(H.kinds.style, b.sel.style) : null, why = onNow?.flat ? 'There’s no 3D model of this one yet, so the picture can’t show it.' : PICS.pattern.includes(onNow?.model) ? 'This cut’s pattern shows in the game, not here.' : '';
+  const onNow = b.tab === 'style' && b.sel.style ? itemOf(H.kinds.style, b.sel.style) : null, why = lentTo(b.who, onNow?.model) ? 'There’s no 3D model of this one yet. The picture shows one like it.' : onNow?.flat ? 'There’s no 3D model of this one yet, so the picture can’t show it.' : PICS.pattern.includes(onNow?.model) ? 'This cut’s pattern shows in the game, not here.' : '';
   const note = why ? `<p class="clo-pat">${TE(why)}</p>` : '';
   const at = ui.querySelector('.clo-gr')?.scrollTop || 0, same = ui.dataset.at === `${b.who}|${b.tab}|${b.group}|${b.q}`;
   const focus = ui.contains(document.activeElement) && document.activeElement.matches('[data-clo-hq]') ? document.activeElement.selectionStart : null;

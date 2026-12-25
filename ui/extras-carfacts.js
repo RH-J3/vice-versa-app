@@ -129,6 +129,7 @@
       load();
       later();
     },
+    now: () => D.car,      // the car the editor has open and each slot's part (the car editor's card: ui/studio-card.js)
     price, data: () => D.d, load, cost, _paint: paint,
   };
   if (typeof MutationObserver === 'function' && typeof document !== 'undefined') {

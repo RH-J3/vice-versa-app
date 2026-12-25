@@ -1,13 +1,13 @@
 /* EXTRAS: the frame and home page of this unofficial version of Save Garage (ui/extras-nav.js, ui/extras-home.js): the
    game's menu inside, its cover art on the home page. Colours come from tokens only (ui/extras-theme.css), so the Light
    theme, the colour themes and Colours keep working. --vm-shade is the plum the lists stand on. */
-:root { --vm-x: 2.5rem; --vm-list: 21.5rem; --vm-main: 36rem; --vm-gap: 1.5rem; --vm-top: 10.75rem; --vm-bar: 3.5rem; --vm-shade: var(--sg-bg); --vv-tabs-h: 0px; --vm-title: normal 600 1.9rem/1 var(--sg-font-display); }
+:root { --vm-x: 2.5rem; --vm-list: clamp(18.75rem, 25.4vw, 28rem); --vm-part: 32rem; --vm-gap: 1.75rem; --vm-top: 9.6rem; --vm-bar: 3.5rem; --vm-shade: var(--sg-bg); --vv-tabs-h: 0px; --vm-title: normal 400 var(--vc-fs-title)/1 var(--vc-head); }
 [data-vm-off], [data-vm-off] + .more-help { display: none !important; }
 [data-vm-open="around"] > summary { display: none !important; }
 body { padding-bottom: var(--bar-h, 0px); }
 /* what is scrolled to, or tabbed to, stops clear of the fixed top and of the bar at the foot */
 :root:has(> body.vv-edit) { scroll-padding-bottom: calc(var(--vm-bar) + var(--bar-h, 0px) + .75rem); } :root:has(> body.vm-on) { scroll-padding-top: calc(var(--vm-top) + .5rem); }
-.vm-notabs { --vm-top: 7.1rem; }
+.vm-notabs { --vm-top: 6.6rem; }
 .vm-t, .vm-crumb, .vm-tabs, .vm-hero p, .vm-acts, .vr-h, .vm-g { font-family: var(--sg-font-display); font-stretch: 62%; text-transform: uppercase; }
 
 /* ================================================================ the picture */
@@ -20,65 +20,81 @@ html { background: var(--sg-bg); }
 .vm-stage { position: fixed; inset: 0; z-index: -2; overflow: hidden; background: var(--sg-bg); }
 .vm-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.03); transition: opacity .4s var(--sg-ease-out), transform .7s var(--sg-ease-out); }
 .vm-stage img.is-in { opacity: 1; transform: none; }
-.vm-stage img.is-scene { inset-inline-start: auto; inset-inline-end: 0; width: calc(100% - var(--vm-x) - var(--vm-list) - var(--vm-main) * .7); object-position: var(--at, 50%) 35%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 11rem); mask-image: linear-gradient(90deg, transparent, #000 11rem); }
-[dir="rtl"] .vm-stage img.is-scene { -webkit-mask-image: linear-gradient(270deg, transparent, #000 11rem); mask-image: linear-gradient(270deg, transparent, #000 11rem); }
-/* a car's studio picture has a pale backdrop: on flat pink, multiplied, only the car is left */
-.vm-stage.is-cut { background: var(--vv-hot); }
-.vm-stage img.is-cut { inset: 26% auto auto; inset-inline-end: 0; inset-inline-start: auto; width: min(54vw, 60rem); height: auto; mix-blend-mode: multiply; filter: brightness(1.16) contrast(1.06); -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 14%, #000 82%, transparent); }
+/* the scene is the page: it fills the screen, and whoever is in it stands between the list and the part */
+.vm-stage img.is-scene { inset-inline-start: auto; inset-inline-end: 0; width: 90%; object-position: clamp(0%, (var(--at, 50%) - 37%) * 4.4, 100%) 30%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 32%); mask-image: linear-gradient(90deg, transparent, #000 32%); }
+[dir="rtl"] .vm-stage img.is-scene { -webkit-mask-image: linear-gradient(270deg, transparent, #000 32%); mask-image: linear-gradient(270deg, transparent, #000 32%); }
+/* a car's studio picture has a pale backdrop: multiplied into the light behind it only the car and its shadow are left. That
+   light is the sun going down: a bright patch right behind the car, so it keeps its own colours, and the sky and the ground
+   run through the whole screen */
+.vm-stage { --cut-top: 8.5%; --cut-x: calc(var(--vm-x) + var(--vm-list) - 1rem); --cut-w: calc(100vw - var(--vm-x) - var(--vm-list) + 1rem); }
+.vm-stage.is-cut { --cut-h: calc(var(--cut-w) * .5625); --cut-y: calc(var(--cut-top) + var(--cut-h) * .56); background: #24142f; }
+.vm-stage.is-cut::before { content: ""; position: absolute; inset: 0; background:
+  radial-gradient(calc(var(--cut-w) * .44) calc(var(--cut-h) * .47) at calc(var(--cut-x) + var(--cut-w) / 2) var(--cut-y), #fff 0 24%, rgb(255 247 240 / .95) 42%, rgb(255 230 216 / .72) 60%, rgb(255 198 190 / .3) 80%, rgb(255 180 170 / 0)),
+  linear-gradient(180deg, #241236, #5b2570 calc(var(--cut-y) - var(--cut-h) * .5), #b8468c calc(var(--cut-y) - var(--cut-h) * .3), #ff8f8c calc(var(--cut-y) - var(--cut-h) * .12), #ffcfb4 var(--cut-y), #e07a9c calc(var(--cut-y) + var(--cut-h) * .14), #7b3478 calc(var(--cut-y) + var(--cut-h) * .32), #24142f calc(var(--cut-y) + var(--cut-h) * .56)); }
+[dir="rtl"] .vm-stage.is-cut::before { transform: scaleX(-1); }
+.vm-stage img.is-cut { inset: var(--cut-top) auto auto; inset-inline-start: var(--cut-x); inset-inline-end: auto; width: var(--cut-w); height: auto; aspect-ratio: 16 / 9; }
+.vm-stage img.is-cut { object-fit: contain; mix-blend-mode: multiply; filter: brightness(1.13) contrast(1.05); -webkit-mask-image: radial-gradient(closest-side, #000 82%, transparent); mask-image: radial-gradient(closest-side, #000 82%, transparent); }
 .vm-stage::after { content: ""; position: absolute; inset: 0; background:
-  linear-gradient(0deg, color-mix(in srgb, var(--vm-shade) 88%, transparent), transparent 22%),
-  linear-gradient(180deg, color-mix(in srgb, #0d0716 72%, transparent), transparent 9.5rem),
-  linear-gradient(97deg, color-mix(in srgb, var(--vm-shade) 97%, transparent) calc(var(--vm-x) + var(--vm-list) + var(--vm-main) * .75), color-mix(in srgb, var(--vm-shade) 84%, transparent) calc(var(--vm-x) + var(--vm-list) + var(--vm-main) * .98), transparent calc(var(--vm-x) + var(--vm-list) + var(--vm-main) + 8rem)); }
+  linear-gradient(0deg, var(--vc-i85), var(--vc-i0) 17%),
+  linear-gradient(180deg, color-mix(in srgb, var(--vc-ink) 78%, transparent), var(--vc-i0) 10rem),
+  linear-gradient(90deg, var(--vc-i95) calc(var(--vm-x) + var(--vm-list) * .5), var(--vc-i60) calc(var(--vm-x) + var(--vm-list) * .92), var(--vc-i0) calc(var(--vm-x) + var(--vm-list) + 11rem)); }
 [dir="rtl"] .vm-stage::after { transform: scaleX(-1); }
-.vm-full .vm-stage::after, .vm-wide .vm-stage::after { background: color-mix(in srgb, var(--vm-shade) 93%, transparent); }
+/* walls of pictures and pages of figures: the game's plum, with the scene as a dark shape in it */
+.vm-full .vm-stage, .vm-wide .vm-stage { background: var(--vc-plum); }
+.vm-full .vm-stage img.is-scene, .vm-wide .vm-stage img.is-scene { width: 72%; mix-blend-mode: multiply; filter: grayscale(1) contrast(1.35) brightness(.8); }
+.vm-full .vm-stage img.is-in, .vm-wide .vm-stage img.is-in { opacity: .5; }
+.vm-full .vm-stage::after, .vm-wide .vm-stage::after { background: linear-gradient(0deg, var(--vc-i85), var(--vc-i0) 16%), linear-gradient(90deg, var(--vc-i95) calc(var(--vm-x) + var(--vm-list) * .4), color-mix(in srgb, var(--vc-ink) 40%, transparent) calc(var(--vm-x) + var(--vm-list) + 4rem), color-mix(in srgb, var(--vc-ink) 22%, transparent)); }
+/* a chapter's picture has an edge of its own at the top: it stands higher than the screen */
+.vm-full .vm-stage img:not(.is-scene, .is-cut) { inset: -13% 0 auto; height: 116%; }
+.vm-wide .vm-stage::after { background: linear-gradient(0deg, var(--vc-i85), var(--vc-i0) 16%), linear-gradient(180deg, var(--vc-i85), var(--vc-i60) 9rem, color-mix(in srgb, var(--vc-ink) 45%, transparent)); }
 .vm-studio .vm-stage { display: none; }
 
-.vm-hero { position: fixed; z-index: -1; inset-inline-end: var(--vm-x); bottom: calc(var(--vm-bar) + var(--bar-h, 0px) + 1.25rem); max-width: calc(100vw - var(--vm-list) - var(--vm-main) - 6rem); text-align: end; color: #fff; text-shadow: 0 0 1px #000, 0 2px 14px rgb(0 0 0 / .55); }
-.vm-hero p { margin: 0; font-style: italic; font-weight: 900; font-stretch: 66%; font-size: clamp(3rem, 6.6vw, 7.5rem); line-height: .84; letter-spacing: -.01em; overflow-wrap: normal; hyphens: manual; }
+.vm-hero { position: fixed; z-index: -1; display: none; color: #fff; text-shadow: 0 0 1px #000, 0 2px 14px rgb(0 0 0 / .55); }
+.vm-hero p { margin: 0; font-family: var(--vc-cover); font-style: italic; font-weight: 900; font-stretch: 66%; font-size: clamp(3rem, 6.6vw, 7.5rem); line-height: .84; letter-spacing: -.01em; overflow-wrap: normal; hyphens: manual; }
 .vm-hero p.is-long { font-size: clamp(2.25rem, 4vw, 4.25rem); line-height: .9; }
 .vm-hero span { display: inline-block; margin-top: .6rem; font: 600 1.05rem/1.2 var(--sg-font-text); }
 .vm-stage.is-cut ~ .vm-hero { color: var(--vv-pop); text-shadow: none; }
-.vm-full .vm-hero, .vm-wide .vm-hero, .vm-wide .vm-list { display: none; }
+.vm-wide .vm-list { display: none; }
 
 /* ================================================================ the top: where you are, the cash, the slanted tabs */
-.vm-top { position: fixed; z-index: 21; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: flex-start; height: 6.25rem; padding: 1.4rem var(--vm-x) 0; pointer-events: none; }
+.vm-top { position: fixed; z-index: 21; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: flex-start; height: 5.4rem; padding: 1.15rem var(--vm-x) 0; pointer-events: none; }
 .vm-top > * { pointer-events: auto; }
-/* what scrolls up goes under the titles, not through them */
-.vm-on::before { content: ""; position: fixed; z-index: 20; inset: 0 0 auto; height: var(--vm-top); pointer-events: none; background: linear-gradient(var(--vm-shade) 92%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--vm-x) + var(--vm-list) + var(--vm-main)), transparent calc(var(--vm-x) + var(--vm-list) + var(--vm-main) + 11rem)); mask-image: linear-gradient(90deg, #000 calc(var(--vm-x) + var(--vm-list) + var(--vm-main)), transparent calc(var(--vm-x) + var(--vm-list) + var(--vm-main) + 11rem)); }
-[dir="rtl"].vm-on::before, [dir="rtl"] .vm-on::before { transform: scaleX(-1); }
-.vm-full::before, .vm-wide::before { -webkit-mask-image: none; mask-image: none; }
+/* what scrolls up goes under the titles, not through them: once the page has moved, and always over a wall of pictures */
+.vm-on::before { content: ""; position: fixed; z-index: 20; inset: 0 0 auto; height: var(--vm-top); pointer-events: none; opacity: 0; background: linear-gradient(var(--vm-shade) 90%, var(--vc-i0)); transition: opacity var(--vc-t-in); }
+.vm-scrolled::before { opacity: 1; }
 .vm-ti { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .1rem .9rem; align-items: center; }
-.vm-crumb { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: .3rem; min-height: 1.5rem; margin-inline-start: -.3rem; padding: 0 .3rem; border: 0; background: none; color: var(--sg-text-3); font-size: 1.15rem; font-weight: 600; letter-spacing: .035em; cursor: pointer; }
+.vm-crumb { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: .3rem; min-height: 1.4rem; margin-inline-start: -.3rem; padding: 0 .3rem; border: 0; background: none; color: var(--sg-text-3); font-size: 1.2rem; letter-spacing: .04em; cursor: pointer; }
 .vm-crumb .icon { width: 1rem; height: 1rem; transform: scaleX(-1); }
 [dir="rtl"] .vm-crumb .icon { transform: none; }
-.vm-t { min-width: 0; margin: 0; font: var(--vm-title); font-family: var(--sg-font-display); font-stretch: 62%; letter-spacing: .03em; color: var(--sg-text-1); }
+.vm-t { min-width: 0; margin: 0; font: var(--vm-title); letter-spacing: var(--vc-track); color: var(--sg-text-1); }
 .vm-ti .risk { font-size: .8rem; }
-.vm-cash { flex: none; margin-inline-start: 1rem; display: grid; justify-items: end; gap: .1rem; color: #fff; text-shadow: 0 0 1px #000, 0 2px 0 rgb(0 0 0 / .45); font: 900 1.6rem/1.1 var(--sg-font-display); font-stretch: 88%; font-variant-numeric: tabular-nums; }
-.vm-cash small { font-size: .95rem; font-weight: 600; font-stretch: 62%; text-transform: uppercase; letter-spacing: .05em; margin-inline-end: .35rem; }
-[data-theme="light"] .vm-full .vm-cash, [data-theme="light"] .vm-wide .vm-cash { color: var(--sg-text-1); text-shadow: none; }
+.vm-cash { flex: none; margin-inline-start: 1rem; display: grid; justify-items: end; gap: .1rem; color: #fff; text-shadow: 0 0 1px #000, 0 2px 0 rgb(0 0 0 / .45); font: 400 var(--vc-fs-cash)/1.1 var(--vc-cash); font-variant-numeric: tabular-nums; }
+.vm-cash b { display: inline-block; font-weight: 400; transform: scaleX(.86); transform-origin: 100% 50%; } [dir="rtl"] .vm-cash b { transform-origin: 0 50%; }
+.vm-cash small { font: 400 1.05rem/1 var(--vc-head); text-transform: uppercase; letter-spacing: .05em; margin-inline-end: .35rem; }
+[data-theme="light"] .vm-cash { color: var(--sg-text-1); text-shadow: none; }
 
-.vm-tabs { position: fixed; z-index: 21; top: 6.6rem; inset-inline: var(--vm-x); display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none; padding-inline: .35rem; font-weight: 600; letter-spacing: .04em; }
+.vm-tabs { position: fixed; z-index: 21; top: 5.7rem; inset-inline: var(--vm-x); display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none; padding-inline: .35rem; letter-spacing: .035em; }
 .vm-tabs[hidden] { display: none; }
-.vm-tabs button { flex: none; display: flex; align-items: center; gap: .4rem; min-height: 2.35rem; padding: 0 1rem; border: 0; transform: skewX(-9deg); background: color-mix(in srgb, var(--sg-text-1) 13%, transparent); color: var(--sg-text-1); font: inherit; font-size: 1.1rem; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
-[dir="rtl"] .vm-tabs button { transform: skewX(9deg); } [dir="rtl"] .vm-tabs button > * { transform: skewX(-9deg); }
-.vm-tabs button > * { transform: skewX(9deg); }
-.vm-tabs [aria-current] { background: var(--vv-on-bg); color: var(--vv-on-fg); }
+.vm-tabs button { flex: none; display: flex; align-items: center; gap: .4rem; min-height: var(--vc-tab-h); padding: .1rem .95rem 0; border: 0; transform: skewX(var(--vc-slant)); background: var(--vc-i60); box-shadow: inset 0 0 0 1px var(--sg-line-1); color: var(--sg-text-1); font: inherit; font-size: var(--vc-fs-tab); letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.vm-tabs button > * { transform: skewX(calc(var(--vc-slant) * -1)); }
+.vm-tabs [aria-current] { background: var(--vv-on-bg); box-shadow: none; color: var(--vv-on-fg); }
 .vm-tabs .tag:empty, .vr .tag:empty, .vh2 .tag:empty { display: none; }
 
 /* ================================================================ the list */
-.vm-list { position: fixed; z-index: 5; inset-block: var(--vm-top) calc(var(--vm-bar) + var(--bar-h, 0px)); inset-inline-start: var(--vm-x); width: var(--vm-list); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--sg-line-2) transparent; padding-bottom: 1rem; }
+.vm-list { position: fixed; z-index: 5; inset-block: var(--vm-top) calc(var(--vm-bar) + var(--bar-h, 0px)); inset-inline-start: var(--vm-x); width: var(--vm-list); overflow: hidden auto; scrollbar-width: none; padding-bottom: 2.5rem; -webkit-mask-image: linear-gradient(0deg, transparent, #000 2.5rem); mask-image: linear-gradient(0deg, transparent, #000 2.5rem); }
 .vm-list ul { list-style: none; margin: 0; padding: 0; }
-.vm-g { padding: 1rem .85rem .35rem; color: var(--sg-text-3); font-size: 1.02rem; font-weight: 600; letter-spacing: .05em; }
+.vm-g { padding: 1rem .85rem .35rem; color: var(--sg-text-3); font-size: 1.1rem; letter-spacing: .05em; }
 .vm-list li:first-child.vm-g { padding-top: .2rem; }
-.vm-r { position: relative; display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.9rem; padding: .4rem .85rem; border: 0; border-bottom: 1px solid transparent; border-image: linear-gradient(90deg, var(--sg-line-2), transparent) 1; background: none; color: var(--sg-text-1); font: 400 1.0625rem/1.25 var(--sg-font-text); text-align: start; cursor: pointer; }
+.vm-r { position: relative; display: flex; align-items: center; gap: .6rem; width: 100%; min-height: var(--vc-row); padding: .35rem .85rem; border: 0; background: var(--vc-hair) 0 100% / 100% 1px no-repeat; color: var(--sg-text-1); font: 500 var(--vc-fs-row)/1.15 var(--sg-font-text); text-align: start; cursor: pointer; }
 .vm-r > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.vm-r > b { flex: none; max-width: 60%; font-weight: 400; font-size: .9375rem; color: var(--sg-text-2); font-variant-numeric: tabular-nums; text-align: end; }
+.vm-r > b { flex: none; max-width: 60%; font-weight: 500; font-size: .94em; color: var(--sg-text-2); font-variant-numeric: tabular-nums; text-align: end; }
 .vm-ch { flex: none; width: .5rem; height: .5rem; background: var(--sg-changed); transform: skewX(-9deg); }
-.vm-r::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(100deg, var(--vv-on-bg) 55%, color-mix(in srgb, var(--vv-on-bg) 82%, transparent)); transform: scaleX(0); transform-origin: 0 50%; }
+.vm-r::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--vc-bar); transform: scaleX(0); transform-origin: 0 50%; }
 [dir="rtl"] .vm-r::before { transform-origin: 100% 50%; }
 .vm-r[aria-current] { isolation: isolate; color: var(--vv-on-fg); }
 .vm-r[aria-current] > b { color: inherit; }
-.vm-r[aria-current]::before { transform: none; animation: vm-bar .18s var(--sg-ease-out); }
+.vm-r[aria-current]::before { transform: none; animation: vm-bar var(--vc-t-bar) var(--vc-snap); }
+.vm-r[aria-current]:not(:has(> b)) { padding-inline-end: 22%; }
 @keyframes vm-bar { from { transform: scaleX(.3); opacity: .4; } }
 @media (hover: hover) and (pointer: fine) { .vm-r:not([aria-current]):hover { background: linear-gradient(90deg, var(--sg-line-2), transparent); } .vm-tabs button:not([aria-current]):hover { background: color-mix(in srgb, var(--sg-text-1) 26%, transparent); } }
 :is(.vm-r, .vm-tabs button, .vm-crumb, .vm-acts button):focus-visible { outline: 3px solid var(--sg-focus); outline-offset: -3px; }
@@ -86,28 +102,45 @@ html { background: var(--sg-bg); }
 /* ================================================================ what is chosen, next to the list */
 .vm-on .shell-main { margin: 0; padding: var(--vm-top) 0 0; max-width: none; }
 .vm-on #main { box-sizing: border-box; width: auto; max-width: none; margin: 0; margin-inline-start: calc(var(--vm-x) + var(--vm-list) + var(--vm-gap)); padding: 0 0 calc(var(--vm-bar) + 2rem); min-height: 60vh; }
-.vm-on:not(.vm-full, .vm-wide) #main { width: calc(var(--vm-main) - var(--vm-gap)); }
 .vm-on.vm-full #main { margin-inline-end: var(--vm-x); }
 .vm-on.vm-wide #main { margin-inline: var(--vm-x); }
+/* one part: a card at the bottom right, as tall as what is in it. Over the screen's height it scrolls with the page */
+@media (min-width: 900px) {
+  .vm-on:not(.vm-full, .vm-wide) .shell-main { box-sizing: border-box; min-height: calc(100vh - var(--bar-h, 0px)); min-height: calc(100svh - var(--bar-h, 0px)); padding: var(--vm-top) var(--vm-x) calc(var(--vm-bar) + .75rem); }
+  .vm-on:not(.vm-full, .vm-wide) #main { position: relative; flex: none; align-self: flex-end; width: var(--vm-part); min-height: 0; margin: auto 0 0; padding: 1.35rem 1.6rem 1.5rem; background: color-mix(in srgb, var(--vc-ink) 88%, transparent); animation: vm-part var(--vc-t-in) var(--vc-snap); }
+  [data-theme="light"] .vm-on:not(.vm-full, .vm-wide) #main { background: color-mix(in srgb, var(--vc-ink) 95%, transparent); }
+  .vv-edit.vm-on .vm-bar { background: linear-gradient(var(--vc-i0), var(--vc-i95) 42%); }
+}
+@keyframes vm-part { from { opacity: 0; inset-inline-start: 1rem; } }
+/* the part's name, over the pink line; whose it is stands small above it (extras-nav.js) */
+.vm-on:not(.vm-full, .vm-wide) #panel[data-word]::before { content: attr(data-word); content: attr(data-word) / ""; display: block; width: fit-content; max-width: 100%; box-sizing: border-box; margin: 0 0 1rem; padding-block: 0 .45rem; padding-inline: 0 3.5rem; background: linear-gradient(90deg, var(--sg-coral) 45%, transparent) 0 100% / 100% 2px no-repeat; color: var(--sg-text-1); font: 400 var(--vc-fs-ask)/.98 var(--vc-head); letter-spacing: var(--vc-track); text-transform: uppercase; overflow-wrap: anywhere; }
+[dir="rtl"] .vm-on:not(.vm-full, .vm-wide) #panel[data-word]::before { background-image: linear-gradient(270deg, var(--sg-coral) 45%, transparent); }
+.vm-on:not(.vm-full, .vm-wide) #panel[data-over]::after { content: attr(data-over); content: attr(data-over) / ""; order: -2; display: block; color: var(--sg-text-3); font: 400 1.2rem/1.2 var(--vc-head); letter-spacing: .05em; text-transform: uppercase; }
+.vm-on:not(.vm-full, .vm-wide) #panel { display: flex; flex-direction: column; } .vm-on:not(.vm-full, .vm-wide) #panel::before { order: -1; }
+.vm-on:not(.vm-full, .vm-wide) #panel > * { min-width: 0; }
+[data-vm-twin] { position: absolute !important; width: 1px !important; height: 1px !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; clip-path: inset(50%); white-space: nowrap; }
 .vm-on #panel { scroll-margin-top: var(--vm-top); }
 .vm-on #main :is(h1, h2, h3, h4, section, details, summary, li, div)[id], .vm-on #main .is-found { scroll-margin-top: calc(var(--vm-top) + 1rem); }
 .vm-on .edit-nav { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .vm-on .edit-nav > * { display: none; }
 .vm-on .change-save { display: none; }
 
-/* what Save Garage says above a page (edits kept from last time): in the same column */
-.vm-on .shell-main > .sv3-keep.sv3-keep { box-sizing: border-box; width: auto; max-width: none; margin: 0 0 1rem; margin-inline: calc(var(--vm-x) + var(--vm-list) + var(--vm-gap)) var(--vm-x); }
-.vm-on:not(.vm-full, .vm-wide) .shell-main > .sv3-keep.sv3-keep { width: calc(var(--vm-main) - var(--vm-gap)); }
-.vm-on.vm-wide .shell-main > .sv3-keep.sv3-keep { margin-inline: var(--vm-x); }
+/* edits kept from last time: the question comes up from the foot of the screen, over the page and not in it */
+.vv-edit .shell-main.shell-main > .sv3-keep.sv3-keep { position: fixed; z-index: 24; inset: auto 0 calc(var(--vm-bar) + var(--bar-h, 0px)); box-sizing: border-box; width: auto; max-width: none; margin: 0; padding: 1.1rem var(--vm-x) .9rem; border-top: 1px solid var(--sg-line-1); background: var(--vm-shade); animation: vc-up var(--vc-t-sheet) var(--vc-snap); }
+.vv-edit .sv3-keep .sv3-keep-row { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; gap: .75rem 2rem; }
+.vv-edit .sv3-keep .sv3-keep-row > svg { display: none; }
+.vv-edit .sv3-keep .sv3-keep-say { width: fit-content; padding-block-end: .3rem; padding-inline-end: 3rem; background: linear-gradient(90deg, var(--sg-coral) 45%, transparent) 0 100% / 100% 2px no-repeat; font: 400 1.9rem/1 var(--vc-head); letter-spacing: var(--vc-track); text-transform: uppercase; }
+.vv-edit .sv3-keep .btn { border-radius: 0; font: 400 1.25rem/1.1 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; }
 
 /* ================================================================ the bottom: what this is, and the buttons */
 .vm-bar { display: none; }
-.vv-edit .vm-bar { position: fixed; z-index: 22; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; height: var(--vm-bar); box-sizing: border-box; padding-inline: var(--vm-x) calc(var(--vm-x) - .6rem); background: linear-gradient(transparent, var(--vm-shade) 22%); }
+.vv-edit .vm-bar { position: fixed; z-index: 22; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; height: var(--vm-bar); box-sizing: border-box; padding-inline: var(--vm-x) calc(var(--vm-x) - .6rem); background: none; }
+.vm-full .vm-bar, .vm-wide .vm-bar, .vv-edit:not(.vm-on) .vm-bar { background: linear-gradient(transparent, var(--vm-shade) 40%); }
 .vm-studio .vm-bar { background: var(--vm-shade); }
 .vm-n { display: flex; gap: .9rem; min-width: 0; margin: 0; color: var(--sg-text-2); font-size: .9375rem; }
 .vm-n > * { white-space: nowrap; } .vm-n b { color: var(--sg-text-1); font-weight: 600; } .vm-n span { overflow: hidden; text-overflow: ellipsis; }
 .vm-acts { flex: none; display: flex; align-items: center; gap: .4rem; }
-.vm-acts button { display: flex; align-items: center; gap: .55rem; min-height: 2.5rem; padding: 0 .6rem; border: 0; background: none; color: var(--sg-text-1); font: inherit; font-size: 1.3rem; font-weight: 600; letter-spacing: .035em; text-transform: inherit; cursor: pointer; }
+.vm-acts button { display: flex; align-items: center; gap: .55rem; min-height: 2.5rem; padding: 0 .6rem; border: 0; background: none; color: var(--sg-text-1); font: inherit; font-size: 1.45rem; letter-spacing: .035em; text-transform: inherit; cursor: pointer; }
 .vm-acts kbd { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; box-sizing: border-box; padding: 0 .35rem; border: 2px solid currentColor; border-radius: .4rem; background: none; color: inherit; font: 700 .75rem/1 var(--sg-font-text); font-stretch: normal; letter-spacing: 0; text-transform: none; box-shadow: none; }
 @media (hover: hover) and (pointer: fine) { .vm-acts button:not(.vm-send):hover { background: var(--vv-on-bg); color: var(--vv-on-fg); } }
 .vm-acts .vm-send { margin-inline-start: .5rem; padding: 0 1.3rem; background: var(--vv-pop); color: var(--vv-pop-ink); font-weight: 800; transform: skewX(-9deg); } .vm-send > span { transform: skewX(9deg); }
@@ -117,7 +150,7 @@ html { background: var(--sg-bg); }
 /* ================================================================ the menu sheet, and the bar before a save is open */
 .mast .brand { display: block; margin: 0; color: var(--sg-text-1); }
 .mast .brand img { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.mast .brand::before { content: "VICE VERSA"; display: block; font: italic 900 1.7rem/1 var(--sg-font-display); font-stretch: 66%; letter-spacing: -.01em; }
+.mast .brand::before { content: "VICE VERSA"; display: block; font: italic 900 1.7rem/1 var(--vc-cover); font-stretch: 66%; letter-spacing: -.01em; }
 .mast .brand .brand-sub { display: block; margin-top: .2rem; padding: 0; border: 0; color: var(--sg-text-3); font-size: .75rem; line-height: 1.3; }
 .mast::after, .mast .route::after, .mast .sun { display: none !important; }
 .mast .icon { color: inherit; }
@@ -195,7 +228,7 @@ body[data-vv-tab="overview"] #main > :not(#panel) { margin-inline: var(--vm-x); 
 body[data-vv-tab="overview"] #main > :has(+ #panel) { margin-block: .75rem; }
 body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 .vh2 { position: relative; list-style: none; display: flex; gap: .55rem; height: calc(100vh - var(--bar-h, 0px)); height: calc(100svh - var(--bar-h, 0px)); min-height: 360px; margin: 0; padding: 0; overflow: hidden; overflow: clip; background: #0d0716; color: #fff; }
-.vh2::before { content: "VICE VERSA"; position: absolute; z-index: 5; top: 1.6rem; inset-inline-start: 2.1rem; font: italic 900 2.75rem/.9 var(--sg-font-display); font-stretch: 66%; letter-spacing: -.01em; color: #fff; text-shadow: 0 3px 0 #160a26; pointer-events: none; }
+.vh2::before { content: "VICE VERSA"; position: absolute; z-index: 5; top: 1.6rem; inset-inline-start: 2.1rem; font: italic 900 2.75rem/.9 var(--vc-cover); font-stretch: 66%; letter-spacing: -.01em; color: #fff; text-shadow: 0 3px 0 #160a26; pointer-events: none; }
 .vh2-p { position: relative; flex: 1 1 0; min-width: 0; transform: skewX(-9deg); overflow: hidden; background: #241a33; transition: flex-grow .42s cubic-bezier(.2, .8, .2, 1); }
 .vh2-p:first-child { margin-inline-start: -5.5rem; padding-inline-start: 5.5rem; } .vh2-p:last-child { margin-inline-end: -5.5rem; padding-inline-end: 5.5rem; }
 .vh2-p.is-open { flex-grow: 4.4; }
@@ -205,7 +238,7 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 .vh2-p::after { content: ""; position: absolute; inset: 38% 0 0; background: linear-gradient(0deg, rgb(22 10 38 / .95), rgb(22 10 38 / 0)); pointer-events: none; }
 .vh2-go { position: absolute; z-index: 2; inset: 0; width: 100%; border: 0; background: none; color: #fff; cursor: pointer; text-align: start; }
 .vh2-go:focus-visible { outline: 4px solid var(--vv-pop); outline-offset: -8px; }
-.vh2-n { position: absolute; inset-inline-start: 50%; bottom: 6.75rem; transform: skewX(9deg) rotate(-90deg) translateY(50%); transform-origin: 0 100%; font: italic 900 4rem/.84 var(--sg-font-display); font-stretch: 66%; letter-spacing: -.01em; text-transform: uppercase; white-space: nowrap; margin-inline-start: 1.9rem; }
+.vh2-n { position: absolute; inset-inline-start: 50%; bottom: 6.75rem; transform: skewX(9deg) rotate(-90deg) translateY(50%); transform-origin: 0 100%; font: italic 900 4rem/.84 var(--vc-cover); font-stretch: 66%; letter-spacing: -.01em; text-transform: uppercase; white-space: nowrap; margin-inline-start: 1.9rem; }
 .vh2-p:first-child .vh2-n { margin-inline-start: 4.6rem; } .vh2-p:last-child .vh2-n { margin-inline-start: -1rem; }
 .is-open .vh2-n { inset-inline-start: 3.25rem; margin-inline-start: 0 !important; bottom: calc(var(--vm-bar) + 7.25rem); transform: skewX(9deg); font-size: clamp(3.5rem, min(10.5vw, 62vw / var(--n)), 11.5rem); animation: vh2-n .4s cubic-bezier(.2, .8, .2, 1); }
 .vh2-p:first-child.is-open .vh2-n { inset-inline-start: 11.25rem; }
@@ -216,7 +249,7 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 .is-open .vh2-in { display: grid; align-content: start; gap: .6rem; animation: vh2-in .35s .12s both; }
 .vh2-p:first-child .vh2-in { inset-inline-start: 11.5rem; }
 @keyframes vh2-in { from { opacity: 0; } }
-.vh2-fig { position: absolute; bottom: calc(100% + clamp(5rem, 10.5vw, 11.5rem)); inset-inline-start: .5rem; font: 900 clamp(2.4rem, 4vw, 4rem)/1 var(--sg-font-display); font-stretch: 88%; color: var(--vv-pop); font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgb(22 10 38 / .7); }
+.vh2-fig { position: absolute; bottom: calc(100% + clamp(5rem, 10.5vw, 11.5rem)); inset-inline-start: .5rem; font: 400 clamp(2.2rem, 3.6vw, 3.7rem)/1 var(--vc-cash); color: var(--vv-pop); font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgb(22 10 38 / .7); }
 .vh2-l { display: flex; flex-wrap: wrap; gap: .15rem 1.1rem; }
 .vh2-subs { display: flex; flex-wrap: wrap; gap: 3px; pointer-events: auto; }
 .vh2-subs button { min-height: 2.35rem; padding: 0 1rem; border: 0; background: rgb(255 255 255 / .92); color: #221a30; transform: skewX(-9deg); font: 600 1.1rem/1 var(--sg-font-display); font-stretch: 62%; text-transform: uppercase; letter-spacing: .035em; cursor: pointer; }
@@ -230,6 +263,13 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 @media (min-width: 1240px) and (max-width: 1599.98px) {
   .vh2-lv > span { gap: .55rem; } .vh2-lv b { min-width: 2.7rem; font-size: .9375rem; } .vh2-lv .vh2-b { gap: 2px; } .vh2-lv i { margin-inline-end: .25rem; font-size: .8125rem; } .vh2-lv u { width: .42rem; }
 }
+/* the widest names of other languages (КОМАНДА, SQUADRA, GARAGEM): a size that stays inside the open panel */
+@media (min-width: 900px) { :root:is([lang="ru"], [lang="it"]) .is-crew.is-open .vh2-n, :root[lang="pt-BR"] .is-garage.is-open .vh2-n { font-size: clamp(3.5rem, 7.1vw, 8.5rem); } }
+/* four buttons need two rows on most screens: the name leaves room for both */
+@media (min-width: 1240px) {
+  :is(.is-guns, .is-tools).is-open .vh2-n { bottom: calc(var(--vm-bar) + 8.95rem); } :is(.is-guns, .is-tools) .vh2-in { min-height: 6.95rem; }
+  .is-crew.is-open .vh2-n { bottom: calc(var(--vm-bar) + 10.5rem); } .is-crew .vh2-in { min-height: 8.5rem; }
+}
 /* guns: no picture of a place, the guns themselves on flat pink */
 .is-guns { background: var(--vv-hot); } .is-guns .vh2-art > img { inset: auto; height: auto; width: 26rem; max-width: none; object-fit: contain; filter: drop-shadow(6px 7px 0 rgb(22 10 38 / .35)); }
 .is-guns .vh2-art > img:nth-child(1) { top: 12%; left: 34%; } .is-guns .vh2-art > img:nth-child(2) { top: 33%; left: 20%; width: 17rem; } .is-guns .vh2-art > img:nth-child(3) { top: 40%; left: 48%; width: 22rem; }
@@ -239,34 +279,38 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 /* the save, on the second screen */
 .vh2-save { display: grid; gap: .5rem; padding-block: 3rem 1.25rem; }
 .vh2-save > * { margin: 0; }
-.vh2-save h1 { font: italic 900 clamp(3rem, 8vw, 7rem)/.86 var(--sg-font-display); font-stretch: 66%; letter-spacing: -.01em; text-transform: uppercase; overflow-wrap: anywhere; }
+.vh2-save h1 { font: italic 900 clamp(3rem, 8vw, 7rem)/.86 var(--vc-cover); font-stretch: 66%; letter-spacing: -.01em; text-transform: uppercase; overflow-wrap: anywhere; }
 .vh2-k, .vh2-act { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; }
 
 @media (min-width: 900px) and (max-width: 1239.98px) {
-  :root { --vm-x: 1.5rem; --vm-list: 17rem; --vm-main: 34rem; }
-  .vm-r { font-size: 1rem; } .vm-hero { display: none; } .vh2-lv { display: none; }
+  :root { --vm-x: 1.5rem; --vm-list: 17rem; --vm-part: 29rem; }
+  .vh2-lv { display: none; }
   .vh2-subs { flex-wrap: nowrap; } .vh2-subs button { padding-inline: .6rem; font-size: 1rem; }
 }
-@media (min-width: 1700px) { :root { --vm-x: 4rem; --vm-list: 25rem; --vm-main: 46rem; } }
+@media (min-width: 1700px) { :root { --vm-x: 3.5rem; --vm-part: 38rem; } }
 
 /* ================================================================ phone: the picture on top, the list under it, then the part on its own */
 @media (max-width: 899.98px) {
-  :root { --vm-x: 1.1rem; --vm-top: 8.4rem; --vm-bar: calc(3.5rem + env(safe-area-inset-bottom)); }
+  :root { --vm-x: 1.1rem; --vm-top: 8.4rem; --vm-pic: 37svh; --vm-bar: calc(3.5rem + env(safe-area-inset-bottom)); }
   .vm-top { height: 5rem; padding-top: .8rem; }
   .vm-ti { grid-template-columns: auto minmax(0, 1fr); gap: 0 .5rem; max-width: calc(100% - 9rem); }
-  .vm-crumb { grid-column: 1; } .vm-t { grid-area: 2 / 1 / auto / -1; } .vm-ti .risk { grid-area: 1 / 2; display: block; font-size: .75rem; line-height: 1.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vm-ti .risk .icon { vertical-align: -.2em; margin-inline-end: .3em; }
+  .vm-crumb { grid-column: 1; } .vm-t { grid-area: 2 / 1 / auto / -1; } .vm-ti .risk { grid-area: 1 / 2; display: flex; align-items: center; height: 1.75rem; font-size: .75rem; line-height: 1; overflow: hidden; white-space: nowrap; } .vm-ti .risk .icon { flex: none; margin-inline-end: .3em; }
+  .vm-ti .risk.is-sign { font-size: 0; } .vm-ti .risk.is-sign .icon { width: .95rem; height: .95rem; }
   .vm-t { font-size: clamp(1rem, calc((100vw - 2 * var(--vm-x) - 10rem) / (var(--n, 1) * .46)), 1.75rem); white-space: nowrap; } .vm-crumb { min-height: 1.75rem; }
   .vm-cash { font-size: 1.25rem; } .vm-cash small { font-size: .8rem; }
+  .is-tight .vm-ti { max-width: calc(100% - 6rem); } .is-tight .vm-t { font-size: clamp(1rem, calc((100vw - 2 * var(--vm-x) - 7rem) / (var(--n, 1) * .46)), 1.75rem); }
+  .is-tight .vm-cash small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .vm-tabs { top: 5.15rem; inset-inline: 0; padding-inline: calc(var(--vm-x) + .3rem); }
   .vm-tabs button { min-height: 2.6rem; padding-inline: .85rem; font-size: 1.05rem; }
   .vm-notabs { --vm-top: 5.6rem; }
   .vm-stage { bottom: auto; height: 56svh; }
-  .vm-stage img.is-scene, [dir="rtl"] .vm-stage img.is-scene { top: 4.75rem; width: 100%; height: calc(100% - 4.75rem); -webkit-mask-image: linear-gradient(transparent, #000 4rem); mask-image: linear-gradient(transparent, #000 4rem); }
-  .vm-stage img.is-cut { inset: 24% 0 auto; width: 100%; }
+  .vm-stage img.is-scene.is-scene, [dir="rtl"] .vm-stage img.is-scene { top: 4.75rem; width: 100%; object-position: var(--at, 50%) 35%; height: calc(100% - 4.75rem); -webkit-mask-image: linear-gradient(transparent, #000 4rem); mask-image: linear-gradient(transparent, #000 4rem); }
+  .vm-stage { --cut-top: 24%; --cut-x: 0px; --cut-w: 100vw; }
   .vm-stage::after, [dir="rtl"] .vm-stage::after { background: linear-gradient(0deg, var(--vm-shade) 3%, transparent 46%), linear-gradient(180deg, color-mix(in srgb, var(--vm-shade) 92%, transparent), color-mix(in srgb, var(--vm-shade) 55%, transparent) 9rem, transparent 14rem); }
-  .vm-has:not(.vm-detail) .vm-stage::after { background: linear-gradient(0deg, var(--vm-shade) 3%, transparent 46%), linear-gradient(180deg, color-mix(in srgb, var(--vm-shade) 92%, transparent), color-mix(in srgb, var(--vm-shade) 55%, transparent) 9rem, transparent 14rem); }
+  .vm-has:not(.vm-detail) .vm-stage::after, .vm-has.vm-detail:not(.vm-full) .vm-stage::after { background: linear-gradient(0deg, var(--vm-shade) 3%, transparent 46%), linear-gradient(180deg, color-mix(in srgb, var(--vm-shade) 92%, transparent), color-mix(in srgb, var(--vm-shade) 55%, transparent) 9rem, transparent 14rem); }
+  .vm-full:not(.vm-detail) .vm-stage { background: var(--sg-bg); } .vm-full:not(.vm-detail) .vm-stage img.is-in.is-in { mix-blend-mode: normal; filter: none; opacity: 1; }
   .vm-has:not(.vm-detail) .vm-hero { display: block; }
-  .vm-on::before { display: none; } .vm-scrolled::before { display: block; background: linear-gradient(var(--vm-shade) 94%, transparent); -webkit-mask-image: none; mask-image: none; }
+  .vm-on::before { background: linear-gradient(var(--vm-shade) 94%, var(--vc-i0)); }
   /* the list screen */
   .vm-has:not(.vm-detail) .shell-main { display: none; }
   .vm-list { position: relative; inset: auto; width: auto; margin-top: 44svh; padding: .5rem var(--vm-x) calc(var(--vm-bar) + var(--bar-h, 0px) + 1rem); overflow: visible; background: linear-gradient(transparent, var(--vm-shade) 2.5rem); }
@@ -276,9 +320,16 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
   .vm-r { min-height: 3.1rem; }
   /* the part's own screen */
   .vm-detail .vm-list, .vm-detail .vm-hero { display: none; }
-  .vm-detail .vm-stage::after, .vm-wide .vm-stage::after { background: linear-gradient(0deg, var(--vm-shade) 5%, color-mix(in srgb, var(--vm-shade) 86%, transparent)) !important; }
-  .vm-on .shell-main.shell-main > .sv3-keep.sv3-keep { width: auto; margin-inline: var(--vm-x); }
-  .vm-detail::before, .vm-wide::before { display: block; background: var(--vm-shade); }
+  .vm-full.vm-detail .vm-stage, .vm-wide .vm-stage { bottom: 0; height: auto; }
+  .vm-full.vm-detail .vm-stage img.is-scene.is-scene, .vm-wide .vm-stage img.is-scene.is-scene { top: 0; height: 100%; -webkit-mask-image: none; mask-image: none; }
+  .vm-full.vm-detail .vm-stage::after, .vm-wide .vm-stage::after { background: linear-gradient(var(--vc-i85), var(--vc-i60) 40%, var(--vc-i85)); }
+  .vm-detail:not(.vm-full, .vm-wide) .shell-main { padding-top: var(--vm-pic); }
+  .vm-detail:not(.vm-full, .vm-wide) #main#main { position: relative; min-height: calc(100svh - var(--vm-pic)); padding-top: .1rem; background: var(--vm-shade); }
+  .vm-detail:not(.vm-full, .vm-wide) #main::before { content: ""; position: absolute; inset: -6rem 0 100%; background: linear-gradient(var(--vc-i0), var(--vm-shade)); pointer-events: none; }
+  .vm-on:not(.vm-full, .vm-wide) #panel[data-word]::before { position: relative; margin-top: -2.6rem; font-size: clamp(2.1rem, 9.6vw, 3.4rem); }
+  .vm-on:not(.vm-full, .vm-wide) #panel[data-over]::before { margin-top: 0; } .vm-on:not(.vm-full, .vm-wide) #panel[data-over]::after { position: relative; margin-top: -4.1rem; }
+  .vm-full.vm-detail::before, .vm-wide::before { opacity: 1; }
+  .vv-edit .shell-main.shell-main > .sv3-keep.sv3-keep { padding-block: .9rem .7rem; } .vv-edit .sv3-keep .sv3-keep-row > .row { width: 100%; } .vv-edit .sv3-keep .btn { flex: 1; }
   .vm-on #main, .vm-on:not(.vm-full, .vm-wide) #main, .vm-on.vm-full #main, .vm-on.vm-wide #main { width: auto; margin: 0; padding-inline: var(--vm-x); }
   .vv-edit .vm-bar { padding: 0 .4rem env(safe-area-inset-bottom); background: var(--sg-surface-sunken); border-top: 1px solid var(--sg-line-1); }
   .vm-n { display: none; }
@@ -295,8 +346,8 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
   .vh2-p.is-garage, .vh2-p.is-crew { height: 13rem; clip-path: polygon(0 0, 100% 5%, 100% 100%, 0 95%); }
   .vh2-p::after { inset: 0; background: linear-gradient(90deg, rgb(22 10 38 / .72), rgb(22 10 38 / .3) 55%, transparent 80%), linear-gradient(0deg, rgb(22 10 38 / .9), transparent 75%); } .is-guns::after { background: linear-gradient(0deg, rgb(22 10 38 / .6), transparent 60%); }
   .vh2-art { inset: 0; transform: none; } .vh2-art > img, .is-open .vh2-art > img { filter: none; }
-  .vh2-n, .is-open .vh2-n, .vh2-p:first-child .vh2-n, .vh2-p:last-child .vh2-n, .vh2-p:first-child.is-open .vh2-n { inset-inline-start: var(--vm-x); margin: 0 !important; bottom: 1.35rem; transform: none; font-size: 3.4rem; animation: none; }
-  .is-garage .vh2-n, .is-garage.is-open .vh2-n { font-size: 5.6rem; bottom: 4.3rem; } .vh2-p.is-crew:first-child .vh2-n { font-size: 5.6rem; bottom: 4.3rem; }
+  .vh2-n, .is-open .vh2-n, .vh2-p:first-child .vh2-n, .vh2-p:last-child .vh2-n, .vh2-p:first-child.is-open .vh2-n { inset-inline-start: var(--vm-x); margin: 0 !important; bottom: 1.35rem; transform: none; font-size: min(3.4rem, calc((100vw - 2 * var(--vm-x)) / (var(--n, 6) * .58))); animation: none; }
+  .is-garage .vh2-n, .is-garage.is-open .vh2-n { font-size: min(5.6rem, calc((100vw - 2 * var(--vm-x)) / (var(--n, 6) * .58))); bottom: 4.3rem; } .vh2-p.is-crew:first-child .vh2-n { font-size: min(5.6rem, calc((100vw - 2 * var(--vm-x)) / (var(--n, 6) * .58))); bottom: 4.3rem; }
   .vh2-subs { display: none; }
   .is-closet .vh2-art > img { object-position: 50% 27% !important; }
   .vh2-in, .is-open .vh2-in { display: none; }
@@ -309,7 +360,7 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 }
 /* large text: the names give way before they break */
 :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-hero.vm-hero { display: none; }
-:root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) { --vm-x: 1.25rem; --vm-gap: 1rem; --vm-list: 13rem; --vm-main: calc(100vw - 2 * var(--vm-x) - var(--vm-list)); }
+:root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) { --vm-x: 1.25rem; --vm-gap: 1rem; --vm-list: 13rem; --vm-part: calc(100vw - 2 * var(--vm-x) - var(--vm-list) - var(--vm-gap)); }
 :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-n span { display: none; }
 @media (min-width: 900px) {
   :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-n.vh2-n { font-size: 4.2vw; bottom: 8.6rem; } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .is-open .vh2-n.vh2-n { font-size: min(10vw, 58vw / var(--n)); bottom: calc(var(--vm-bar) + 3.25rem); } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-in.vh2-in { min-height: 0; }
@@ -341,7 +392,7 @@ body[data-vv-tab="start"] #vvs-start { display: none; }
 .vvs-tile:nth-child(2)::before { background-image: url(art/lucia-portrait-1200.webp); background-position: 40% 14%; right: -6rem; }
 .vvs-tile::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(0deg, rgb(var(--vv-scrim) / .96) 12%, rgb(var(--vv-scrim) / .55) 42%, rgb(var(--vv-scrim) / 0) 75%); }
 .vvs-tile > .icon { display: none; }
-.vvs-tile b { font: italic 900 clamp(2.6rem, 1.4rem + 3.4vw, 5rem)/.86 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; }
+.vvs-tile b { font: italic 900 clamp(2.6rem, 1.4rem + 3.4vw, 5rem)/.86 var(--vc-cover); font-stretch: 66%; text-transform: uppercase; }
 .vvs-tile > span:not(.risk) { color: inherit; } .vvs-tile .risk { color: var(--vv-pop); }
 @media (hover: hover) and (pointer: fine) { .vvs-tile:hover { background: none; outline: 4px solid #fff; outline-offset: -4px; } .vvs-tile:hover::before { transform: skewX(6deg) scale(1.03); } }
 .vvs-tile:focus-visible { outline: 4px solid var(--sg-focus); outline-offset: -4px; }
@@ -351,3 +402,33 @@ body[data-vv-tab="start"] #vvs-start { display: none; }
 /* the menus stay night in the light theme where they stand on a picture; the top bar does too, as Save Garage's */
 :root[data-theme="light"] .mast { background: #1d1729; } :root[data-theme="light"].vv-edit .mast { background: none; }
 :root[data-theme="light"] .vv-edit .mast { background: none; }
+
+/* a tab row longer than the window fades where it goes on (long words, large text); at its end the fade is gone */
+@supports (animation-timeline: scroll(self inline)) {
+  .vm-tabs { --vm-more: 0rem; --vm-to: 90deg; -webkit-mask-image: linear-gradient(var(--vm-to), #000 calc(100% - var(--vm-more)), transparent); mask-image: linear-gradient(var(--vm-to), #000 calc(100% - var(--vm-more)), transparent); animation: vm-more linear both; animation-timeline: scroll(self inline); }
+  [dir="rtl"] .vm-tabs { --vm-to: -90deg; }
+  @keyframes vm-more { 0%, 98% { --vm-more: 3.5rem; } 100% { --vm-more: 0rem; } }
+}
+/* Russian capitals stand taller (and carry their marks): the small line over a title keeps clear of them on a phone */
+@media (max-width: 899.98px) { :root:is(:lang(ru), :lang(vi)) .vm-on:not(.vm-full, .vm-wide) #panel[data-over]::after { margin-top: -4.55rem; } }
+
+/* large text: a word is never cut into letters in the frame (appearance.css lets every page break words anywhere) */
+:root[data-text-size] :is(.vm-top, .vm-tabs, .vm-bar, .vm-list) { overflow-wrap: break-word; }
+.vm-crumb { white-space: nowrap; }
+@media (max-width: 899.98px) {
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-ti .risk { display: none; }   /* the page says it again in its first lines */
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-on:not(.vm-full, .vm-wide) #panel[data-over]::after { margin-top: -2.9rem; font-size: 1rem; }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-on:not(.vm-full, .vm-wide) #panel[data-word]::before { font-size: clamp(1.5rem, 9.6vw, 3.4rem); }
+}
+
+/* the smallest phones: the three levels of a line still fit beside the name */
+@media (max-width: 380px) { .vh2-lv > span { gap: .4rem; } .vh2-lv b { min-width: 2.6rem; } .vh2-b u { width: .4rem; } }
+/* phones, in other languages: the words of the levels are longer than their place, so they stand once, over the squares of both */
+@media (max-width: 480px) {
+  :root:not([lang="en"]) .is-crew .vh2-in { bottom: 1rem; }
+  :root:not([lang="en"]) .vh2-lv { grid-template-columns: max-content repeat(3, minmax(0, max-content)); justify-content: start; align-items: end; gap: .25rem .75rem; }
+  :root:not([lang="en"]) .vh2-lv > span { display: contents; } :root:not([lang="en"]) .vh2-lv > span > * { line-height: 1.15; }
+  :root:not([lang="en"]) .vh2-b { flex-wrap: wrap; min-height: 1.05rem; } :root:not([lang="en"]) .vh2-b i { flex: 1 0 100%; margin: 0; white-space: nowrap; }
+  :root:not([lang="en"]) .vh2-lv > span + span i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root:not([lang="en"]) .vm-acts { gap: .9rem; } :root:not([lang="en"]) .vm-acts button { min-width: 0; font-size: min(1.45rem, 5.4vw); white-space: nowrap; }
+}

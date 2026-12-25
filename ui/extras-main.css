@@ -229,7 +229,7 @@ body.vvs-flow .route, body.vvs-flow .sgxb-nav { display: none; }
 .nt-letter { display: grid; place-items: center; flex: none; inline-size: 2.75rem; block-size: 2.75rem; border-radius: 50%; background: rgb(255 255 255 / .1); font-weight: 700; }
 .nt-list { list-style: none; margin: .5rem 0 0; padding: 0; }
 .nt-list li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding-block: .4rem; border-block-start: 1px solid rgb(255 255 255 / .08); }
-.nt-place { display: grid; min-inline-size: 0; }
+.nt-place { display: grid; flex: 1; min-inline-size: 0; }
 .nt-place b { font-weight: 600; font-size: .92rem; }
 .nt-place code { font-size: .74rem; opacity: .75; }
 .nt-list .btn[aria-pressed="true"] { background: var(--sg-text-1, #fff); color: var(--sg-bg, #1d1729); border-color: transparent; }

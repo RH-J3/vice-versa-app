@@ -7,7 +7,7 @@ writes it with the game's own drawing data. Before this list a player had to kno
 The tattoos are the kits of role 'decal' (charlooks.ROLES); who wears them comes from the looks (charlooksnpc.LOOKS),
 and for a character with no generated look (Mandy, Vicki, Castro ...) from the kit's own name. Only a tattoo made for
 the body it is offered on, with drawing data here, is listed. None has a name in the game's files, so a tattoo is told
-by where it goes on the body, and "place not known" is said where nobody has read the category yet.
+by where it goes on the body, and "place not known" is said where nobody has read the category yet (22 of 194).
 """
 import re
 
@@ -23,6 +23,15 @@ CATEGORY = {
     'd160f00b': '089b9d09', 'e7d0df89': '2e3ff261', 'e8abe534': '7fea21f5', 'e94705ce': '766ef65a',
     'fa97b284': '312fa0f1',
 }
+# The place names of categories charlookshash.WHERE_LABELS doesn't have, from the list in nosee-ink by NoseeMods
+# (source/plugin/dovme_kategorileri.h, GPL-3.0; CREDITS.md). Category -> where it goes.
+PLACES = {
+    '0c401bc2': 'Lower Back', '1509eaff': 'Left Hand', '1f1e163b': 'Belly (left)', '2efc9cdc': 'Upper Back (left)',
+    '399fb475': 'Neck (right)', '413da039': 'Left Calf', '44eb5200': 'Neck (left)', '7054a1bb': 'Upper Back (right)',
+    '822a4d8c': 'Left Shoulder', '97d58b97': 'Left Wrist', 'b249c93b': 'Right Shoulder', 'b28d1f1a': 'Right Hand',
+    'b3024c9f': 'Right Wrist', 'cdd20c03': 'Torso', 'd24982fd': 'Back of Neck', 'e85f0996': 'Back (right)',
+    'eb4099ee': 'Head', 'f1ba7686': 'Neck', 'fde1c3b3': 'Belly (right)',
+}
 _CACHE = {}
 
 
@@ -32,7 +41,7 @@ def place(kit):
     if cat == '00000000':
         cat = ''
     label = H.WHERE_LABELS.get(cat, '')
-    return cat, re.sub(r'\s*#\d+$', '', label[len('Tattoo, '):]) if label.startswith('Tattoo, ') else None
+    return cat, re.sub(r'\s*#\d+$', '', label[len('Tattoo, '):]) if label.startswith('Tattoo, ') else PLACES.get(cat)
 
 
 def _wearers():

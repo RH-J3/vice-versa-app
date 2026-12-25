@@ -70,9 +70,11 @@ class Page(unittest.TestCase):
         self.assertEqual(player.read(b)['relationship']['level'], 2)            # the game shows it as 3 of 4
 
     def test_no_score_beside_a_waiting_repair(self):
-        self.assertIn('<cell', self.out['high'])
-        self.assertIn('<waiting>The relationship level will be repaired.</waiting>', self.out['highPicked'])
-        self.assertNotIn('<cell', self.out['highPicked'])
+        # EXTRAS: a level the game never writes gets the one button that puts it right, not a score to set beside it
+        self.assertIn('>Put it right</button>', self.out['high'])
+        self.assertIn('<waiting>Will be put right, at 4 of 4.</waiting>', self.out['highPicked'])
+        for i in ('high', 'highPicked'):
+            self.assertNotIn('<cell', self.out[i])
 
     def test_the_switch_alone_is_no_garage_edit(self):
         self.assertEqual(self.out['sig'], [True, False])
@@ -90,7 +92,7 @@ class PageCode(unittest.TestCase):
         self.assertIn('completion.heistPrep) { delete draftOf(S.slot).completion.heistPrep;', JS)
 
     def test_the_review_lists_the_level(self):
-        self.assertRegex(JS, r"w\.relationshipForce && \{label: 'Relationship level'")
+        self.assertRegex(JS, r"w\.relationshipForce && \{label: 'Relationship', .*\(\$\{\(P\?\.relationship\?\.forceLevel \?\? 3\) \+ 1\}/4\)")   # EXTRAS: the level stands beside the score
 
     def test_the_outfit_search_keeps_what_is_typed(self):
         part = JS[JS.index('if (el.dataset?.nsWearQ !== undefined)'):][:300]

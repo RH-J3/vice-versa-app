@@ -14,6 +14,7 @@ import charlooks as L  # noqa: E402
 
 UI = HERE.parent / 'ui'
 NEW = {k for k, p in L.PRESETS.items() if p.get('more')}
+KNOWN = set(L.PRESETS) | set(L.library())       # with the library of whole people
 
 
 class View(unittest.TestCase):
@@ -29,14 +30,14 @@ class View(unittest.TestCase):
         n, m = len(self.doc['ramps']), len(self.doc['irises'])
         for who, rows in self.doc['hair'].items():
             for i, r in rows.items():
-                self.assertIn((who, i), L.PRESETS)
+                self.assertIn((who, i), KNOWN)
                 self.assertTrue(3 <= len(r) <= 5 and all(-n <= x < n for x in r[:3] if x is not None) and all(0 <= x < m for x in r[3:] if x is not None), (i, r))
 
     def test_the_people(self):
         new = 0
         for who, rows in self.doc['people'].items():
             for i, r in rows.items():
-                self.assertIn((who, i), L.PRESETS)
+                self.assertIn((who, i), KNOWN)
                 if r == 0:
                     continue
                 self.assertTrue(len(r) in (3, 4) and all(re.fullmatch(r'[a-z0-9_]+|wardrobe/(lucia|jason)/hair/[0-9a-f]{8}_[0-9a-f]{16}\.glb', x) for x in r[:3]), (i, r))
@@ -44,7 +45,7 @@ class View(unittest.TestCase):
                 self.assertTrue(len(r) == 3 or 0 < r[3] < 32, (i, r))
                 self.assertIn(i, self.doc['hair'][who])
                 new += (who, i) in NEW
-        self.assertEqual(new, 946)
+        self.assertEqual(new, 970)
 
     def test_the_faces_shapes(self):
         for name, places in (('shapes', 160), ('sits', 3)):
@@ -53,9 +54,9 @@ class View(unittest.TestCase):
                 self.assertTrue(all(len(base64.b64decode(x)) == places * 3 for i, x in rows.items() if i != 'mean'), (name, who))
 
     def test_who_has_a_picture_and_no_3d(self):
-        """Nobody the 3D view can't put together is said to be there in 3D. 200 of them have a picture all the same."""
+        """Nobody the 3D view can't put together is said to be there in 3D. 183 of them have a picture all the same."""
         wall = json.loads((UI / 'art' / 'people' / 'people.json').read_text(encoding='utf-8'))['people']
-        self.assertEqual(len([c for c in wall.values() if c.endswith('x')]), 200)
+        self.assertEqual(len([c for c in wall.values() if c.endswith('x')]), 183)
         rows = [(i, x, wall[i]) for r in self.doc['people'].values() for i, x in r.items()]
         self.assertFalse([i for i, x, c in rows if not x and c[0] != '-' and not c.endswith('x')])
         self.assertFalse([i for i, x, c in rows if x and (c[0] == '-' or c.endswith('x'))])

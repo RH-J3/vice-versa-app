@@ -102,10 +102,11 @@ for (const [name, width, height] of [['laptop', 1280, 900], ['phone', 390, 844]]
       if (phone) { await pg.click('.vm-bar [data-vm="back"]'); r.at(-1).push(await pg.locator('.vm-list').isVisible()); }
     }
   }
-  // a fold that is the chosen part keeps its heading (badges stand in it), and pressing it doesn't fold it away
+  // a fold that is the chosen part keeps its heading for screen readers (its name is the card's own, once), and pressing it
+  // doesn't fold it away
   await go('money');
   await pg.locator('.vm-r', { hasText: 'Why money might not show' }).click();
-  await pg.click('#panel .mx-learn > summary');
+  await pg.evaluate(() => document.querySelector('#panel .mx-learn > summary').click());
   o.fold = await pg.evaluate(() => { const d = document.querySelector('#panel .mx-learn'); return [d.open, d.querySelector('summary').getClientRects().length > 0]; });
   // the Outfit editor has lists of its own: it gets the whole width
   await go('wardrobe');

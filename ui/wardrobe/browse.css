@@ -82,6 +82,15 @@
 .wdx .wdx-br-cats, .wdx .wdx-br-subs { display: flex; flex-wrap: wrap; gap: .45rem; min-inline-size: 0; }
 .wdx .wdx-br-subs { gap: .3rem; padding-block-start: var(--sg-space-3); border-block-start: 1px solid var(--sg-line-1); }
 .wdx .wdx-br-subs[hidden] { display: none; }
+/* EXTRAS: the finer kinds of an open kind: the same small buttons with a picture of the kind (kinds.js inkStyle) */
+.wdx .wdx-br-fines { display: flex; flex-wrap: wrap; gap: .3rem; min-inline-size: 0; }
+.wdx .wdx-br-fines[hidden] { display: none; }
+.wdx .wdx-br-ink {
+  flex: none; inline-size: 1.75rem; block-size: 1.75rem; margin-block: .1rem;
+  background: var(--s) var(--p) / var(--z) no-repeat var(--c); background-blend-mode: multiply;
+  -webkit-mask: var(--s) var(--p) / var(--z) no-repeat; mask: var(--s) var(--p) / var(--z) no-repeat;
+}
+@media (forced-colors: active) { .wdx .wdx-br-ink { forced-color-adjust: none; } }
 .wdx .wdx-br-chip {
   position: relative; flex: none; display: inline-flex; align-items: center; gap: .4rem;
   min-block-size: var(--sg-control-h-sm); padding-block: 0; padding-inline: .75rem .85rem;
@@ -102,7 +111,10 @@
 .wdx .wdx-br-chip:disabled { cursor: not-allowed; opacity: .45; }
 .wdx .wdx-br-n { font-variant-numeric: tabular-nums; font-size: var(--sg-text-label); font-weight: 400; color: var(--sg-text-3); }
 .wdx .wdx-br-chip.wdx-is-on .wdx-br-n { color: var(--sg-night-700); }
-.wdx .wdx-br-subs .wdx-br-chip { min-block-size: 1.85rem; padding-inline: .6rem .65rem; gap: .3rem; background: transparent; font-size: var(--sg-text-label); }
+.wdx .wdx-br-subs .wdx-br-chip, .wdx .wdx-br-fines .wdx-br-chip { min-block-size: 1.85rem; padding-inline: .6rem .65rem; gap: .3rem; font-size: var(--sg-text-label); }
+/* EXTRAS: only the ones not picked are clear (the picked one's dark words had no light face under them) */
+.wdx .wdx-br-subs .wdx-br-chip:not(.wdx-is-on):not(:hover), .wdx .wdx-br-fines .wdx-br-chip:not(.wdx-is-on):not(:hover) { background: transparent; }
+.wdx .wdx-br-fines .wdx-br-chip:has(.wdx-br-ink) { padding-inline-start: .3rem; }
 
 /* tools: filters, count, sort, grid or list */
 /* the tools wrap (longer words in other languages never push the panel wider); the count ends the last line */
@@ -355,8 +367,11 @@
 
 /* touch: 44 px targets for the chips, the sort and the view buttons (the look stays the same, only taller) */
 @media (pointer: coarse) {
-  .wdx .wdx-br-chip, .wdx .wdx-br-subs .wdx-br-chip, .wdx .wdx-br-sort select { min-block-size: 44px; }
+  .wdx .wdx-br-chip, .wdx .wdx-br-subs .wdx-br-chip, .wdx .wdx-br-fines .wdx-br-chip, .wdx .wdx-br-sort select { min-block-size: 44px; }
   .wdx .wdx-br-view { inline-size: 44px; block-size: 44px; }
+  /* EXTRAS: the finer kinds are one row to swipe, so the pieces stay in view under them */
+  .wdx .wdx-br-fines { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(var(--sg-space-3) * -1); padding-inline: var(--sg-space-3); }
+  .wdx .wdx-br-fines::-webkit-scrollbar { display: none; }
 }
 
 /* Favourites (1.58.0): only the favourite pieces */

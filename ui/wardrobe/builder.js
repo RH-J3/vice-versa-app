@@ -32,12 +32,15 @@
 // kind and colour, how it's worn, favourite, hide in the 3D view, keep through Randomise and Clear, take off, and what
 // needs doing. The chips are one Tab stop (roving tabindex: arrows, Home and End move, Delete takes off, Esc closes the
 // details). The pieces that need attention and the outfit's switches fold under "Problems and options" (1.60.0).
+// EXTRAS (Vice Versa only): worn.js makes a card of each chip (its colours, the other styles of its kind, a lock, a heart,
+// hide and take off, what is from the save and what changed), a dock at the side of the dressing room and, on a phone, a
+// strip to swipe with a sheet for the piece picked. It is fetched when the strip is mounted; the rules stay here.
 // No DOM, window or storage at import time; everything reaches the page through ctx.
 export const NAME = 'builder';
 export const LANE = 'E';
 // the actions apply() takes ({type, who?, ...}); CONTRACT.md lists their fields. 'untested' {on} and 'acknowledge' {on}
 // are the character's experimental options (the engine's allowUntested and acknowledgeUnverified)
-export const ACTIONS = Object.freeze(['wear', 'remove', 'state', 'hide', 'pin', 'clear', 'load', 'slot', 'label', 'allow', 'untested', 'acknowledge']);
+export const ACTIONS = Object.freeze(['wear', 'remove', 'state', 'hide', 'pin', 'clear', 'load', 'slot', 'label', 'allow', 'untested', 'acknowledge', 'swap', 'restore']);
 // a piece's status words (tile marks, chips, the footer count)
 export const STATUS = Object.freeze(['safe', 'added', 'experimental', 'refused', 'unknown']);
 
@@ -90,6 +93,7 @@ export function create(ctx = {}) {
   let diffOpen = false;                           // the comparison's lists opened
   let focusId = null;                             // the chip last focused (the strip's one Tab stop)
   let langWas = null;                             // the page language the strip was drawn in ("Style n" is put in it here)
+  let X = null;                                   // EXTRAS: worn.js, once it is here
   let el = null, timer = 0, rules = null, rulesFor = null, rulesRaw = null, loading = null, expWas = null, disposed = false;
   const seq = {lucia: 0, jason: 0};
   const published = {lucia: 0, jason: 0};          // the newest check whose answer is in the strip
@@ -341,9 +345,19 @@ export function create(ctx = {}) {
   }
   // a piece's status before (or without) the engine's check, from the same evidence (app.js w3eStatus):
   // {s: STATUS, code}
+  // EXTRAS: what the engine has said no to in this save, whatever it is worn with: known from then on (Browse's tiles, the
+  // cards' colours and styles, Surprise me)
+  const NEVER = ['unverified_garment', 'not_compatible', 'hides_outfit', 'garment_dropped'];
+  let told = {file: null, lucia: new Map(), jason: new Map()};
+  function learn(w, pc, o) {
+    if (told.file !== file()) told = {file: file(), lucia: new Map(), jason: new Map()};
+    if (!o.allowUnwritten) for (const [id, codes] of Object.entries(pc || {})) { const c = Array.isArray(codes) && codes.find(x => NEVER.includes(x)); if (c) told[w].set(id, c); }
+  }
   function estimate(id, w, o = now(w)) {
     const C = char(w), it = item(id, w), kit = it?.fits === 'kit' || it?.fits === 'npc';
     if (!C) return kit ? {s: 'experimental', code: 'try_on'} : {s: 'unknown', code: ''};
+    const no = told.file === file() ? told[w].get(id) : null;
+    if (no) return o.allowUnwritten && no === 'unverified_garment' ? {s: 'experimental', code: 'unwritten_garment'} : {s: 'refused', code: no};
     if (C.noShow.has(id) && targetXbox()) return {s: 'refused', code: 'not_shown'};     // Xbox: a player's console never showed it; on PS5 it falls through as a try-on piece
     // seen: the game wrote it for this character (its states in the evidence, or a piece of one of its whole outfits,
     // bundled and story looks included)
@@ -377,6 +391,7 @@ export function create(ctx = {}) {
   function publish(w, res) {
     if (!store) return;
     const o = now(w), slot = res?.slot, pc = res?.pieces?.[w]?.[slot] || null, detail = {};
+    learn(w, pc, o);
     for (const p of o.pieces) detail[p.id] = pc?.[p.id] ? fromCodes(p.id, pc[p.id], w, o) : estimate(p.id, w, o);
     const blocking = [];
     if (res?.refused) {
@@ -552,16 +567,42 @@ export function create(ctx = {}) {
         if (left.length < ps.length) { note = 'Outfit cleared.'; toast = true; }
         break;
       }
+      // EXTRAS (worn.js): another colour or another style of a worn piece: what Put on does with it (what it can't be worn
+      // with comes off, it goes on last), and the lock, the eye and a way of wearing it knows too carry over
+      case 'swap': {
+        const cur = ps.find(p => p.id === a.id);
+        if (!cur || !HEX8.test(a.to || '') || has(a.to)) return false;
+        const off = [], kept = [];
+        for (const p of ps) { if (p === cur) continue; const r = clash(a.to, p.id, w); if (r === 'layer') kept.push(p.id); else if (r) off.push(p.id); }
+        const st = HEX8.test(a.state || '') ? a.state : cur.state && cur.state !== gameState(cur.id, w) && wearStates({id: a.to, state: null}, w).includes(cur.state) ? cur.state : null;
+        next = {...o, pieces: [...ps.filter(p => p !== cur && !off.includes(p.id)), {id: a.to, state: st, hidden: cur.hidden, pinned: cur.pinned}]};
+        label = 'Put on'; note = said(w, [a.to], off, kept); toast = off.length > 0;
+        break;
+      }
+      // EXTRAS (worn.js): what the save holds, on again (the outfit picked to write into, else what is worn there now)
+      case 'restore': {
+        const x = store.get().saved[w];
+        if (!x) return false;
+        next = {...o, label: x.label, flag: x.flag || 0, allowUnwritten: !!x.allowUnwritten, pieces: x.pieces.map(normPiece)};
+        label = 'Back to the save'; note = 'Back to what the save has.'; toast = true;
+        break;
+      }
       case 'load': {
         const x = a.outfit;
         if (!x || !Array.isArray(x.pieces)) return false;
         const seen = new Set(), pieces = [];
         for (const p of x.pieces) if (p && HEX8.test(p.id || '') && !seen.has(p.id)) { seen.add(p.id); pieces.push(normPiece(p)); }
+        // EXTRAS: a look tried on keeps the locked pieces: what of the look can't be worn with them stays off
+        const lock = a.keepPinned ? ps.filter(p => p.pinned) : [];
+        if (lock.length) {
+          const fits = pieces.filter(p => !lock.some(k => k.id === p.id || !['layer', null].includes(clash(k.id, p.id, w))));
+          pieces.splice(0, pieces.length, ...fits, ...lock.map(normPiece));
+        }
         const flag = Number.isInteger(x.flag) && x.flag >= 0 && x.flag <= 999 ? x.flag : 0;
         // the outfit's own switch comes with the look; the character's two options stay as they are
         next = {...o, slot: HEX8.test(x.slot || '') ? x.slot : o.slot, label: HEX8.test(x.label || '') ? x.label : null, flag,
-          allowUnwritten: !!x.allowUnwritten, pieces};
-        label = 'Loaded a look'; note = 'Loaded a look.';
+          allowUnwritten: !!x.allowUnwritten || (lock.length > 0 && o.allowUnwritten), pieces};
+        label = 'Loaded a look'; note = lock.length ? 'Loaded a look. Locked pieces stayed on.' : 'Loaded a look.';
         break;
       }
       case 'slot':
@@ -577,7 +618,9 @@ export function create(ctx = {}) {
       case 'acknowledge': next = {...o, acknowledgeUnverified: !!a.on}; label = 'Changed an option'; break;
       default: return false;
     }
+    const picked = store.get().selected;
     const ok = store.commit(next, {who: w, label});
+    if (ok && a.type === 'swap' && picked === a.id) { focusId = a.to; store.set({selected: a.to}); }   // EXTRAS: the card stays the one picked
     if (ok) tell(note, toast);
     return ok;
   }
@@ -711,11 +754,11 @@ export function create(ctx = {}) {
   function chip(p, w, sel, tab) {
     const d = detailOf(p.id, w), nm = esc(nameOf(p.id, w)), list = ways(p, w), cur = stateOf(p, w);
     const way = list.length > 1 ? list.find(x => x.h === cur) : null;
-    const flags = (p.pinned ? flag('pin', 'Kept when you randomise or clear') : '') + (p.hidden ? flag('eyeoff', 'Hidden in the 3D view') : '')
+    const flags = (p.pinned && !X?.docked() ? flag(X ? 'lock' : 'pin', 'Kept when you randomise or clear') : '') + (p.hidden ? flag('eyeoff', 'Hidden in the 3D view') : '')
       + (shownUsual(p, w) ? flag('info', 'Usual way in 3D') : '');
     return `<li class="wdx-chip wdx-is-${d.s}${sel ? ' wdx-is-sel' : ''}${p.hidden ? ' wdx-is-hidden' : ''}" data-wdx-piece="${p.id}">
-      <button type="button" class="wdx-chip-main" data-wdx-b="select" data-wdx-id="${p.id}" aria-pressed="${sel}" aria-keyshortcuts="Delete" tabindex="${tab ? 0 : -1}">${pic(p.id, w)}<span class="wdx-chip-txt">${nameHtml(p.id, w, 'wdx-chip-name')}<span class="wdx-chip-sub">${badge(d.s)}${way ? `<span class="wdx-chip-way">${wayHtml(way, w)}</span>` : ''}${flags}</span></span></button>
-      <button type="button" class="wdx-chip-x" data-wdx-b="off" data-wdx-id="${p.id}" tabindex="-1" title="Take it off">${ic('x')}<span class="vh">Take it off</span> ${named(p.id, w) ? `<span class="vh" data-no-i18n>${nm}</span>` : `<span class="vh">${NONAME}</span>`}</button></li>`;
+      <button type="button" class="wdx-chip-main" data-wdx-b="select" data-wdx-id="${p.id}" aria-pressed="${sel}" aria-keyshortcuts="Delete" tabindex="${tab ? 0 : -1}">${pic(p.id, w)}<span class="wdx-chip-txt">${nameHtml(p.id, w, 'wdx-chip-name')}<span class="wdx-chip-sub">${X ? X.sub(p, w, d, sel) : badge(d.s)}${way ? `<span class="wdx-chip-way">${wayHtml(way, w)}</span>` : ''}${flags}</span></span></button>
+      <button type="button" class="wdx-chip-x" data-wdx-b="off" data-wdx-id="${p.id}" tabindex="-1" title="Take it off">${ic('x')}<span class="vh">Take it off</span> ${named(p.id, w) ? `<span class="vh" data-no-i18n>${nm}</span>` : `<span class="vh">${NONAME}</span>`}</button>${X ? X.dots(p, w, sel) : ''}${X?.docked() && sel ? insp(p.id, w) : ''}</li>`;
   }
   // the selected piece's details under the strip: its whole name, kind, colour (and its code when it has no name), how
   // it's worn, its buttons (favourite, hide in the 3D view, keep through Randomise and Clear, take off) and what needs doing
@@ -732,7 +775,7 @@ export function create(ctx = {}) {
     // one wrapping row on a wide screen (name, how it's worn, buttons), so the strip grows by about one line
     return `<section class="wdx-insp wdx-is-${d.s}" aria-label="Selected piece">
       <div class="wdx-insp-h">${nameHtml(id, w, 'wdx-prob-n', false)} ${badge(d.s, true)}${meta}</div>
-      ${seg(p, w)}<div class="wdx-insp-acts">${acts}</div>
+      ${X ? X.tools(p, w) : ''}${seg(p, w)}<div class="wdx-insp-acts">${X ? X.acts(p, w, d) : acts}</div>
       <button type="button" class="wdx-ib wdx-insp-x" data-wdx-b="unselect" data-wdx-id="${id}" aria-label="Close" title="Close">${ic('x')}</button>
       ${x.text ? `<p class="wdx-prob-t">${x.text}</p>` : ''}${x.three ? `<p class="wdx-note">${x.three}</p>` : ''}${x.fix ? `<div class="wdx-prob-fix">${x.fix}</div>` : ''}</section>`;
   }
@@ -871,7 +914,8 @@ export function create(ctx = {}) {
     return [focusId, sel].find(id => id && o.pieces.some(p => p.id === id)) || o.pieces[0]?.id || null;
   }
   function html() {
-    const st = store.get(), w = st.who, o = now(w), sel = st.selected, tab = rovingId(o, sel);
+    const st = store.get(), w = st.who, d0 = now(w), o = X ? {...d0, pieces: X.sorted(d0.pieces, w)} : d0;
+    const sel = X ? X.shown(st.selected, o.pieces) : st.selected, tab = rovingId(o, sel);
     const chips = o.pieces.length ? o.pieces.map(p => chip(p, w, p.id === sel, p.id === tab)).join('') : '<li class="wdx-chips-empty">Nothing on yet. Pick clothes in Browse, or start from a look.</li>';
     // the selected piece's details under the strip, then (folded, 1.60.0) every other piece that needs attention
     // (refused, then experimental) and the outfit's switches
@@ -882,12 +926,14 @@ export function create(ctx = {}) {
     const sw = switches(w), refused = o.pieces.filter(p => detailOf(p.id, w).s === 'refused').length;
     const exp = o.pieces.filter(p => detailOf(p.id, w).s === 'experimental').length;
     const count = (n, s) => (n ? `<span class="wdx-badge wdx-is-${s}">${ic(BADGE[s][0])}<span>${n}</span><span class="vh">${BADGE[s][1]}</span></span>` : '');
-    const moreB = notes || sw ? `<button type="button" class="wdx-wear-tog" data-wdx-b="more" aria-expanded="${!!moreOpen}" aria-controls="wdx-more-p"><span>Problems and options</span> ${count(refused, 'refused')} ${count(exp, 'experimental')}${ic('chevron-down', 'icon wdx-tog-i')}</button>` : '';
-    const more = notes || sw ? `<div class="wdx-more" id="wdx-more-p" ${moreOpen ? '' : 'hidden'}>${notes ? `<ul class="wdx-probs">${notes}</ul>` : ''}${sw}</div>` : '';
-    const df = diffHtml(w);
+    const own = !!X?.owns(), slot = slotPick(w), any = notes || sw || (own && slot);      // EXTRAS: own = worn.js puts the parts in its own order (the dock, a phone)
+    const moreB = any ? `<button type="button" class="wdx-wear-tog" data-wdx-b="more" aria-expanded="${!!moreOpen}" aria-controls="wdx-more-p"><span>${own && !notes ? 'Options' : 'Problems and options'}</span> ${count(refused, 'refused')} ${count(exp, 'experimental')}${ic('chevron-down', 'icon wdx-tog-i')}</button>` : '';
+    const more = any ? `<div class="wdx-more" id="wdx-more-p" ${moreOpen ? '' : 'hidden'}>${own ? slot : ''}${notes ? `<ul class="wdx-probs">${notes}</ul>` : ''}${sw}</div>` : '';
+    const df = diffHtml(w), clear = `<button type="button" class="btn small quiet" data-wdx-b="clear" ${o.pieces.length ? '' : 'disabled'}>${ic('trash')}<span>Clear all</span></button>`;
+    if (own) return X.page(w, {chips, det, diff: df.panel, open: diffOpen, more: moreB, panel: more, clear});
     return `<div class="wdx-wear-head"><h3 class="wdx-wear-h">Wearing</h3><span class="wdx-wear-n">${o.pieces.length === 1 ? '1 piece' : `${o.pieces.length} pieces`}</span>
-        ${df.head}${moreB}<span class="wdx-wear-end">${slotPick(w)}<button type="button" class="btn small quiet" data-wdx-b="clear" ${o.pieces.length ? '' : 'disabled'}>${ic('trash')}<span>Clear all</span></button></span></div>
-      <ul class="wdx-chips" data-wdx-chips>${chips}</ul>
+        ${df.head}${moreB}<span class="wdx-wear-end">${X ? X.head(w) : ''}${slot}${clear}</span></div>
+      ${X ? X.bar(w) : ''}<ul class="wdx-chips" data-wdx-chips>${chips}</ul>
       ${det}${df.panel}${more}`;
   }
   function render() {
@@ -896,6 +942,7 @@ export function create(ctx = {}) {
     if (!box) return;
     const a = typeof document !== 'undefined' ? document.activeElement : null;
     const keep = a && box.contains(a) ? {b: a.dataset?.wdxB, id: a.dataset?.wdxId || '', s: a.dataset?.wdxState || ''} : null;
+    const at = X?.before(box, a);                           // EXTRAS: the button in use and how far the cards are scrolled
     langWas = lang();
     // the chips' pictures are kept across drawings (a new <img> can flash empty for a frame while it decodes)
     const all = sel => (typeof box.querySelectorAll === 'function' ? [...box.querySelectorAll(sel)] : []);
@@ -909,6 +956,7 @@ export function create(ctx = {}) {
       const q = `[data-wdx-b="${keep.b}"]${keep.id ? `[data-wdx-id="${keep.id}"]` : ''}${keep.s ? `[data-wdx-state="${keep.s}"]` : ''}`;
       (box.querySelector(q) || (keep.id ? box.querySelector(`[data-wdx-b="select"][data-wdx-id="${keep.id}"]`) : null) || (keep.b === 'off' ? box.querySelector('[data-wdx-b="select"]') : null))?.focus({preventScroll: true});
     }
+    X?.after(box, at);
   }
   function select(id) {
     const cur = store.get().selected, next = id && id !== cur ? id : null;
@@ -960,7 +1008,8 @@ export function create(ctx = {}) {
     const all = [...el.querySelectorAll('[data-wdx-b="select"]')], i = all.indexOf(b);
     const rtl = typeof getComputedStyle === 'function' && getComputedStyle(b).direction === 'rtl';
     let to = -1;
-    if (e.key === 'ArrowRight') to = rtl ? i - 1 : i + 1;
+    if (X?.docked() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) to = e.key === 'ArrowDown' ? i + 1 : i - 1;   // EXTRAS: the cards stand one under the other
+    else if (e.key === 'ArrowRight') to = rtl ? i - 1 : i + 1;
     else if (e.key === 'ArrowLeft') to = rtl ? i + 1 : i - 1;
     else if (e.key === 'Home') to = 0;
     else if (e.key === 'End') to = all.length - 1;
@@ -1000,12 +1049,19 @@ export function create(ctx = {}) {
       el.addEventListener('change', onChange);
       el.addEventListener('keydown', onKey);
       el.addEventListener('focusin', onFocus);
+      // EXTRAS: the cards (worn.js), and the strip as it was until they are here
+      if (typeof document !== 'undefined') import(`./worn.js${typeof import.meta !== 'undefined' ? new URL(import.meta.url).search : ''}`).then(m => {
+        if (disposed || !el) return;
+        X = m.create(ctx, {el, ic, esc, tt, item, part, wslot, model, clash, stateOf, gameState, detailOf, status, badge, diff, apply, undo, render, isFav, canFav, who: who_, now});
+        offs.push(() => { X?.dispose(); X = null; });
+        render();
+      }).catch(e => bus?.emit('error', {module: NAME, code: 'worn', detail: String(e?.message || e)}));
       offs.push(() => { el?.removeEventListener('click', onClick); el?.removeEventListener('change', onChange); el?.removeEventListener('keydown', onKey); el?.removeEventListener('focusin', onFocus); });
     }
     if (bus) {
       // a tile already worn takes it off (Browse's one click either way, 1.60.0: item:try with off)
       offs.push(bus.on('item:try', d => apply(d?.off ? {type: 'remove', id: d?.id, who: d?.who} : {type: 'wear', id: d?.id, who: d?.who, state: d?.state, force: d?.force, skin: d?.skin})));
-      offs.push(bus.on('look:wear', d => apply({type: 'load', outfit: d?.look?.outfit, who: d?.look?.who})));
+      offs.push(bus.on('look:wear', d => apply({type: 'load', outfit: d?.look?.outfit, who: d?.look?.who, keepPinned: true})));
       offs.push(bus.on('write:request', d => { stage(d?.who); }));
       offs.push(bus.on('viewer:pick', d => { if (HEX8.test(d?.id || '') && now().pieces.some(p => p.id === d.id)) { store.set({selected: d.id}); bus.emit('item:select', {id: d.id}); } }));
       offs.push(bus.on('outfit:change', d => {
