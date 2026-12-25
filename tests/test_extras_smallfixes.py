@@ -276,3 +276,14 @@ def test_every_mission_has_a_picture():
     js = (UI / 'app.js').read_text('utf-8')
     fn = js[js.index('    // (EXTRAS: a mission the list has no picture of shows its chapter'):][:700]
     assert 'MS.art?.[m.chapter]?.sm' in fn and "alt=\"${own ? esc(m.title) : ''}\"" in fn
+
+
+def test_the_name_of_the_look_has_a_line_of_its_own():
+    """In the bar it pushed Undo, Redo and More down onto the light button as soon as somebody was dressed as another character."""
+    css = (UI / 'extras-wardrobe.css').read_text('utf-8')
+    rule = css[css.index('.wdx-bar:has(> .wdx-npc-tag:not([hidden]))::after {'):].split('}')[0]
+    assert 'order: 1' in rule and 'flex-basis: 100%' in rule
+    assert '.vv-room .wdx-bar > .wdx-npc-tag { order: 2;' in css
+    page = (UI / 'wardrobe' / 'index.js').read_text('utf-8')
+    bar = page[page.index('<header class="wdx-bar"'):page.index('</header>')]
+    assert bar.index('class="wdx-who"') < bar.index('class="wdx-npc-tag"') < bar.index('class="wdx-bar-end"')
