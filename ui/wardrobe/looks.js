@@ -840,12 +840,12 @@ export function create(ctx = {}) {
     const url = l.thumb?.url || thumbs.get(pk(l));
     return `<span class="wdx-lk-pic">${url && SAFE_URL.test(url) ? `<img src="${esc(url)}" alt="" decoding="async" loading="lazy">` : layHtml(l) || SILHOUETTE}</span>`;
   }
-  // EXTRAS: a small picture shows whoever stood on the stage when it was taken. With somebody else there, or in another skin,
+  // EXTRAS: a small picture shows whoever stood on the stage when it was taken. With somebody else there, or in another skin or build,
   // Lucia's or Jason's are taken again (not the saved looks' own, which are kept)
-  const stood = new Map();                              // who -> the person and the skin on the stage
+  const stood = new Map();                              // who -> the person, the skin and the build on the stage
   function standsThere(w) {
     let is = '';
-    try { const s = ctx.viewer?.stats?.(); is = JSON.stringify([s?.asked || '', s?.model || '', host.skinNow?.(w) || '']); } catch { return; }
+    try { const s = ctx.viewer?.stats?.(); is = JSON.stringify([s?.asked || '', s?.model || '', host.skinNow?.(w) || '', host.bodyNow?.(w) || '']); } catch { return; }
     if (stood.get(w) === is) return;
     stood.set(w, is);
     let n = 0;

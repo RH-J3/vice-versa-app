@@ -7446,20 +7446,13 @@
       <p class="note" id="nw3-help">An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.</p></div>`;
   const nw3Html = () => NW3.failed ? `<div class="callout warn" role="alert"><p>The new Wardrobe couldn’t load. Turn the preview off to use the Outfit editor.</p></div>`
     : '<div class="wdx-host" data-wdx-host></div>';
-  // EXTRAS: the two parts of Body sliders the Outfit editor shows (nw3Host): the card as panelBodySliders draws it, and
-  // b3dRegions' amounts through body-preview.js for a body that is on view already
+  // EXTRAS: Body sliders in the Outfit editor (nw3Host): the card as panelBodySliders draws it
   function nw3Body(who) {
     const s = slotOf(S.slot), R = s && S.items[s.file]?.charLooks, c = R?.characters?.[who];
     const pick = c && clEdit(draftOf(s.file).charLooks)[who], on = wdExp();
     if (!c || (c.problem && !(clFaceless(c) && pick))) return null;
     const html = clSliders(s, who, R, c, pick, on || !!pick, true);
     return html ? {html, on: on || !!pick} : null;
-  }
-  async function nw3BodyPose(view, who, signal, redraw) {
-    const C = w3dChar(who), [mod, preview] = await Promise.all([m3dModule(), b3dModule()]);
-    if (!C || !view?.base || signal.aborted) return null;
-    const pose = preview.bindControls(view, C, signal, redraw, mod.disposeTree);
-    return () => pose(b3dRegions(who));
   }
   function nw3Host() {
     const file = () => slotOf(S.slot)?.file || '';
@@ -7525,10 +7518,10 @@
       },
       tattoosReady: async () => { for (let i = 0; i < 30 && file() && !S.items[file()]; i++) await new Promise(r => setTimeout(r, 100)); },
       // EXTRAS (Vice Versa only): Body shape inside the Outfit editor (ui/wardrobe/worn.js): Body sliders' own card, whose
-      // sliders and buttons this page handles there too, and its amounts as a shape of the editor's 3D body
-      bodyShape: who => nw3Body(who), bodyPose: (view, who, signal, redraw) => nw3BodyPose(view, who, signal, redraw),
+      // sliders and buttons this page handles there too, and the body with what these sliders show now
+      bodyShape: who => nw3Body(who), bodyLive: who => { const x = ndBody(file(), who); return x && {...x, parts: b3dRegions(who)}; },
       npcLook: who => { const x = ndLook(file(), who); return x ? {...x, label: ndLabel(who, x), pieces: [...(oeChar(file(), who)?.current?.lookPieces || [])]} : null; },
-      skinNow: who => ndSkin(file(), who),                         // EXTRAS
+      skinNow: who => ndSkin(file(), who), bodyNow: who => ndBody(file(), who),            // EXTRAS
       matchSkin: who => (['lucia', 'jason'].includes(who) ? onCharLooks('cl-skin', {dataset: {who}}).then(() => { if (ndSkin(file(), who)?.body === ndSkin(file(), who)?.face) toast(T(CL_SKIN_SAY[who].wait), 'ok'); }) : null),
       pickModel: (who, id) => ndPick(who, id || ''),
       wearNow: (who, kits) => { const f = file(); if (!f || !['lucia', 'jason'].includes(who)) return false; const ok = ndWear(f, who, kits); if (ok) wdRender(false); return ok; },
@@ -11685,7 +11678,7 @@
     // panel and its actions work on the effective state after a saved body/look swap (not the download's). An older
     // engine or the web demo has no 'shape': the download's, as before.
     return w && !w.problem ? {...c, problem: null, mend: w.mend, now: w.now, cacheMissing: !!w.cacheMissing,
-      shape: 'shape' in w ? (w.shape || {}) : c.shape, shapeAny: 'shapeAny' in w ? !!w.shapeAny : c.shapeAny, skin: w.skin} : c;   // (skin: EXTRAS)
+      shape: 'shape' in w ? (w.shape || {}) : c.shape, shapeAny: 'shapeAny' in w ? !!w.shapeAny : c.shapeAny, skin: w.skin, build: w.build} : c;   // (skin, build: EXTRAS)
   }
   // a pick (or put-back, or body sliders) staged but not saved yet: the draft's differs from what the save has
   const clPending = (s, who) => clSig(clEdit(draftOf(s.file).charLooks)[who] || null) !== clSig(clEdit(s?.applied?.charLooks)[who] || null);
@@ -12183,6 +12176,13 @@
     for (const k of kits) { const l = layer.get(k); if (!l || Object.hasOwn(out, l)) return null; out[l] = k; }
     return out;
   }
+  // EXTRAS: the build of a look that is picked and brings a body of its own (engine/bodybuild.py), else undefined
+  const clBuild = (R, who, v) => { const p = v?.preset && v.preset !== 'own' ? R?.presets?.[who]?.find(x => x.id === v.preset) : null; return p?.build && (v.parts || CL_PARTS).includes('body') ? p.build : undefined; };
+  // EXTRAS: a look that is picked, isn't saved yet and brings a body: its own sliders, {layer: kit}, not those of the body it takes the place of
+  function clTheirs(s, R, who, pick) {
+    const b = pick?.preset && clPending(s, who) ? clBuild(R, who, pick) : null;
+    return b ? Object.fromEntries((R.sliders || []).map(x => [x.id, x.opts?.find(o => o[0] === b.parts?.[x.name])?.[1]]).filter(x => x[1])) : null;
+  }
   // full (1.62.0, the Body sliders section): the sliders always open, and the body code's box at the top of the section
   // (bsCode) instead of in the card
   function clSliders(s, who, R, c, pick, on, full) {
@@ -12191,8 +12191,8 @@
     // shapesync-164 (GitHub #506): the shape the save holds now is the save as last written (clNowOf), not the
     // download, so after a saved body/look swap the sliders, Copy code and the per-row / clear-all controls reflect
     // the body the save actually has. Putting the own look back wipes the shape, so its rows read neutral, not stuck.
-    const cw = clNowOf(s, R, who), restoring = !!pick?.restore;
-    const has = restoring ? {} : ((cw ? cw.shape : c.shape) || {}), shapeAnyNow = restoring ? false : (cw ? cw.shapeAny : c.shapeAny);
+    const cw = clNowOf(s, R, who), restoring = !!pick?.restore, theirs = clTheirs(s, R, who, pick);     // (theirs: EXTRAS)
+    const has = restoring ? {} : theirs || (cw ? cw.shape : c.shape) || {}, shapeAnyNow = restoring ? false : (cw ? cw.shapeAny : c.shapeAny);
     const sh = pick?.shape || {}, n = Object.keys(sh).length, open = !!full || !!S.wd.clSl?.[who] || n > 0;
     // resetpreview-160: a staged shape reset (Reset to default) renders every slider at its neutral base, not at the
     // body the save holds now, so the sliders and the 3D preview (b3dRegions reads these live DOM values) show the
@@ -12205,7 +12205,7 @@
       const [g, part] = x.name.split(': '), tn = T(x.name), [tg, tp] = tn !== x.name && tn.split(': ').length === 2 ? tn.split(': ').map(y => y.trim()) : [T(g), part];
       const head = g !== grp ? `<div class="cl-sl-g" data-no-i18n>${esc(tg)}</div>` : '';
       grp = g;
-      const val = i >= 0 ? clAmt(x.opts[i][0]) : staged ? T('taken out') : '·', note = staged ? '' : i >= 0 ? T('in the save') : '';
+      const val = i >= 0 ? clAmt(x.opts[i][0]) : staged ? T('taken out') : '·', note = staged || theirs ? '' : i >= 0 ? T('in the save') : '';
       const nm = /^control [0-9a-f]{8}$/.test(part || '') ? `${esc(T('Control'))} ${esc(part.slice(8))}` : esc(tp || tg);   // a control the game doesn't name: its code
       const en = clSlHelp(x), help = en ? esc(T(en)) : '', hid = `cl-sl-d-${who}-${x.id}`;   // what it changes (slidehelp)
       return `${head}<div class="cl-sl${staged ? ' is-on' : ''}"><label for="cl-sl-${who}-${x.id}" data-no-i18n${help ? ` title="${help}"` : ''}>${nm}</label>
@@ -12383,7 +12383,7 @@
     // not the download, so Copy code, per-row remove, clear-all and apply act on the effective state after a saved
     // body/look swap. clNowOf is null while that is read: the download's, as before. The kept own-look copy and the
     // "own look now" guards below stay on the download (c), as the edits themselves are applied to the download.
-    const cwNow = clNowOf(s, R, who), eff = (cwNow ? cwNow.shape : c.shape) || {};
+    const cwNow = clNowOf(s, R, who), eff = clTheirs(s, R, who, clEdit(draftOf(s.file).charLooks)[who]) || (cwNow ? cwNow.shape : c.shape) || {};       // (clTheirs: EXTRAS)
     // 1.62.0 (anyhash-162): custom hashes stay staged with a look picked or its pick removed (not with a way back), and
     // every look and custom pick carries the ones written before ('hashes', ahHashes)
     const {custom: customNow, bare: bareNow} = clEdit(d.charLooks)[who] || {};
@@ -13061,6 +13061,20 @@
     const face = num(v?.faceFrom ? look(v.faceFrom)?.tone : v?.repair === 'face' && clWas(c).id ? look(clWas(c).id)?.tone : parts.includes('face') ? p.tone : c.skin.face);
     const brings = parts.includes('body') && (Number.isInteger(p.bodyTone) || clWhole(p) || p.rawworn);
     return {face, body: v?.bodySkin === 'face' ? face : v?.ownSkin ? ND_OWN_SKIN[who] : num(brings ? p.bodyTone : c.skin.body), own: ND_OWN_SKIN[who]};
+  }
+  // the body as the game draws it, a pick and sliders that aren't saved yet counted in: {own: true} for the player's own build or
+  // {whole: ['Weight' or 'Muscle', amount]}, and parts, {a slider's name: its amount} (wardrobe/viewer-body.js). null: not read yet.
+  // moved: false for the body without the sliders that were moved
+  function ndBody(f, who, moved = true) {
+    const R = f && S.items[f]?.charLooks, s = f && slotOf(f), c = s && R?.characters ? clNowOf(s, R, who) : null;
+    if (!c?.build) return null;
+    const v = clPending(s, who) ? clEdit(draftOf(f).charLooks)[who] : null, own = v?.restore || v?.preset === 'own' || v?.repair === 'own';
+    const {parts, ...from} = own ? {own: true} : clBuild(R, who, v) || c.build, now = moved && v?.resetShape ? {} : {...parts};
+    for (const [id, kit] of moved ? Object.entries(v?.shape || {}) : []) {
+      const x = R.sliders?.find(y => y.id === id), o = x?.opts.find(y => y[1] === kit);
+      if (o) now[x.name] = o[0]; else if (x) delete now[x.name];
+    }
+    return {...from, parts: now};
   }
   const ndNpc = x => !!x && !x.own;
   // the label both wardrobes show (the look's name is the game's, kept as it is)

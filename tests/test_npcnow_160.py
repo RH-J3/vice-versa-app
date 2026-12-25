@@ -77,8 +77,8 @@ class Engine(unittest.TestCase):
         """Before Save edits: her own look, from the download. After: Mandy, from the edited copy, while GET /api/items'
         read (the download) still says her own look, as the edits need it. A second Save edits is read again."""
         self.assertEqual(app.slot_looks_now(self.slot), {'written': False, 'characters': {
-            'lucia': {'now': 'own', 'cacheMissing': False, 'problem': None, 'shape': {}, 'shapeAny': False},
-            'jason': {'now': 'own', 'cacheMissing': False, 'problem': None, 'shape': {}, 'shapeAny': False}}})
+            'lucia': {'now': 'own', 'cacheMissing': False, 'problem': None, 'shape': {}, 'shapeAny': False, 'build': {'own': True}},
+            'jason': {'now': 'own', 'cacheMissing': False, 'problem': None, 'shape': {}, 'shapeAny': False, 'build': {'own': True}}}})
         self.mod(mandy())
         self.slot.update(modified=True, applied={'charLooks': {'lucia': {'preset': 'mandy', 'parts': LOOK}}})
         got = app.slot_looks_now(self.slot)

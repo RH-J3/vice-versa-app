@@ -571,6 +571,12 @@ def BM():
     return bodymatch
 
 
+def BO():
+    """bodybuild (Extras: the build of a body in numbers, for the 3D view), the same way."""
+    import bodybuild
+    return bodybuild
+
+
 # The look the game gives each character, for 'own' (no copy kept): the role kits of the base look 3db5f65a that 21 of
 # the 27 game-written saves of research_scratch/player-model/saves.txt hold (Lucia: the same 17 face and 4 body kits in
 # all 21; Jason: the same 17 face and 2 body kits, hairstyle cce8414e and five colour kits in 21). Lucia's hairstyle in
@@ -3237,7 +3243,7 @@ def _short(p):
             'outfit': {'kits': ' '.join(k if s == BASE else '%s.%s' % (k, s) for k, s in kits), 'label': 'cbe62f7c',
                        'flag': 0, 'allowUnwritten': True} if kits else None,
             'left': sum(1 for k in p['outfit'] if k[1] not in OUTFIT_STATES),
-            'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p), **wears_entry(p), **BM().entry(p),
+            'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p), **wears_entry(p), **BM().entry(p), **BO().entry(p),
             **({'more': p['more']} if p.get('more') else {}), **pieces_entry(p), **look_note(p)}
 
 
@@ -3382,7 +3388,7 @@ def read(b, lazy=False):
                                     'kits': {g: len(p[g]) for g in GROUPS},
                                     'outfit': {'kits': kits, 'label': 'cbe62f7c', 'flag': 0, 'allowUnwritten': True} if kits else None,
                                     'left': [k for k in p['outfit'] if k[1] not in OUTFIT_STATES],
-                                    'npcOnly': npc_only(who, kits), **wears_entry(p), **BM().entry(p),
+                                    'npcOnly': npc_only(who, kits), **wears_entry(p), **BM().entry(p), **BO().entry(p),
                                     'confirmed': bool(p.get('confirmed')), 'tested': proven(p), 'note': p.get('note'),
                                     'parts': [g for g in PARTS if p.get(g)],
                                     'gen': bool(p.get('gen')), 'kind': p.get('kind') or 'cast',
@@ -3420,7 +3426,7 @@ def read(b, lazy=False):
                     if was:
                         c['was'] = was
                     c['shape'], c['lookTattoos'] = shape_now(who, lost), look_tattoos(who, lost)
-                    c['skin'] = BM().now(who, lost)
+                    c['skin'], c['build'] = BM().now(who, lost), BO().now(who, lost)
                     c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in lost for k, _ in kits)
                 else:
                     c['problem'] = 'no_look'
@@ -3441,6 +3447,7 @@ def read(b, lazy=False):
                 c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in recs if kits for k, _ in kits)
                 c['lookTattoos'] = look_tattoos(who, recs)
                 c['skin'] = BM().now(who, recs)    # Extras (bodymatch.py): the colour of the face and of the body
+                c['build'] = BO().now(who, recs)   # Extras (bodybuild.py): its build
                 c['now'] = now(who, recs) or ('unlisted' if unlisted(who, recs) else
                                               'own' if not any(_PRESET_KITS.get(k) and k not in C.OWN[who]
                                                                for _, _, kits in recs for k, _ in kits) else 'mixed')

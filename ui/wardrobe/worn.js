@@ -12,7 +12,7 @@
 // In the dressing room of a wide window the cards are a dock at the side (the piece picked opens in its card, so the
 // character is never covered); elsewhere they are a strip to swipe with the picked piece's sheet under it.
 // Body shape shows the page's own Body sliders card (host.bodyShape: the same sliders, handlers and edits, nothing of its
-// own) and lays its amounts on the editor's 3D body (host.bodyPose).
+// own) and shows its amounts on the editor's 3D body (host.bodyLive, viewer.js tryBody).
 // No DOM, window or storage at import time; everything reaches the page through ctx and builder's helpers (b).
 export const NAME = 'worn';
 // Surprise me's three buttons: [mood for looks.randomise, icon, words, tooltip]
@@ -241,7 +241,7 @@ export function create(ctx = {}, b = {}) {
   }
 
   // ---- Body shape: the page's own sliders card, in the cards' place, with the 3D body in view
-  const body = {open: false, el: null, html: '', ctl: null, pose: null, last: {lucia: null, jason: null}, down: false, frame: 0};
+  const body = {open: false, el: null, html: '', down: false, frame: 0};
   const card = w => { try { return host.bodyShape?.(w) || null; } catch { return null; } };
   const hasBody = w => !host.demo && typeof host.bodyShape === 'function' && !!card(w);
   function drawBody(force = false) {
@@ -274,55 +274,19 @@ export function create(ctx = {}, b = {}) {
   }
   function closeBody() {
     body.open = false; body.html = '';
+    unlay();
     el.classList.remove('wdx-wn-bodyopen');
     if (body.el) body.el.innerHTML = '';
     el.querySelector('[data-wdx-wear] :is([data-wdx-wn="body"], [data-wdx-wn="tab"][aria-selected="true"])')?.focus({preventScroll: true});
   }
-  const stage = () => { try { return ctx.viewer?.three?.()?.viewer || null; } catch { return null; } };
-  // the sliders' amounts as a shape of the editor's body: the page works it out as its Body sliders preview does
-  async function bind() {
-    const v = stage(), w = b.who();
-    if (!v?.base || typeof host.bodyPose !== 'function') return;
-    body.ctl?.abort();
-    const ctl = body.ctl = new AbortController(), base = v.base;
-    try {
-      const f = await host.bodyPose(v, w, ctl.signal, lay);
-      if (gone || ctl.signal.aborted || !f) return;
-      body.pose = {f, v, base, w};
-      lay();
-    } catch { /* the body stays as it is */ }
-  }
+  // the sliders' amounts on the editor's body: the stage shapes it, with its clothes (viewer.js tryBody)
+  const bind = () => { try { ctx.viewer?.readyBody?.().catch(() => {}); } catch { /* the view is being made again */ } };
   function lay() {
-    const p = body.pose;
-    if (!p || !body.open || p.w !== b.who() || p.v.base !== p.base) return;
-    try { body.last[p.w] = {raw: p.f(), pose: null}; } catch { return; }
-    shape();
+    if (!body.open) return;
+    try { ctx.viewer?.tryBody?.(host.bodyLive?.(b.who()) || null); } catch { /* the body stays as it is */ }
   }
   const soon = () => { cancelAnimationFrame(body.frame); body.frame = requestAnimationFrame(lay); };
-  // the body in its shape, and what is worn laid over it (worn-wrap.js): in the same frame where that is quick, else the
-  // clothes a moment after the slider rests
-  let wrap = null, wrapping = null, late = 0;
-  function shape(now = false) {
-    const v = stage(), last = body.last[b.who()];
-    if (gone || !v?.base || !last) return;
-    clearTimeout(late);
-    try {
-      if (wrap && wrap.view !== v) { wrap.clear(); wrap = null; }
-      if (!wrap) { wrapper(v); return; }
-      const pose = last.pose ||= wrap.sane(last.raw, v.base.rest);
-      if (!now && wrap.ms > 45) { v.setPose(pose); late = setTimeout(() => shape(true), 90); return; }
-      wrap.lay(pose);
-      v.render();
-    } catch { /* the view is being made again */ }
-  }
-  function wrapper(v) {
-    const THREE = ctx.viewer?.three?.()?.THREE;
-    if (!THREE || wrapping) return;
-    wrapping = import('./worn-wrap.js').then(W => { if (!gone && stage() === v) { wrap = Object.assign(W.createWrap(THREE, v), {sane: W.sane}); shape(true); } }).catch(() => {}).finally(() => { wrapping = null; });
-  }
-  // a garment that has just been put on, or came again in full detail
-  let dressed = 0;
-  const again = () => { if (!body.last[b.who()]) return; clearTimeout(dressed); dressed = setTimeout(() => shape(true), 160); };
+  const unlay = () => { cancelAnimationFrame(body.frame); try { ctx.viewer?.tryBody?.(null); } catch { /* no view */ } };
 
   // ---- Surprise me: the engine looks at the roll a moment later (builder's check). A piece it refuses goes again, or what
   // was worn in its place comes back, all in the roll's own undo step
@@ -400,14 +364,13 @@ export function create(ctx = {}, b = {}) {
     offs.push(bus.on('host:update', () => { cache.clear(); if (docked() !== dockWas) b.render(); drawBody(); }));
     offs.push(bus.on('char:change', () => { lastPick = null; if (body.open) { drawBody(true); } }));
     // the body made again (the other character, another quality): the shape goes on it once more
-    offs.push(bus.on('viewer:ready', () => { shape(true); if (body.open) bind(); }));
-    offs.push(bus.on('viewer:progress', again), bus.on('outfit:change', again));
+    offs.push(bus.on('viewer:ready', () => { if (body.open) { bind(); lay(); } }));
   }
   if (store?.subscribe) offs.push(store.subscribe(() => { if (docked() !== dockWas) b.render(); }, ['ui']));
   function dispose() {
     gone = true;
-    clearTimeout(aheadTimer); clearTimeout(late); clearTimeout(dressed); cancelAnimationFrame(body.frame); body.ctl?.abort();
-    try { wrap?.clear(); } catch { /* the view went first */ }
+    clearTimeout(aheadTimer);
+    if (body.open) { body.open = false; unlay(); }
     for (const f of offs.splice(0)) { try { f(); } catch { /* gone already */ } }
     body.el?.remove?.();
     el?.classList?.remove('wdx-wn-bodyopen');
