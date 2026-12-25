@@ -27583,6 +27583,11 @@
     ...(g.renumber ? (G.numberClashes?.groups || []).flatMap(c => c.members.filter(m => m.renumber).map(m => ({label: `Record number of its own (experimental): ${m.label}${m.plate ? ` (${m.plate})` : ''}`, value: String(c.number), newValue: 'a free number'}))) : []),
     ...Object.keys(g.untrack || {}).map(k => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Tracker: ${v ? name(v.model) : k}`, value: v?.trackerKind === 'integrated' ? 'standard' : v?.trackerKind || 'advanced', newValue: 'removed'}; }),
     ...Object.entries(g.specs || {}).map(([k, on]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Police spec: ${v ? name(v.model) : k}`, value: v?.policeSpec ? 'police spec' : 'normal spec', newValue: on ? 'police spec' : 'normal spec'}; }),
+    // CONDITION: listed too (the count had them, the list didn't); experimental, as the edit is
+    ...Object.entries(g.condition || {}).filter(([, x]) => gaCondOk(x)).map(([k, x]) => { const v = (G.vehicles || []).find(y => y.key === k), c = v?.condition || {}, lvl = typeof x.fuel === 'number' ? x.fuel : x.refuel ? 1 : null;
+      return {label: `Condition: ${v ? name(v.model) : k} (experimental)`,
+        value: [lvl != null && c.fuel != null ? `fuel ${gaFuelSay(c.fuel, c.fuelOver)}` : '', x.repair && c.damaged ? 'damaged' : '', x.clean && c.dirt != null ? `dirt ${vsPct(c.dirt)}` : ''].filter(Boolean).join(', '),
+        newValue: [lvl != null ? `fuel ${gaFuelSay(lvl)}` : '', x.repair ? 'repaired' : '', x.clean ? 'clean' : ''].filter(Boolean).join(', ')}; }),
     ...Object.entries(g.drives || {}).map(([k, set]) => { const v = (G.vehicles || []).find(x => x.key === k), say = h => { const d = G.drives?.sets?.[h]; return d ? `${gaDriveSay(d)}${h === v?.model ? '' : ` (${d.label})`}` : h || ''; }; return {label: `Drive: ${v ? name(v.model) : k}`, value: say(v?.driveSet), newValue: say(set || v?.model)}; }),
     ...Object.entries(g.trunks || {}).map(([, tr]) => { const v = (G.vehicles || []).find(x => x.guid === tr.guid); return {label: `Trunk: ${v ? v.label : tr.guid}`, value: `${v?.trunk?.size || 0}-slot (${v?.trunk?.slots?.length || 0} items)`, newValue: `${tr.size ?? v?.trunk?.size ?? 0}-slot (${(tr.slots || []).length} items)`}; }),
     // the trunk of a car this edit adds (garage.py TRUNKS OF ADDED CARS)

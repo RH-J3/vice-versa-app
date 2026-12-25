@@ -487,6 +487,8 @@ class PageWiring(unittest.TestCase):
         self.assertIn('${stStatsUi(s, car)}', app)
         self.assertIn("else if (SD.d && S.tab === 'garage') gaRender();", app)
         self.assertIn('el.dataset.gaCond !== undefined', app)
+        review = app[app.index('  function gaReview(file) {'):]
+        self.assertIn('label: `Condition: ', review[:review.index('\n  }\n')])             # Review lists it, not only counts it
         css = (ROOT / 'ui' / 'styles.css').read_text('utf-8')
         self.assertIn('.vs-bar b', css)
 
