@@ -173,6 +173,7 @@ body[data-vv-tab="teleport"] #panel#panel .tp-page > .st3-trap { margin: 0 0 .8r
 .edit-local .local-file { margin: 0; border: 0; border-top: 1px solid var(--sg-line-1); border-radius: 0; background: none; box-shadow: none; padding: .35rem 0; }
 .edit-local .lf-body { padding-block: .5rem 1rem; }
 .edit-local .lf-head { min-height: 2.75rem; padding: 0; margin: 0; }
+@media (max-width: 899.98px) { .edit-local .lf-fold:not([open]) > .lf-head > .lf-hint { order: 3; flex-basis: 100%; } .edit-local .lf-fold:not([open]) > .lf-head > h2 { flex: 1 1 0; min-width: 0; } }   /* the arrow stays in the title's row */
 
 /* ================================================================ the map's own controls take this version's colours */
 body .lm3 { --m-bg: #130e1d; --m-raised: #282036; --m-over: #352b46; --m-strong: #463a5b; --m-line: #6b5c86; --m-accent: #ff8fb8; --m-accent2: #ff8fb8; --m-radius: 0px; }
@@ -296,13 +297,21 @@ body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { dis
 /* a card ends where its words end */
 @media (min-width: 900px) { .vm-has:not(.vm-full) #panel#panel > *, .vm-has:not(.vm-full) #panel#panel :is(.mx-page, .mx-primary, .pp3-duo, .pp3-char, .pp3-cards, .pp3-field, .pp3-more, .pp3-group, .ga-own, .ga-stage, .ga-gsec, .mg3-main, .mg3-who, .wd-stage, .wd-main, .comp-summary, .rx, .fix) { margin-bottom: 0; padding-bottom: 0; } }
 /* who it is about: two tabs with their faces, at the end of the row of tabs. On a phone one line above the part */
-.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-sub, .ns-who-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* (what is picked and what is not saved yet stays for screen readers: a dot says it to everybody else, the page's own lines say it in words) */
+.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-sub, .ns-who-now, .ns-who-pick, .ns-who-wait) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd3-who-on, .ns-who-on) { display: none; }
 .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd3-who, .ns-who) { display: flex; gap: 3px; width: auto; max-width: none; margin: 0; }
 .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-card, .ns-who-card) { display: flex; flex: 1; align-items: center; justify-content: center; width: auto; height: var(--vc-tab-h); min-height: var(--vc-tab-h); padding: 0 .95rem 0 .75rem; box-shadow: inset 0 0 0 1px var(--sg-line-1); background: var(--vc-i60); }
 .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-card, .ns-who-card).is-on { background: var(--vv-on-bg); box-shadow: none; }
 .vm-has #panel#panel .wd3-who-row .wd-who-inner { display: flex; align-items: center; gap: .55rem; width: auto; min-height: 0; padding: 0; }
+/* how many are picked: a small square in the card's corner, never over the name, and the card stays as wide as it was */
+.vm-has #panel#panel .wd3-who-row .wd-who-card .m { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-width: .95rem; height: .9rem; margin: 0; padding: 0 .2rem; border: 0; border-radius: 0; background: var(--vv-hot); color: #1d0a16; font-size: .7rem; line-height: 1; }
+@media (min-width: 900px) { .vm-has #panel#panel .wd3-who-row .wd-who-card .m { inset-block-start: calc((1.6rem - var(--vc-tab-h)) / 2); inset-inline-end: -.95rem; } }
 .vm-has #panel#panel .bs-view > .ns-step .ns-who-card { gap: .55rem; }
+.vm-on #panel#panel .ns-step .ns-who-card.has-edits::after { content: ""; position: absolute; inset-block-start: .4rem; inset-inline-end: .5rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--vv-hot); }
+/* Play as: who it is, who they are now and what is picked. That it isn't saved yet: the dot, and the bar below says it in words */
+.vm-on #panel#panel .ns-page .ns-who-wait { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 899px) { .vm-on #panel#panel .ns-page .ns-who-card { align-items: start; gap: .6rem; padding: .6rem .65rem; } .vm-on #panel#panel .ns-page .ns-who-av { width: 2.2rem; height: 2.2rem; } .vm-on #panel#panel .ns-page .ns-who-on { display: none; } }
 .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-av, .ns-who-av) { width: 1.6rem; height: 1.6rem; margin: 0; border: 0; outline: 0; box-shadow: none; }
 .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-nm, .ns-who-nm) { padding-top: .1rem; font: 400 var(--vc-fs-tab)/1 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; }
 @media (min-width: 900px) {
@@ -324,7 +333,7 @@ body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { dis
 .vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-moz-range-progress { height: 6px; background: var(--sg-text-1); }
 .vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-moz-range-thumb { width: .55rem; height: 1.7rem; border: 0; border-radius: 0; background: var(--sg-coral); box-shadow: 0 0 0 2px var(--vm-shade); }
 [dir="rtl"] .vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-webkit-slider-runnable-track { background: linear-gradient(270deg, var(--sg-text-1) var(--p), color-mix(in srgb, var(--sg-text-1) 24%, transparent) var(--p)); }
-.vm-has:not(.vm-studio) #panel#panel input[type="range"]:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: 2px; }
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: -3px; }   /* inside its own row: the words over and under it stay free */
 .vm-has:not(.vm-studio) #panel#panel input[type="range"]:disabled { opacity: .45; cursor: default; }
 
 /* --- Lucia and Jason: rings with their steps under them, one button for the part and the pink one for everything */

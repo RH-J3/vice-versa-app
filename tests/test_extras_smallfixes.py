@@ -258,3 +258,21 @@ def test_vice_studio_shows_only_what_does_something():
     page = css[css.index(':root:not([data-car-editor]) {'):][:900]
     assert '& .sn-hud { display: none; }' in page, 'no numbers for the workshop in the corner'
     assert '& .sn-top:not(:has([data-show="both"]:enabled)) [data-show] { display: none; }' in page
+
+
+def test_a_number_never_covers_a_name():
+    css = (UI / 'extras-pages.css').read_text('utf-8')
+    rule = css[css.index('.vm-has #panel#panel .wd3-who-row .wd-who-card .m {'):].split('}')[0]
+    assert 'position: absolute' in rule and 'inset-block-start: 0' in rule, 'how many are picked stands in the corner of the card'
+
+
+def test_the_row_of_steps_opens_where_you_are():
+    js = (UI / 'app.js').read_text('utf-8')
+    fn = js[js.index('  function renderRoute() {'):][:3600]
+    assert "ol.querySelector?.('[aria-current=\"step\"]')" in fn and 'ol.dataset.at !== at' in fn, 'once per page: a row moved by hand stays where it is'
+
+
+def test_every_mission_has_a_picture():
+    js = (UI / 'app.js').read_text('utf-8')
+    fn = js[js.index('    // (EXTRAS: a mission the list has no picture of shows its chapter'):][:700]
+    assert 'MS.art?.[m.chapter]?.sm' in fn and "alt=\"${own ? esc(m.title) : ''}\"" in fn

@@ -6,6 +6,7 @@ import * as look from './wardrobe/viewer-look.js';
 import {greenUp} from './wardrobe/avatar-stream.js';
 import * as npc from './wardrobe/viewer-npc.js';
 import {bodyPose} from './body3d.js';
+import {followSoon} from './body-cloth.js';                  // EXTRAS
 
 // The Wardrobe's +1/-1 files are absolute local transforms, each exported
 // against neutral. Subtract neutral first: applying a whole file directly
@@ -259,6 +260,76 @@ export function bindControls(viewer, player, signal, redraw, disposeTree) {
   return values => previewPose(rest, deltas, values);
 }
 
+// EXTRAS: a dark room, one warm lamp in front and a pink and a blue one behind the figure, so that dark hair and black
+// clothes keep an edge (never an orange one: light clothes look like bare skin in it). The lamps stay where they are for
+// the eye while the figure turns.
+export function lightStage(v) {
+  v.scene.environmentIntensity = .46;
+  v.key.color.set(0xfff1e4); v.key.intensity = 2.5; v.key.position.set(2.4, 3.6, 3.4);
+  v.fill.color.set(0xb9a8ff); v.fill.intensity = .5;
+  v.rim.color.set(0xff5fae); v.rim.intensity = 2.8; v.rim.position.set(-2.8, 2.4, -2.6);
+  const cool = new THREE.DirectionalLight(0x6f9bff, 2.6);
+  cool.position.set(3, 2, -2.4);
+  v.lights.add(cool, cool.target);
+}
+export function turnLamps(v) {
+  if (v.lights && v.controls) v.lights.rotation.y = v.controls.getAzimuthalAngle() - .21;
+}
+// the hair takes the room's light as the Outfit editor's does (viewer.js syncShared)
+function hairLight(v, shared) {
+  const e = v.scene.environment ? v.scene.environmentIntensity ?? 1 : 0;
+  shared.sgAmbient.value.setScalar(.05 + .3 * e);
+  shared.sgSky.value.setRGB(.1 + .42 * e, .11 + .44 * e, .13 + .48 * e);
+}
+
+// EXTRAS: the figure stands small here, and a hair is thinner than a dot: a little wider strands make whole locks of single
+// dots, and a sheen and a soft edge keep dark hair from being one black patch
+function soften(obj) {
+  const done = new Set();
+  obj.traverse(o => {
+    const u = o.userData.sgHair && o.isMesh && !done.has(o.material) && o.material?.uniforms;
+    if (!u?.sgWidth) return;
+    done.add(o.material);
+    u.sgWidth.value *= 1.6; u.sgSpec.value *= 4; u.sgTone.value *= 1.7;
+    u.sgRim.value = new THREE.Color(.02, .016, .02);
+  });
+}
+
+// EXTRAS: a body shape on the figure, with its clothes (body-cloth.js)
+export function wearShape(viewer, pose) {
+  viewer.setPose(pose, false);
+  viewer.base?.cloth?.shape(pose);
+  viewer.render();
+}
+
+// EXTRAS: a piece without joints of its own (a bracelet, a watch) hangs on the bone under it, as it was modelled there
+export function hang(root, obj) {
+  let joints = false;
+  obj.traverse(o => { if (o.isSkinnedMesh) joints = true; });
+  if (joints) return null;
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  if (box.isEmpty()) return null;
+  const mid = box.getCenter(new THREE.Vector3()), p = new THREE.Vector3();
+  let near = .04, skin = null, at = 0;                          // (20 cm)
+  root.traverse(o => {
+    if (!o.isSkinnedMesh || ![].concat(o.material).some(look.isSkin)) return;
+    const {position} = o.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const d = p.fromBufferAttribute(position, i).distanceToSquared(mid);
+      if (d < near) { near = d; skin = o; at = i; }
+    }
+  });
+  if (!skin) return null;
+  const {skinIndex, skinWeight} = skin.geometry.attributes;
+  let k = 0;
+  for (let n = 1; n < 4; n++) if (skinWeight.getComponent(at, n) > skinWeight.getComponent(at, k)) k = n;
+  const joint = skinIndex.getComponent(at, k), bone = skin.skeleton.bones[joint];
+  new THREE.Matrix4().multiplyMatrices(skin.skeleton.boneInverses[joint], obj.matrixWorld).decompose(obj.position, obj.quaternion, obj.scale);
+  bone.add(obj);
+  return bone;
+}
+
 // A long sleeve can leave the swapped model's upper arm visible around
 // the silhouette. Use the viewer's coverage mask only inside the sleeve.
 function coverSleeves(root, jacket) {
@@ -367,7 +438,8 @@ export function frameBody(v) {
 // local to this viewer: fitting a top must never change the Wardrobe's cache.
 export async function dress(viewer, player, {who, model, pieces, assets, baked, tier, signal, disposeTree}) {
   const C = await resolveCharacter(player, who, assets, model);
-  const slots = new Set(pieces.map(g => g.slot));
+  const corset = g => g.slot === 'accessory' && g.layer === 'f272ee21';           // EXTRAS: the 3D list keeps corsets there (viewer-dress.js)
+  const slots = new Set(pieces.map(g => (corset(g) ? 'top' : g.slot)));
   if (!C || (!baked && !slots.has('full') && !(slots.has('bottom') && (who === 'jason' || slots.has('top') || slots.has('outer'))))) {
     throw Object.assign(new Error('No complete model'), {code: 'none'});
   }
@@ -424,7 +496,12 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
       look.patchTree(THREE, obj, uniforms);
       pending.delete(obj);
     });
-    if (who === 'lucia') fitChest(root, clothes.filter((_, i) => ['top', 'outer', 'full'].includes(pieces[i].slot)));
+    if (who === 'lucia') fitChest(root, clothes.filter((_, i) => corset(pieces[i]) || ['top', 'outer', 'full'].includes(pieces[i].slot)));
+    // EXTRAS: every piece follows the body's shape from here on (wearShape), and skin well under cloth isn't drawn
+    try {
+      viewer.base.cloth = await followSoon(THREE, viewer.base, clothes, {isSkin: look.isSkin, covers: (_, i) => corset(pieces[i]) || /^(top|bottom|full|outer)$/.test(pieces[i].slot), signal});
+    } catch (e) { signal.throwIfAborted(); console.warn('3D: the clothes stay as they are', e); }
+    for (const obj of clothes) hang(viewer.base.root, obj);                       // EXTRAS
     viewer.cull(false);
     const head = viewer.base.bones.get('SKEL_Head');
     // Parent strand files to the head in bind space so they follow stance and idle.
@@ -448,11 +525,13 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
         }
         const shared = hair.sharedUniforms(THREE);
         viewer.renderer.getDrawingBufferSize(shared.sgRes.value);
+        hairLight(viewer, shared);
         await hair.buildAll(THREE, obj, {shared, tier: src === files.hdp ? 'hdp' : src === files.hd ? 'hd' : 'web',
           phone: viewer.quality !== 'hd', msaa: viewer.quality !== 'simple'});
         signal.throwIfAborted();
         look.patchTree(THREE, obj, look.pieceUniforms(THREE), {shared, lod: hair.hairLod(THREE)});
         if (!baked && files !== C.scalp) obj.traverse(o => { if (o.userData.sgHair && o.isMesh) hair.setRamp(THREE, o, npc.rampFor(C.ramps, o.userData.sgHair, files.cut, o.geometry.userData.sgTold)); });
+        soften(obj);                                             // EXTRAS
         head.attach(obj);
         pending.delete(obj);
       } catch { signal.throwIfAborted(); } // Hair is optional.

@@ -2473,6 +2473,9 @@
       ol.innerHTML = html; ol.dataset.html = html; ol.style.setProperty('--count', steps.length);
       for (const li of ol.children) sunWatch.observe(li);
     }
+    // EXTRAS: on a phone the row of steps opens at the step you are on, not at its start
+    const at = `${viewFor(st)}|${view}`, here = ol.querySelector?.('[aria-current="step"]');
+    if (here?.offsetWidth && ol.dataset.at !== at) { const a = ol.getBoundingClientRect(), b = here.getBoundingClientRect(); ol.dataset.at = at; ol.scrollLeft += b.left + b.width / 2 - a.left - a.width / 2; }
     // 1.67.0: when the flow moves forward a step, give the Support and VIP pills one subtle hop (reduced-motion safe)
     if (idx >= 0) {
       const prevStep = ol.dataset.step === undefined ? null : +ol.dataset.step;
@@ -9865,7 +9868,7 @@
 
   // Body sliders (#465). The preview is optional and display-only. Its model,
   // clothes and saved-shape comparison never enter the character or outfit edits.
-  let B3_MOD = null, B3_POSE = null;
+  let B3_MOD = null, B3_POSE = null, B3_WEAR = null;
   const b3dModule = () => (B3_MOD ||= import('./body-preview.js' + m3dVer()).catch(e => { B3_MOD = null; throw Object.assign(e, {code: 'module'}); }));
   const B3 = {host: null, viewer: null, who: '', want: null, key: '', quality: '', ctl: null, failed: '', loading: false, spin: false,
     idle: {rig: null, clock: 0, prev: 0, drawn: 0, amp: 0, active: false, bound: null}};
@@ -9915,7 +9918,7 @@
       return false;
     }
     idle.clock += dt / 1000;
-    const fps = v.software ? I.IDLE.fps.slow : v.quality === 'simple' ? I.IDLE.fps.phone : I.IDLE.fps.desktop;
+    const fps = v.software ? I.IDLE.fps.slow : B3.quality === 'simple' ? I.IDLE.fps.phone : I.IDLE.fps.desktop;
     if (idle.drawn && now - idle.drawn < 1000 / fps - 2) return true;   // a gentle frame rate: not every frame
     idle.drawn = now;
     if (!idle.rig || idle.bound !== v.base) b3dIdleBind();
@@ -10076,7 +10079,9 @@
   // the view's WebGL context lost (out of graphics memory): Simple from now on, and the body again on it (once); on
   // Simple already it says so and waits for the open button or a quality pick (m3dLost, as the other 3D views do)
   function b3dLost(q) {
-    const L = m3dLostPeople(q || B3.viewer?.quality);
+    const smooth = B3.quality === 'simple' && B3.viewer?.quality !== 'simple';     // EXTRAS: this view's own smooth edges go first
+    const L = smooth ? {again: true} : m3dLostPeople(q || B3.viewer?.quality);
+    if (smooth) B3.plain = true;
     if (B3.choice) B3.choice.plus = false;
     B3.ctl?.abort(); B3.ctl = null;
     B3.viewer?.dispose();
@@ -10135,11 +10140,17 @@
           class BodyViewer extends mod.Viewer {
             mmRatio() {
               // Supersample small HD panels on standard-density displays.
-              return this.quality === 'hd' && !this.software ? Math.max(1.5, super.mmRatio()) : super.mmRatio();
+              if (this.quality === 'hd' && !this.software) return Math.max(1.5, super.mmRatio());
+              // EXTRAS: on a phone as fine as its screen up to a million and a half points
+              const w = this.host?.clientWidth || 1, h = this.host?.clientHeight || 1;
+              return this.quality === 'web' && !this.software ? Math.min(window.devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(1.5e6 / (w * h)))) : super.mmRatio();
             }
+            draw() { preview.turnLamps(this); return super.draw(); }        // EXTRAS: the figure turns, the lamps stay
           }
-          B3.viewer = new BodyViewer(B3.host.querySelector('.b3d-canvas'), {quality: q, backdrop: null, view: [0.22, 0.04, 1],
+          // EXTRAS: one figure in a small view: smooth edges on Simple as well (the small files stay), until a phone runs out of memory
+          B3.viewer = new BodyViewer(B3.host.querySelector('.b3d-canvas'), {quality: q === 'simple' && !B3.plain ? 'web' : q, backdrop: null, view: [0.22, 0.04, 1],
             hair: () => false, onChange: b3dMarkers, onDemand: true, onTick: b3dTick});
+          preview.lightStage(B3.viewer);
           B3.quality = q;
           B3.viewer.setSpin(B3.spin);
         }
@@ -10152,7 +10163,7 @@
           tier: t => (plus && (t?.hdp || t?.hd)) || m3dTier(t), signal, disposeTree: mod.disposeTree});
         signal.throwIfAborted();
         B3.who = who; B3.key = key;
-        B3_POSE = preview.bindControls(v, C, signal, () => b3dLive(who), mod.disposeTree);
+        B3_POSE = preview.bindControls(v, C, signal, () => b3dLive(who), mod.disposeTree); B3_WEAR = preview.wearShape;
         const heels = [...(B3_HEELS?.mid || []), ...(B3_HEELS?.high || [])];
         b3dStance(who, fitted || pieces.some(g => g.slot === 'feet' && heels.includes(g.drawable)));
         b3dLive(who);
@@ -10178,7 +10189,7 @@
   }
   function b3dLive(who) {
     if (!B3.key || !B3.viewer?.base || B3.who !== who) return;
-    B3.viewer.setPose(B3_POSE(B3.choice.before ? B3.saved : b3dRegions(who)));
+    B3_WEAR(B3.viewer, B3_POSE(B3.choice.before ? B3.saved : b3dRegions(who)));       // EXTRAS: the clothes follow the shape
     b3dIdleBind();
   }
   // the preview's buttons: open or close it, the view controls (turn, zoom, reset) and the turntable
@@ -13266,7 +13277,7 @@
         + (n ? `<span class="ns-who-pick">${ic('sliders')}<span>${esc(T(`${nf.format(n)} body ${n === 1 ? 'slider' : 'sliders'} set`))}</span></span>` : '')
         + (pick?.custom?.length ? `<span class="ns-who-pick">${ic('wrench')}<span>${esc(T(`${nf.format(pick.custom.length)} custom ${pick.custom.length === 1 ? 'hash' : 'hashes'} picked`))}</span></span>` : '')   // 1.62.0 (anyhash-162)
         + (wait && (look || n || pick?.custom?.length) ? `<span class="ns-who-wait">${esc(CL_WAIT)}</span>` : '');
-      return `<button type="button" class="ns-who-card is-${k}${who === k ? ' is-on' : ''}" data-act="ns-who" data-who="${k}" aria-pressed="${who === k}">
+      return `<button type="button" class="ns-who-card is-${k}${who === k ? ' is-on' : ''}${wait ? ' has-edits' : ''}" data-act="ns-who" data-who="${k}" aria-pressed="${who === k}">
           <img class="ns-who-av" src="art/${k}-avatar-256.webp" alt="" width="56" height="56" decoding="async">
           <span class="ns-who-txt"><span class="ns-who-nm" data-no-i18n>${whoName(k)}</span><span class="ns-who-now">${nsNow(s, R, k)}</span>${staged}</span>
           ${who === k ? `<span class="ns-who-on" aria-hidden="true">${ic('check')}</span>` : ''}</button>`; };
@@ -30651,7 +30662,9 @@
       m.parts > 1 && !m.done && m.partsDone ? `<span>${esc(`${m.partsDone} of ${m.parts} parts done`)}</span>` : '',
       m.bestTime ? `<span class="ms-time">${ic('time')}<span>Best time</span> <span class="fig" data-no-i18n>${esc(msTime(m.bestTime))}</span></span>` : ''].filter(Boolean).join('');
     // its picture (alt: the game's title, kept in English), over the drawn band, which shows again if the picture fails
-    const pic = MS.pics[m.id] && MS.artBase ? `<img data-ms-img class="ms-pic" src="${esc(new URL(MS.pics[m.id], MS.artBase).href)}" alt="${esc(m.title)}" data-no-i18n width="640" height="360" loading="lazy" decoding="async">` : '';
+    // (EXTRAS: a mission the list has no picture of shows its chapter's, which stands above it anyway)
+    const own = MS.pics[m.id], art = own || (Object.keys(MS.pics).length > 9 ? MS.art?.[m.chapter]?.sm : '');
+    const pic = art && MS.artBase ? `<img data-ms-img class="ms-pic" src="${esc(new URL(art, MS.artBase).href)}" alt="${own ? esc(m.title) : ''}" data-no-i18n width="640" height="360" loading="lazy" decoding="async">` : '';
     return `<li class="ms-card ${state}${m.optional ? ' is-side' : ''}">
       <div class="ms-band${pic ? ' has-pic' : ''}">${pic}<span class="ms-band-n fig" aria-hidden="true">${String(m.order).padStart(2, '0')}</span></div>
       <div class="ms-card-b"><h4 class="ms-card-t" data-no-i18n>${esc(m.title)}</h4>${pill}
@@ -31352,7 +31365,7 @@
       <section class="title-card"><h1>Credits</h1>
         <p data-vv-keep><strong>Vice Versa is an unofficial, modified version of Save Garage, not the official one. NotHGM doesn’t make, check or support it.</strong></p>
         <p data-no-i18n data-vv-keep>Based on Save Garage by NotHGM (<a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener noreferrer">https://github.com/NotHGM/save-garage</a>). <a href="https://savegarage.dev/support" target="_blank" rel="noopener noreferrer">Support official Save Garage</a></p>
-        <p data-vv-keep>Vice Versa adds an Extras section (forced looks, bulletproof cars, encounter resets, a safety scan, Did it stick, the Save Vault and Scout) and NPC swap pictures loaded from GTA VI Explorer, the fan website named under 3D models below. Everything else is Save Garage, built on the work of the projects and people below.</p>
+        <p data-vv-keep>Vice Versa adds an Extras section (forced looks, bulletproof cars, encounter resets, a safety scan, Did it stick, the Save Vault and Scout) and NPC swap pictures loaded from GTA VI Explorer, the fan website named under 3D models below. It also has its own look, more people to play as, pictures for clothes, tattoos and faces, and a 3D showroom for cars; the README on GitHub lists everything. Everything else is Save Garage, built on the work of the projects and people below.</p>
         <p class="note" data-vv-keep>The Save Garage community is on its Discord: <a href="${esc(dcInvite())}" data-sg-discord target="_blank" rel="noopener noreferrer">Save Garage’s Discord</a>. It’s for official Save Garage: please don’t ask there about Vice Versa.</p></section>
       <div class="credits">
         <section aria-labelledby="cr-code"><h2 id="cr-code">Built on</h2>
@@ -31403,6 +31416,7 @@
     return `${sideBack(S.state)}
       <section class="title-card dc-head" aria-labelledby="dc-h"><span class="chip">${ic('discord')}Community</span><h1 id="dc-h">Join the Save Garage Discord</h1>
         <p>The Save Garage community: get help, share outfits, cars and saves, ask for features, and see updates and the live status channel.</p>
+        <p class="note" data-vv-keep>It’s for official Save Garage: please don’t ask there about Vice Versa.</p>
         <div class="row dc-join"><a class="btn primary" href="${esc(dcInvite())}" data-sg-discord target="_blank" rel="noopener noreferrer">${ic('discord')}<span>Join the Discord</span>${ic('external', 1)}</a>
           <span class="note">Opens in your browser.</span></div></section>
       <div class="stack dc-body">
@@ -31600,7 +31614,8 @@
     // links the source and official releases; this says it in plain words where people look when a warning worries them.
     ['safety', 'Downloads and safety', 'lock', 0, [
       ['safe-download', 'Is Save Garage safe to download?',
-        para('Only download Save Garage from savegarage.dev or its official GitHub releases. Those are the only official downloads. If you got Save Garage from anywhere else, delete it and get it again from one of these.',
+        para('Vice Versa has one download place of its own: its releases page on GitHub. If you got it from anywhere else, delete it and get it again from there:',   // EXTRAS: this copy's own place
+          '<a href="https://github.com/RH-J3/vice-versa-app/releases/tag/vice-versa-latest" target="_blank" rel="noopener noreferrer" data-no-i18n>github.com/RH-J3/vice-versa-app/releases</a>',
           'The Windows build is not code signed, so Windows Defender or SmartScreen may warn you the first time you open it. This is expected for a small open source tool, and it does not mean the file is harmful. Save Garage is open source, so you can read all of the code on GitHub.',
           'Save Garage will never ask you to paste or run a command to make it work or to clear a security warning. If a comment, a video or a message tells you to do that, it is a scam. Do not do it.',
           'A scam going round posts fake PowerShell fixes and asks people to copy them in. No real fix for Save Garage works that way, so if you see one, ignore it.')]]],
