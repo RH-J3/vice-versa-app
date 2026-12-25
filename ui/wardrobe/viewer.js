@@ -657,6 +657,7 @@ export function create(ctx = {}) {
         // (their own head only: how far a look's lids are open is that look's)
         const face = /characters\/(lucia|jason)\//.exec(src.url)?.[1], drop = M.Br.LID.drop[face] || 0;
         if (kind === 'base') { L.dropCaps(obj); L.closeFace(THREE, obj); L.mendSkin(obj); if (src.sit) L.seat(THREE, obj, src.sit); }
+        if (kind === 'garment' && /\/m\/[0-9a-f]+\./.test(src.url)) L.unkey(obj);        // (a file that many colours of a garment share)
         if (kind === 'base' && drop) M.Br.lowerLids(THREE, obj, L.isSkin, eyeOf(obj), drop);
         H.dropStubs(obj);
         if (lent) { const l = []; obj.traverse(o => { if ((o.isLineSegments || o.isLine) && H.slotOf(o) !== 'hair') l.push(o); }); for (const o of l) o.removeFromParent(); }      // (their brows and lashes stay theirs)

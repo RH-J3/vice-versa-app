@@ -168,7 +168,10 @@
       }
       sync();
       put('.wv-who', ['lucia', 'jason'].map(k => `<button type="button" class="wv-face${k === who ? ' is-on' : ''}" data-wv="who:${k}" aria-pressed="${k === who}"><img src="art/${k}-avatar-256.webp" alt="" width="64" height="64"><span data-no-i18n>${WHO[k]}</span></button>`).join(''));
-      if (put('.wv-themes', themeCards(data, W))) { const on = root.querySelector('.wv-theme.is-on'); if (fresh) root.querySelector('.wv-themes').scrollLeft = 0; else on?.scrollIntoView?.({block: 'nearest', inline: 'nearest'}); }
+      if (put('.wv-themes', themeCards(data, W))) {
+        // a long word of another language is written smaller, or the card would cut it off
+        for (const b of root.querySelectorAll('.wv-tl')) { const x = tr(b.textContent); if (!/[\u3040-\u30ff\u4e00-\u9fff]/.test(x)) b.style.setProperty('--w', Math.max(9, ...x.split(/\s+/).map(w => w.length))); }
+        const on = root.querySelector('.wv-theme.is-on'); if (fresh) root.querySelector('.wv-themes').scrollLeft = 0; else on?.scrollIntoView?.({block: 'nearest', inline: 'nearest'}); }
       if (put('.wv-dots', dots(data, W))) for (const b of root.querySelectorAll('.wv-dot')) b.style.setProperty('--c', b.dataset.c);
       put('.wv-modes', modes(W));
       const sig = [who, W.theme, W.colour, W.q, document.documentElement.lang].join('|');

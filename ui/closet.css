@@ -38,7 +38,7 @@
 @keyframes clo-in{from{opacity:0}}
 .clo-fade{position:absolute;inset:48% 0 0;background:linear-gradient(transparent,rgb(20 18 27/.55) 48%,rgb(20 18 27/.92))}
 .clo-cap{position:absolute;left:14px;right:12px;bottom:13px;display:flex;gap:8px;align-items:baseline;text-align:start}
-.clo-cap b{font-size:23px;line-height:1;text-wrap:balance}
+.clo-cap b{min-width:0;font-size:clamp(16px,4.8vw,23px);line-height:1;text-wrap:balance;overflow-wrap:break-word}
 .clo-n{font-size:20px;line-height:1;color:var(--clo-pink)}
 .clo-flag{display:inline-block;font-size:15px;line-height:1;padding:5px 8px 4px;background:#fff;color:var(--clo-dark);white-space:nowrap}
 .clo-card>.clo-flag{position:absolute;left:11px;top:11px}

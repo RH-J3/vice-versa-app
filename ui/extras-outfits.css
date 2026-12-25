@@ -25,7 +25,7 @@ body #panel#panel .wv-head > p { margin: 0; max-width: 44rem; font-size: 1.12rem
 .wv .wv-theme { position: relative; flex: 1 0 7.4rem; block-size: 8.6rem; min-width: 7.4rem; padding: 0; border: 0; overflow: hidden; background: #1b1626; color: #fff; text-align: start; cursor: pointer; scroll-snap-align: start; }
 .wv-theme > img { position: absolute; inset-inline: -8%; inset-block-start: -4%; inline-size: 116%; block-size: auto; opacity: .82; filter: saturate(.8); transition: opacity .2s, filter .2s, transform .35s var(--sg-ease-out); }
 .wv-theme::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgb(12 7 19 / .92)); }
-.wv-tl { position: absolute; z-index: 1; inset-inline: .55rem; inset-block-end: 1.5rem; font: 600 1.1rem/.98 var(--sg-font-display); font-stretch: 62%; letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
+.wv-tl { position: absolute; z-index: 1; inset-inline: .55rem; inset-block-end: 1.5rem; font: 600 min(1.1rem, calc(6.3rem / (var(--w, 9) * .59)))/.98 var(--sg-font-display); font-stretch: 62%; letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
 .wv-tn { position: absolute; z-index: 1; inset-inline-start: .55rem; inset-block-end: .4rem; font-size: .82rem; line-height: 1; color: var(--wv-dim); font-variant-numeric: tabular-nums; }
 .wv-theme.is-on { box-shadow: inset 0 0 0 3px var(--vv-on-bg); } .wv-theme.is-on > img { opacity: 1; filter: none; }
 .wv-theme.is-on::before { content: ""; position: absolute; z-index: 2; inset: 0; box-shadow: inset 0 0 0 3px var(--vv-on-bg); pointer-events: none; }
@@ -100,8 +100,8 @@ body #panel#panel .wv-now .wv-note { margin-block-start: .7rem; font-size: .8rem
 @media (max-width: 899.98px) {
   .wv-top { flex-wrap: wrap; gap: .6rem .9rem; } .wv-head { order: 3; flex-basis: 100%; } .wv .wv-luck { margin-inline-start: auto; min-height: 2.9rem; padding-inline: 1rem; font-size: 1.2rem; }
   .wv-face > img { inline-size: 3.1rem; block-size: 3.1rem; }
-  .wv-themes { margin-inline: calc(-1 * var(--wv-edge, 0px)); } .wv .wv-theme { flex: none; inline-size: 6.6rem; min-width: 0; block-size: 7.6rem; } .wv-tl { font-size: 1.02rem; }
-  .wv-q { flex: 1 1 100%; } .wv-dots { flex: 1 1 100%; justify-content: space-between; } .wv-modes { flex: 1 1 100%; } .wv-count { margin: 0; }
+  .wv-themes { margin-inline: calc(-1 * var(--wv-edge, 0px)); } .wv .wv-theme { flex: none; inline-size: 6.6rem; min-width: 0; block-size: 7.6rem; } .wv-tl { font-size: min(1.02rem, calc(5.5rem / (var(--w, 9) * .59))); } [dir="rtl"] .wv-tl, :lang(vi) .wv-tl { line-height: 1.2; }
+  .wv-q { flex: 1 1 100%; } .wv-dots { flex: 1 1 100%; min-inline-size: 0; justify-content: space-between; } .wv .wv-dot { flex: 0 1 2.1rem; min-inline-size: 0; } .wv-modes { flex: 1 1 100%; } .wv-count { margin: 0; }
   .wv-wall { grid-template-columns: repeat(3, 1fr); } .wv .wv-tile { contain-intrinsic-size: auto 7.6rem auto 13rem; } .wv-tile .wv-n { font-size: .98rem; }
   /* the bar with what is on: a thumb, the name, the arrows; it opens up to the parts */
   .wv-now { position: sticky; z-index: 5; inset-block-end: calc(var(--vm-bar, 0px) + var(--bar-h, 0px)); margin-block-start: .6rem; box-shadow: 0 -.6rem 1.6rem rgb(8 4 14 / .55); }

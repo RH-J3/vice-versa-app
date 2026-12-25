@@ -263,6 +263,13 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 @media (min-width: 1240px) and (max-width: 1599.98px) {
   .vh2-lv > span { gap: .55rem; } .vh2-lv b { min-width: 2.7rem; font-size: .9375rem; } .vh2-lv .vh2-b { gap: 2px; } .vh2-lv i { margin-inline-end: .25rem; font-size: .8125rem; } .vh2-lv u { width: .42rem; }
 }
+/* the widest names of other languages (КОМАНДА, SQUADRA, GARAGEM): a size that stays inside the open panel */
+@media (min-width: 900px) { :root:is([lang="ru"], [lang="it"]) .is-crew.is-open .vh2-n, :root[lang="pt-BR"] .is-garage.is-open .vh2-n { font-size: clamp(3.5rem, 7.1vw, 8.5rem); } }
+/* four buttons need two rows on most screens: the name leaves room for both */
+@media (min-width: 1240px) {
+  :is(.is-guns, .is-tools).is-open .vh2-n { bottom: calc(var(--vm-bar) + 8.95rem); } :is(.is-guns, .is-tools) .vh2-in { min-height: 6.95rem; }
+  .is-crew.is-open .vh2-n { bottom: calc(var(--vm-bar) + 10.5rem); } .is-crew .vh2-in { min-height: 8.5rem; }
+}
 /* guns: no picture of a place, the guns themselves on flat pink */
 .is-guns { background: var(--vv-hot); } .is-guns .vh2-art > img { inset: auto; height: auto; width: 26rem; max-width: none; object-fit: contain; filter: drop-shadow(6px 7px 0 rgb(22 10 38 / .35)); }
 .is-guns .vh2-art > img:nth-child(1) { top: 12%; left: 34%; } .is-guns .vh2-art > img:nth-child(2) { top: 33%; left: 20%; width: 17rem; } .is-guns .vh2-art > img:nth-child(3) { top: 40%; left: 48%; width: 22rem; }
@@ -336,8 +343,8 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
   .vh2-p.is-garage, .vh2-p.is-crew { height: 13rem; clip-path: polygon(0 0, 100% 5%, 100% 100%, 0 95%); }
   .vh2-p::after { inset: 0; background: linear-gradient(90deg, rgb(22 10 38 / .72), rgb(22 10 38 / .3) 55%, transparent 80%), linear-gradient(0deg, rgb(22 10 38 / .9), transparent 75%); } .is-guns::after { background: linear-gradient(0deg, rgb(22 10 38 / .6), transparent 60%); }
   .vh2-art { inset: 0; transform: none; } .vh2-art > img, .is-open .vh2-art > img { filter: none; }
-  .vh2-n, .is-open .vh2-n, .vh2-p:first-child .vh2-n, .vh2-p:last-child .vh2-n, .vh2-p:first-child.is-open .vh2-n { inset-inline-start: var(--vm-x); margin: 0 !important; bottom: 1.35rem; transform: none; font-size: 3.4rem; animation: none; }
-  .is-garage .vh2-n, .is-garage.is-open .vh2-n { font-size: 5.6rem; bottom: 4.3rem; } .vh2-p.is-crew:first-child .vh2-n { font-size: 5.6rem; bottom: 4.3rem; }
+  .vh2-n, .is-open .vh2-n, .vh2-p:first-child .vh2-n, .vh2-p:last-child .vh2-n, .vh2-p:first-child.is-open .vh2-n { inset-inline-start: var(--vm-x); margin: 0 !important; bottom: 1.35rem; transform: none; font-size: min(3.4rem, calc((100vw - 2 * var(--vm-x)) / (var(--n, 6) * .58))); animation: none; }
+  .is-garage .vh2-n, .is-garage.is-open .vh2-n { font-size: min(5.6rem, calc((100vw - 2 * var(--vm-x)) / (var(--n, 6) * .58))); bottom: 4.3rem; } .vh2-p.is-crew:first-child .vh2-n { font-size: min(5.6rem, calc((100vw - 2 * var(--vm-x)) / (var(--n, 6) * .58))); bottom: 4.3rem; }
   .vh2-subs { display: none; }
   .is-closet .vh2-art > img { object-position: 50% 27% !important; }
   .vh2-in, .is-open .vh2-in { display: none; }
@@ -409,4 +416,16 @@ body[data-vv-tab="start"] #vvs-start { display: none; }
   :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-ti .risk { display: none; }   /* the page says it again in its first lines */
   :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-on:not(.vm-full, .vm-wide) #panel[data-over]::after { margin-top: -2.9rem; font-size: 1rem; }
   :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-on:not(.vm-full, .vm-wide) #panel[data-word]::before { font-size: clamp(1.5rem, 9.6vw, 3.4rem); }
+}
+
+/* the smallest phones: the three levels of a line still fit beside the name */
+@media (max-width: 380px) { .vh2-lv > span { gap: .4rem; } .vh2-lv b { min-width: 2.6rem; } .vh2-b u { width: .4rem; } }
+/* phones, in other languages: the words of the levels are longer than their place, so they stand once, over the squares of both */
+@media (max-width: 480px) {
+  :root:not([lang="en"]) .is-crew .vh2-in { bottom: 1rem; }
+  :root:not([lang="en"]) .vh2-lv { grid-template-columns: max-content repeat(3, minmax(0, max-content)); justify-content: start; align-items: end; gap: .25rem .75rem; }
+  :root:not([lang="en"]) .vh2-lv > span { display: contents; } :root:not([lang="en"]) .vh2-lv > span > * { line-height: 1.15; }
+  :root:not([lang="en"]) .vh2-b { flex-wrap: wrap; min-height: 1.05rem; } :root:not([lang="en"]) .vh2-b i { flex: 1 0 100%; margin: 0; white-space: nowrap; }
+  :root:not([lang="en"]) .vh2-lv > span + span i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root:not([lang="en"]) .vm-acts { gap: .9rem; } :root:not([lang="en"]) .vm-acts button { min-width: 0; font-size: min(1.45rem, 5.4vw); white-space: nowrap; }
 }

@@ -102,6 +102,31 @@ function mend(g, x, y, w, h) {
   g.putImageData(d, x, y);
 }
 
+// EXTRAS: the picture of a garment that comes in many colours can be a key and not a colour: white where the first dye goes, pure magenta
+// for the second. Times the dye it made pink clouds and a glaring patch under the arm. Such a picture is full of red and blue all
+// over and has a good part of pure magenta: only its light and dark are kept, so the garment has the colour it is sold in
+const KEY = 64;
+export function unkey(root) {
+  let n = 0;
+  root.traverse(o => {
+    for (const m of o.isMesh ? [].concat(o.material) : []) {
+      const map = m?.map, im = map?.image;
+      if (!im?.width || map.source.data !== im || map.source.sgMended) continue;
+      const paint = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0, w, h); return {c, g, d: g.getImageData(0, 0, w, h)}; };
+      try {
+        const px = paint(KEY, KEY).d.data; let key = 0, other = 0;
+        for (let i = 0; i < px.length; i += 4) { if (px[i] < 180 || px[i + 2] < 180) other++; else if (px[i + 1] < 50) key++; }
+        if (key < KEY || other > KEY) continue;                  // (of 4,096 dots: 1.6 in a hundred)
+        const {c, g, d} = paint(im.width, im.height), q = d.data;
+        for (let i = 0; i < q.length; i += 4) q[i] = q[i + 1] = q[i + 2] = Math.max(q[i], q[i + 1], q[i + 2]);
+        g.putImageData(d, 0, 0);
+        map.image = c; map.source.sgMended = true; map.needsUpdate = true; n++;
+      } catch { /* a picture that can't be read stays */ }
+    }
+  });
+  return n;
+}
+
 // EXTRAS: two of the files have no normals for their head (all but a few look down) and its triangles turned after them: a face full of holes. A
 // head has every triangle wound one way on the skin's picture, that tells which way each one goes. The normals are made from them
 function newNormals(THREE, o) {

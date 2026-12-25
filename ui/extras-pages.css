@@ -607,5 +607,7 @@ body #panel#panel :is(.b3d-filters, .b3d-overlay, .b3d-tools) .btn[aria-pressed=
   .pending.is-small > .row .btn.primary { flex: 0 1 auto; min-width: 0; padding-block: .3rem; white-space: normal; text-align: start; text-wrap: balance; line-height: 1.08; }
   .pending.is-small > .bar-fold { flex: none; }
 }
+/* open on a phone: a long "Save" runs over two lines too, never out of the screen */
+@media (max-width: 600px) { .pending:not(.is-small) > .row .btn.primary { min-width: 0; padding-block: .3rem; white-space: normal; text-wrap: balance; line-height: 1.08; } }
 /* on a computer the words keep to one line: what finds no room beside the title waits for a wider window */
 @media (min-width: 1024px) { .vv-edit .pending:not(.is-small) > .sum { height: 2rem; align-content: flex-start; overflow: hidden; } }
