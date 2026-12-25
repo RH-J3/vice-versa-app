@@ -49,6 +49,8 @@ const strands = o => !!(o.isMesh && o.userData?.sgHair && o.geometry?.isInstance
 const drawn = o => o.isMesh && o.geometry?.attributes?.position && !o.isLineSegments2 && (strands(o) || !o.geometry.isInstancedBufferGeometry)
   && ![].concat(o.material).some(m => m?.isLineMaterial);
 const dyeOf = o => { const d = [].concat(o.material)[0]?.uniforms?.sgDye?.value; return d && d.w > 0 ? [d.x, d.y, d.z, d.w] : null; };
+// the hair colours of one of the game's people, root to tip (viewer-hair.js setRamp): the files' own strands are often plain white
+const rampOf = o => { const u = [].concat(o.material)[0]?.uniforms; return u?.sgRamped?.value.x > 0.5 ? u.sgRamp.value.map(c => [c.x, c.y, c.z]) : null; };
 const posed = o => (o.isSkinnedMesh && o.skeleton && o.geometry.attributes.skinIndex) || (o.morphTargetInfluences || []).some(x => x);
 
 // the neon the editor hung on the car (viewer3d.js mmNeon): which colour on which mount point
@@ -63,7 +65,7 @@ export function fingerprint(viewer) {
     if (drawn(o)) {
       n++;
       const g = o.geometry;
-      if (strands(o)) add('hair' + dyeOf(o));
+      if (strands(o)) add('hair' + dyeOf(o) + rampOf(o));
       add(g.uuid); add(g.attributes.position.version); add(g.attributes.color?.version ?? '-'); add(g.index?.version ?? '-'); add(lookVer(g));
       for (const e of o.matrixWorld.elements) add(e.toFixed(4));
       for (const m of [].concat(o.material)) {
@@ -105,7 +107,7 @@ export function lookKey(viewer) {
       n++;
       const g = o.geometry;
       add(o.name);
-      if (strands(o)) add('hair' + sample(g.attributes.iA.data.array) + dyeOf(o));
+      if (strands(o)) add('hair' + sample(g.attributes.iA.data.array) + dyeOf(o) + rampOf(o));
       for (const k of [...KEEP, ...LOOK]) { const a = g.attributes[k]; if (a) add(k + sample(a.isInterleavedBufferAttribute ? a.data.array : a.array)); }
       add(sample(g.index?.array)); add(g.drawRange.start + ',' + g.drawRange.count);
       for (const e of o.matrixWorld.elements) add(e.toFixed(4));
@@ -166,15 +168,25 @@ const HAIR_MOST = 70000;
 // THE HAIR'S COLOUR as the character view draws it (wardrobe/viewer-hair.js): the files' strand colours are a greyish
 // olive, turned warmer there at the same brightness; a strand takes in more light than a flat surface, and it is darker the
 // more hair lies over it and towards its root. Without this dark hair came out grey. dye: another colour picked for it
-const WARM = [1, 0.84, 0.7], luma = c => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
-function strandColour(c, t, over, tone, dye) {
-  const y = luma(c), warm = y / Math.max(1e-5, luma([c[0], c[1] * WARM[1], c[2] * WARM[2]]));
+const WARM = [1, 0.84, 0.7], OWN_WARM = [1, 0.9, 0.82], luma = c => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+function strandColour(c, t, over, tone, dye, ramp, lock) {
+  if (ramp) ownColour(c, ramp, t, lock);
+  const W = ramp ? OWN_WARM : WARM, y = luma(c), warm = y / Math.max(1e-5, luma([c[0], c[1] * W[1], c[2] * W[2]]));
   const root = Math.min(1, Math.max(0, t / 0.4)), k = 0.55 * tone * (0.68 + 0.32 * root * root * (3 - 2 * root)) * over;
   const lit = dye ? Math.min(2.2, Math.max(0.45, y / dye[3])) : 1;
-  for (let i = 0; i < 3; i++) c[i] = Math.min(1, dye ? lit * dye[i] : c[i] * WARM[i] * warm) * k;
+  for (let i = 0; i < 3; i++) c[i] = Math.min(1, dye ? lit * dye[i] : c[i] * W[i] * warm) * k;
+}
+// a person's own colour at t, 0 at the root and 1 at the tip: most of the way to the tip's within the first inch or two; some
+// locks stay dark for longer (viewer-hair.js sgOwn, the same numbers)
+function ownColour(c, ramp, t, lock) {
+  const soft = (a, b, x) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); };
+  let q = Math.min(1, Math.max(0, t)) ** 0.2;
+  q = Math.min(2.9999, q * 3 * soft(0, 0.12, q) * (0.65 + 0.35 * soft(0.24, 0.4, lock)));
+  const i = Math.floor(q);
+  for (let x = 0; x < 3; x++) c[x] = ramp[i][x] + (ramp[i + 1][x] - ramp[i][x]) * (q - i);
 }
 function hairOf(o, used) {
-  const g = o.geometry, dye = dyeOf(o), key = 'h' + g.uuid + ':' + dye;
+  const g = o.geometry, dye = dyeOf(o), ramp = rampOf(o), key = 'h' + g.uuid + ':' + dye + ':' + ramp;
   used.add(key);
   const had = cache.get(key);
   if (had) return had;
@@ -190,7 +202,8 @@ function hairOf(o, used) {
   const tone = o.material?.uniforms?.sgTone?.value ?? 1, over = A.iO;
   for (let i = 0; i < n; i++) {
     get(A.iA, i, a); get(A.iB, i, b); get(A.cA, i, ca); get(A.cB, i, cb);
-    strandColour(ca, A.iW.getZ(i), over ? over.getX(i) : 1, tone, dye); strandColour(cb, A.iW.getW(i), over ? over.getY(i) : 1, tone, dye);
+    const lock = ramp && A.iR ? A.iR.getY(i) * 0.7 + (A.iR.getX(i) * 131.31 % 1) * 0.3 : 1;
+    strandColour(ca, A.iW.getZ(i), over ? over.getX(i) : 1, tone, dye, ramp, lock); strandColour(cb, A.iW.getW(i), over ? over.getY(i) : 1, tone, dye, ramp, lock);
     const d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), out = [(a[0] + b[0]) / 2 - c0.x, (a[1] + b[1]) / 2 - c0.y, (a[2] + b[2]) / 2 - c0.z];
     const side = unit(cross(d, out)), up = unit(cross(side, d)), wa = A.iW.getX(i) * wide * 0.5, wb = A.iW.getY(i) * wide * 0.5;
     for (let q = 0; q < 2; q++) for (let v = 0; v < 4; v++) {

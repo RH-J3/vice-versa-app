@@ -121,6 +121,33 @@ console.log(JSON.stringify({brown, tip: paint(brown, 1, 1, 1, null), root: paint
         self.assertGreater(got['pink'][0], got['pink'][2])
         self.assertGreater(got['pink'][2], got['pink'][1] * 3)                                   # another colour picked for it
 
+    def test_the_games_people_keep_their_own_hair_colours(self):
+        direct = source('studio-direct.js')
+        got = self.node(cut(direct, 'const WARM = ', '\n}\n') + cut(direct, 'function ownColour(', '\n}\n') + cut(direct, 'const rampOf = o =>', '\n') + '''
+// white strands in the file; the person's own: dark at the root, red further out
+const ramp = [[0.02, 0.01, 0.01], [0.3, 0.03, 0.01], [0.6, 0.06, 0.02], [0.8, 0.08, 0.03]], white = [1, 1, 1];
+const paint = (t, lock, r = ramp) => { const v = [...white]; strandColour(v, t, 1, 1, null, r, lock); return v; };
+const mesh = on => ({material: {uniforms: {sgRamped: {value: {x: on}}, sgRamp: {value: ramp.map(([x, y, z]) => ({x, y, z}))}}}});
+console.log(JSON.stringify({root: paint(0, 1), near: paint(0.05, 1), tip: paint(1, 1), dark: paint(0.05, 0), plain: paint(1, 1, null), of: [rampOf(mesh(1)), rampOf(mesh(0)), rampOf({material: {}})], ramp}));''')
+        self.assertLess(max(got['root']), .02)                                                  # not the white of the file
+        self.assertGreater(got['tip'][0], got['tip'][1] * 6)
+        self.assertGreater(got['near'][0], got['tip'][0] * .3)                                  # most of the way within the first inch or two
+        self.assertLess(got['dark'][0], got['near'][0])                                         # some locks stay dark for longer
+        self.assertGreater(min(got['plain']), .3)                                               # nobody's: the file's own
+        self.assertEqual(got['of'], [got['ramp'], None, None])
+        # the same numbers as in the character view, and somebody else with the same haircut is another model
+        self.assertIn('pow(clamp(vT, 0.0, 1.0), 0.2)', source('wardrobe/viewer-hair.js'))
+        self.assertIn('3.0 * smoothstep(0.0, 0.12, q) * mix(0.65, 1.0, smoothstep(0.24, 0.4, vLock * 0.7 + vOwn * 0.3))', source('wardrobe/viewer-hair.js'))
+        self.assertEqual(direct.count('dyeOf(o) + rampOf(o)'), 2)
+        self.assertIn("key = 'h' + g.uuid + ':' + dye + ':' + ramp;", direct)
+
+    def test_the_places_name_stays_out_of_a_phones_row_of_buttons(self):
+        # studio-menus.css shows it on a computer by the button's own name, so a phone has to take it away by that name too
+        self.assertIn('#sn-sc-place span { display: block;', source('studio-menus.css'))
+        css = source('studio-next.css')
+        phone = css[css.index('  html:not([data-car-editor]) {'):]
+        self.assertIn('& .sn-sc span, & #sn-sc-place span { display: none; }', phone)
+
     def test_no_model_leads_back_in_one_press(self):
         js = source('studio-next.js')
         miss = cut(js, 'function missing() {', '\n}\n')
