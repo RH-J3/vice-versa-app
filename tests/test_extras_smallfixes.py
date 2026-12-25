@@ -172,6 +172,19 @@ out.jason = tile(r.el.body.innerHTML, 'save:current'); out.asked = asked;
     assert [a[0] for a in out['asked']] == ['lucia'] * 3 + ['jason'] * 3
 
 
+@pytest.mark.skipif(not shutil.which('node'), reason='needs node')
+def test_the_small_pictures_change_with_the_person_on_the_stage():
+    out = looks_page('''
+let n = 0, skin = 'light';
+const r = await rail({skinNow: () => skin, outfitPicture: async who => `data:image/webp;base64,${who === 'lucia' ? 'LU' : 'JA'}${String(n).padStart(2, '0')}`});
+const pic = () => /base64,(\\w+)/.exec(tile(r.el.body.innerHTML, 'save:current'))?.[1], stage = async who => { n++; r.a.bus.emit('viewer:ready', {who}); await rest(); };
+await stage('lucia'); out.first = pic(); await stage('lucia'); out.same = pic(); skin = 'dark'; await stage('lucia'); out.other = pic();
+r.a.store.set({who: 'jason'}); r.a.bus.emit('char:change', {who: 'jason'}); await stage('jason'); out.jason = pic(); skin = 'light'; await stage('lucia'); out.his = pic();
+''')
+    assert out['same'] == out['first'] != out['other'], out
+    assert out['his'] == out['jason'], "Lucia's change leaves Jason's pictures alone"
+
+
 def test_a_picture_is_of_someone_dressed_with_nothing_half_way_on():
     v = (UI / 'wardrobe' / 'viewer.js').read_text('utf-8')
     assert 'async function renderTo(w, h, opts = {}) { return settled(() => renderNow(w, h, opts)); }' in v

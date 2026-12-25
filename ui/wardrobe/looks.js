@@ -840,6 +840,18 @@ export function create(ctx = {}) {
     const url = l.thumb?.url || thumbs.get(pk(l));
     return `<span class="wdx-lk-pic">${url && SAFE_URL.test(url) ? `<img src="${esc(url)}" alt="" decoding="async" loading="lazy">` : layHtml(l) || SILHOUETTE}</span>`;
   }
+  // EXTRAS: a small picture shows whoever stood on the stage when it was taken. With somebody else there, or in another skin,
+  // Lucia's or Jason's are taken again (not the saved looks' own, which are kept)
+  const stood = new Map();                              // who -> the person and the skin on the stage
+  function standsThere(w) {
+    let is = '';
+    try { const s = ctx.viewer?.stats?.(); is = JSON.stringify([s?.asked || '', s?.model || '', host.skinNow?.(w) || '']); } catch { return; }
+    if (stood.get(w) === is) return;
+    stood.set(w, is);
+    let n = 0;
+    for (const m of [thumbs, askedFor]) for (const k of [...m.keys()]) if (k.startsWith(`${w}|`) && !big.has(k.slice(w.length + 1))) { m.delete(k); n++; }
+    if (n && alive) draw();
+  }
   // EXTRAS: pictures that cost nothing: the outfit wall's (Saved outfits took them already), and what is worn now, which the
   // stage shows
   const askedFor = new Set();
@@ -1433,6 +1445,7 @@ export function create(ctx = {}) {
     if (bus && !listening) {
       listening = true;
       offs.push(bus.on('char:change', () => { view.q = ''; view.tag = ''; view.shown = PAGE; view.hdLook = null; pool = null; closeCompare(); draw(); }));
+      offs.push(bus.on('viewer:ready', d => standsThere(WHO.includes(d?.who) ? d.who : who())));     // EXTRAS
       offs.push(bus.on('host:update', () => { const f = host.file?.() || ''; if (f !== lastFile) { lastFile = f; cache.save = {}; cache.story = {}; thumbs.clear(); askedFor.clear(); tried.clear(); for (const l of mine()) if (big.has(l.id)) thumbs.set(pk(l), big.get(l.id)); } pool = null; draw(); }));
       offs.push(bus.on('item:fav', d => { if (d?.id && d.from !== NAME) favourite('item', d.id, d.on !== false, WHO.includes(d.who) ? d.who : who()); }));
       offs.push(bus.on('item:try', d => { if (d?.id) remember('item', d.id); }));
