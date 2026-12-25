@@ -317,7 +317,8 @@ export function insideOf(THREE, o, line) {
 // all the way to it, also where the strands start further back (a woman's; some men's cuts leave the temples or the sides bare)
 export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.near, full = SCALP.full, crop = 0, fore = null, line = null, whole = false} = {}) {
   let hits = 0;
-  const n = roots.some(r => r.points.length), at = sown(roots, near), laid = roots.filter(r => r.over && !crop).map(({over, scale = 1}) => ({points: over, scale: scale * over.step})), over = laid.length && sown(laid, 0.008);
+  // (most: hair cut to the skin only shades it so far, however thick it grows)
+  const soft = roots.filter(r => r.most < 1), n = roots.some(r => r.points.length), at = sown(soft.length ? roots.filter(r => !(r.most < 1)) : roots, near), thin = soft.length ? sown(soft.map(r => ({...r, scale: (r.scale ?? 1) / full})), near) : null, cap = soft.reduce((m, r) => Math.max(m, r.most), 0), laid = roots.filter(r => r.over && !crop).map(({over, scale = 1}) => ({points: over, scale: scale * over.step})), over = laid.length && sown(laid, 0.008);
   const v = new THREE.Vector3();
   root.traverse(o => {
     const a = o.isSkinnedMesh && o.geometry?.getAttribute(attr), p = o.geometry?.getAttribute('position');
@@ -331,6 +332,7 @@ export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.n
         w = at(v.x, v.y, v.z);
       }
       part[i] = Math.min(1, w / full);
+      if (thin) part[i] = Math.max(part[i], cap * Math.min(1, thin(v.x, v.y, v.z)));
     }
     if (crop || fore || over) covered(THREE, o, part, crop, fore, over, line, whole);
     for (let i = 0; i < p.count; i++) {

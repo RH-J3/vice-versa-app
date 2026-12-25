@@ -169,6 +169,8 @@ const SCALP_COLOUR = `
     diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * sgSoft, smoothstep( 0.02, 0.2, sgHair ) );
   }
   #endif
+  // (between short hairs on their own heads skin is as grey as a shaved chin)
+  if ( sgEven < 0.5 && sgCrop < 0.5 ) diffuseColor.rgb = mix( diffuseColor.rgb, dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 1.1, 0.98, 0.86 ), 0.75 * min( 1.0, sgHair * 2.2 ) );
   // (a crop is short hairs, near and far. Under longer hair the skin only gets darker: grey or fair roots made dark skin glow)
   vec3 sgRoots = sgScalpCol * mix( min( 1.0, min( sgMost, 0.6 * dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) / max( 0.001, dot( sgScalpCol, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ), 0.5 + 0.55 * sgNoise( vSgAt * 1500.0 ) + 0.45 * sgNoise( vSgAt * 620.0 + 5.0 ), sgCrop );
   diffuseColor.rgb = mix( diffuseColor.rgb, sgRoots, sgHair * mix( 0.86, 0.97, sgCrop ) );`;
@@ -501,7 +503,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       else if (eye) put('#include <map_fragment>', EYE_COLOUR);
       else if (f) put('#include <color_fragment>', `#include <color_fragment>\n${CLOTH_COLOUR}`);
       // how matt: a garment without a picture of it takes its fabric's
-      if (scalp) put('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, 1.0, sgHair );');
+      if (scalp) put('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, 1.0, min( 1.0, sgHair * 3.0 ) );');
       else if (eye) put('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( 0.05, 0.2, 1.0 - sgIris );');
       else if (f) put('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, sgFeel.y, ${own ? '0.9' : '0.4'} * ( 1.0 - sgHard ) ); roughnessFactor = clamp( roughnessFactor + ( 0.5 - sgDots.b ) * 0.25 * sgWeave.z * ( 1.0 - sgHard ), 0.05, 1.0 );`);
       if (eye) put('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;');
@@ -511,7 +513,7 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       else if (skin) put('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize( mix( normal, nonPerturbedNormal, max( vSgSeam.x, 0.28 ) ) );');
       let after = '#include <lights_physical_fragment>';
       if (skin) after += '\n  material.specularColor *= mix( 1.0, min( sgDots.b * 2.0, 1.4 ), 0.6 ); material.specularF90 *= 0.6;';
-      if (scalp) after += '\n  material.specularColor *= 1.0 - 0.9 * sgHair; material.specularF90 *= 1.0 - 0.9 * sgHair;';
+      if (scalp) after += '\n  material.specularColor *= 1.0 - 0.9 * min( 1.0, sgHair * 3.0 ); material.specularF90 *= 1.0 - 0.9 * min( 1.0, sgHair * 3.0 );';
       if (f && !skin) after += '\n  material.specularColor *= mix( sgFeel.z, 1.0, sgHard ); material.specularF90 *= mix( min( 1.0, sgFeel.z ) * 0.6, 1.0, sgHard );';
       put('#include <lights_physical_fragment>', after);
       put('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${lamps.LOOP}${eye ? EYE_SPARK : ''}`);

@@ -1,0 +1,50 @@
+/* EXTRAS: the lettering, sizes and timing of this unofficial version of Save Garage (not in official Save Garage), as the
+   game's own shop screens have them: narrow capitals for names, a round text face for rows, slab figures for money, one
+   white bar that fades to glass, slanted tabs, and one short movement for each thing that happens. Values and shared
+   pieces only; ui/extras-shell.css and ui/extras-pages.css build the pages from them.
+   Linked after extras-theme.css and before colour-vision.css, appearance.css and themes.css, so a player's own Colours,
+   Light theme, text size or colour theme still win. Fonts: SIL Open Font License 1.1, ui/fonts/VC-OFL.txt. */
+@font-face { font-family: "VC Head"; src: url("fonts/vc-head.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }        /* Bebas Neue */
+@font-face { font-family: "VC Text"; src: url("fonts/vc-text.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }        /* Figtree */
+@font-face { font-family: "VC Cash"; src: url("fonts/vc-cash.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }        /* Bungee, figures only */
+@font-face { font-family: "VC Head RU"; src: url("fonts/vc-head-ru.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0400-045F, U+0490-0491, U+2116; }   /* Oswald */
+@font-face { font-family: "VC Head VI"; src: url("fonts/vc-head-vi.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }  /* Barlow Condensed */
+@font-face { font-family: "VC Fig"; src: url("fonts/vc-head.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0024-0025, U+002B-0039, U+0041-005A, U+0061-007A; }   /* the same capitals for figures and Latin names between Arabic, Japanese, Korean and Chinese words */
+:root {
+  --vc-head: "VC Head", "VC Head RU", "Archivo SG", "Arial Narrow", sans-serif; --vc-text: "VC Text", "Onest SG", system-ui, sans-serif;
+  --vc-cash: "VC Cash", "VC Head", "Archivo SG", sans-serif; --vc-cover: "Archivo SG", "VC Head RU", "Arial Narrow", sans-serif;      /* the cover's heavy italics */
+  --sg-font-display: var(--vc-head); --sg-font-text: var(--vc-text);
+  /* the game's ink and pink on our own names, so themes, Light and High contrast keep working */
+  --sg-night-950: #17151f; --sg-night-900: #221f2e; --sg-night-850: #2b2838; --sg-night-800: #383446; --sg-night-750: #4d485e; --sg-night-700: #6d6783;
+  --sg-haze: #dcd8e4; --sg-smoke: #aeaabc; --sg-vice-magenta: #ff94c4; --sg-coral: #ff94c4; --sg-tangerine: #ff94c4; --sg-flamingo: #ffb8d8;
+  --vv-on-fg: #221f2e; --vv-pop-ink: #221f2e;
+  --vc-up: #97f0af; --vc-down: #ff7a7a; --vc-new: #ffe14a; --vc-rest: #94938e;
+  --vc-plum: linear-gradient(97deg, #35203f 12%, #5b2f66 58%, #83407f);
+  /* the game's shares of the screen, with a floor in rem for small laptops and the text-size setting */
+  --vc-row: clamp(2.75rem, 5.4svh, 3.6rem); --vc-tab-h: clamp(2.1rem, 3.6svh, 2.6rem); --vc-ring: 3px; --vc-gap: 4px; --vc-slant: -8deg; --vc-track: .02em;
+  --vc-fs-title: clamp(1.9rem, 2.35vw, 3rem); --vc-fs-ask: clamp(2.3rem, 3.05vw, 3.75rem); --vc-fs-row: clamp(1.0625rem, 1.2vw, 1.5rem); --vc-fs-tab: clamp(1.1rem, 1.4vw, 1.6rem); --vc-fs-cash: clamp(1.25rem, 1.55vw, 1.9rem);
+  /* time: a tap, the bar, something leaving, a tab, something arriving, a sheet */
+  --vc-t-tap: 90ms; --vc-t-bar: 120ms; --vc-t-out: 140ms; --vc-t-tab: 160ms; --vc-t-in: 220ms; --vc-t-sheet: 260ms; --vc-t-scene: 640ms; --vc-shift: 1rem;
+  --vc-snap: cubic-bezier(.22, 1, .36, 1);
+}
+:root {
+  --vc-ink: var(--vm-shade, var(--sg-bg)); --vc-hair: linear-gradient(90deg, var(--sg-line-2) 70%, transparent);
+  --vc-i95: color-mix(in srgb, var(--vc-ink) 95%, transparent); --vc-i85: color-mix(in srgb, var(--vc-ink) 85%, transparent); --vc-i60: color-mix(in srgb, var(--vc-ink) 60%, transparent); --vc-i0: color-mix(in srgb, var(--vc-ink) 0%, transparent);
+  --vc-bar: linear-gradient(90deg, var(--vv-on-bg) 60%, color-mix(in srgb, var(--vv-on-bg) 78%, transparent) 78%, color-mix(in srgb, var(--vv-on-bg) 34%, transparent));
+}
+@supports (transition-timing-function: linear(0, 1)) { :root { --vc-snap: linear(0, .059, .19, .342, .49, .619, .725, .809, .871, .917, .949, .97, .984, .993, 1); } }
+:root:is([data-theme="light"], [data-cv="high-contrast"]) { --vc-plum: linear-gradient(var(--sg-bg), var(--sg-bg)); }
+/* letters the narrow capitals don't have: Russian comes from its own file, Vietnamese words stay in one face */
+:root:lang(ru) { --vc-text: "Onest SG", system-ui, sans-serif; --sg-display-scale: .92; }
+:root:lang(vi) { --vc-head: "VC Head VI", "Segoe UI", system-ui, sans-serif; --vc-text: "Segoe UI", system-ui, Arial, sans-serif; --vc-cover: var(--vc-head); --sg-font-display: var(--vc-head); --sg-font-text: var(--vc-text); }
+:root:is(:lang(ar), :lang(ja), :lang(ko), :lang(zh)) { --vc-head: "VC Fig", var(--sg-font-display); --vc-text: var(--sg-font-text); --vc-cover: var(--sg-font-display); --vc-track: 0; }
+[dir="rtl"] { --vc-slant: 8deg; --vc-hair: linear-gradient(270deg, var(--sg-line-2) 70%, transparent);
+  --vc-bar: linear-gradient(270deg, var(--vv-on-bg) 60%, color-mix(in srgb, var(--vv-on-bg) 78%, transparent) 78%, color-mix(in srgb, var(--vv-on-bg) 34%, transparent)); }
+@media (pointer: coarse), (max-width: 899.98px) { :root { --vc-row: 3.25rem; --vc-tab-h: 2.75rem; } }
+@media (prefers-reduced-motion: reduce) { :root { --vc-t-bar: 1ms; --vc-t-tab: 1ms; --vc-t-out: 1ms; --vc-t-in: 1ms; --vc-t-sheet: 1ms; --vc-t-scene: 1ms; --vc-shift: 0px; } }
+
+/* a name with the pink line that fades out under it, as over everything the game asks */
+.vc-name { width: fit-content; max-width: 100%; margin: 0; padding: 0 3rem .5rem 0; padding-inline: 0 3rem; background: linear-gradient(90deg, var(--sg-coral) 45%, transparent) 0 100% / 100% 2px no-repeat; font: 400 var(--vc-fs-ask)/.98 var(--vc-head); letter-spacing: var(--vc-track); text-transform: uppercase; }
+.vc-cash { font-family: var(--vc-cash); font-weight: 400; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+@keyframes vc-up { from { transform: translateY(100%); } }
+@keyframes vc-in { from { opacity: 0; transform: translateY(var(--vc-shift)); } }

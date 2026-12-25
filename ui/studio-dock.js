@@ -1,33 +1,22 @@
-// EXTRAS (Vice Versa only, not part of Save Garage by NotHGM): the Edit car panel's own layout.
-// The lists are still the Car Editor
-// Studio's own: studio-edit.js copies them into the panel's frame and passes every press on to the editor. This file only
-// lays them out again:
-//   - five tabs (Paint, Wheels, Body, Lights, Tune) over the editor's twelve sections, with Randomize, Presets, Merge
-//     and the 3D viewer's settings as tools beside them;
-//   - each fitment row (rim size, offset, tyre width, camber...) as one slider instead of up to forty chips;
-//   - a part list opens in place, under its row, with ◀ ▶ to step through it (no page of its own, no Back). Rims are a
-//     grid of pictures drawn from each rim's own 3D file (studio-rimpics.js). Sliders only where they
-//     make sense (a size), not for swapping the whole rim, and real previews like the game's, not drawings;
-//   - the sections of a tab fold, and the ones used most come first.
+// EXTRAS (Vice Versa only, not part of Save Garage by NotHGM): THE CAR EDITOR'S LIST OF PARTS.
+// The lists are still the Car Editor Studio's own: studio-edit.js copies them into the page's frame and passes every
+// press on to the editor. This file only lays them out again:
+//   - the editor's twelve sections as slanted tabs across the top (Paint, Wheels, Body, Lights, Tune, Factory, More);
+//   - a tab's parts as rows on a dark edge, a white bar on the one chosen, its sections in the order used most;
+//   - each fitment row (rim size, offset, tire width, camber...) as one slider instead of up to forty chips;
+//   - a press on a part opens it as a block at the bottom left (studio-part.js): its options as square tiles;
+//   - Experimental as one switch under the list.
 // A pick goes through a button of the editor itself (the same data-act and data-* its own option buttons carry), so it
 // is the same edit, with the same undo step. Everything this file adds to the copy carries data-vv: the copy
 // and the editor are paired element by element (studio-edit.js), and those are left out of the pairing.
 
-import {rimPic} from './studio-rimpics.js';
 import {kindOf} from './studio-preview.js';
+import {initPart, numIn, familyOf} from './studio-part.js';
+import {initCard} from './studio-card.js';
+export {numIn};
 
 const svg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ICONS = {
-  paint: svg('<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 1.6-2.1-.5-1.3.4-2.4 1.8-2.4H18a3 3 0 0 0 3-3c0-5-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.2" r="1.1" fill="currentColor"/><circle cx="15" cy="7.8" r="1.1" fill="currentColor"/>'),
-  wheels: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>'),
-  facTab: svg('<path d="M3 20V10l5 3V10l5 3V6h3l1 7h4v7z"/><path d="M7 17h2M12 17h2M17 17h1"/>'),
-  body: svg('<path d="M3 15v-3l2.5-5h9l4 5H21v3"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/><path d="M9 16h6"/>'),
-  lights: svg('<path d="M14 6a6 6 0 0 1 0 12h-2V6z"/><path d="M3 8l6 1M3 12h6M3 16l6-1"/>'),
-  tune: svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
-  discover: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="16" cy="16" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="16" cy="8" r="1.2" fill="currentColor"/><circle cx="8" cy="16" r="1.2" fill="currentColor"/>'),
-  presets: svg('<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.8 6.6 19.6l1.1-6-4.5-4.2 6.1-.8z"/>'),
-  merge: svg('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5V14a4 4 0 0 0 4 4h5.5M18 15.5V10a4 4 0 0 0-4-4H8.5"/>'),
-  view: svg('<path d="M12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/>'),
   lowered: svg('<path d="M3 13h18"/><path d="M5 13l2-4h10l2 4"/><circle cx="7.5" cy="16" r="2"/><circle cx="16.5" cy="16" r="2"/><path d="M12 3v4m-2-2 2 2 2-2"/>'),
   stance: svg('<path d="M3 12h18"/><path d="M5 12l2-4h10l2 4"/><path d="m5 14 1.5 5M19 14l-1.5 5"/><path d="M3 21h18"/>'),
   slammed: svg('<path d="M3 15h18"/><path d="M5 15l2-3h10l2 3"/><path d="m5 16 1 3M19 16l-1 3"/><path d="M3 20h18"/><path d="M12 3v6m-2.5-2.5L12 9l2.5-2.5"/>'),
@@ -39,18 +28,19 @@ export const ICONS = {
   next: svg('<path d="m9 5 7 7-7 7"/>'),
 };
 
-// the editor's twelve sections, as five tabs and four tools. A tab with more than one section shows them as pills
+// the editor's twelve sections, as tabs. A tab with more than one section shows them as words under its title
+const EDITOR = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-car-editor');
 export const TABS = [
   {k: 'paint', label: 'Paint', cats: [['paint', 'Paint']]},
   {k: 'wheels', label: 'Wheels', cats: [['wheels', 'Wheels']]},
   {k: 'body', label: 'Body', cats: [['body', 'Body'], ['interior', 'Interior'], ['plate', 'Plate']]},
-  {k: 'lights', label: 'Lights', cats: [['lights', 'Lights & windows']]},
-  {k: 'tune', label: 'Tune', cats: [['car', 'Handling'], ['more', 'Engine & more']]},
+  {k: 'lights', label: 'Lights', cats: [['lights', 'Lights and glass']]},
+  {k: 'tune', label: 'Tune', cats: [['car', 'Handling'], ['more', 'Engine']]},
   // Vice Versa's own: the parts the game fits in its factory builds, and wear (ui/extras-factory.js, drawn by this page)
   {k: 'factory', label: 'Factory', icon: 'facTab', cats: []},
+  // random parts and favourites, looks in one go, parts of other cars; the simple 3D view's settings where that is in use
+  {k: 'extra', label: 'More', cats: [['discover', 'Randomize'], ['presets', 'Presets'], ['merge', 'Merge'], ...(EDITOR ? [] : [['view', '3D view']])]},
 ];
-export const TOOLS = [['discover', 'Randomize', 'Random parts and your favourites'], ['presets', 'Presets', 'Looks to put on in one go'],
-  ['merge', 'Merge', 'Parts from other cars'], ['view', '3D view', 'The 3D viewer’s settings']];
 const tabOf = cat => TABS.find(t => t.cats.some(([c]) => c === cat)) || null;
 // FACTORY PARTS IN THE STUDIO: the Factory tab shows
 // ui/extras-factory.js's panel for the car the editor has open, in place of the copy of the editor's lists.
@@ -80,14 +70,6 @@ export const STANCE = [
   {k: 'donk', label: 'Donk', tip: 'Sky high on the biggest rims', set: [['ride', 'max'], ['rim', 'max'], ['size', 'max']]},
   {k: 'factory', label: 'Factory', tip: 'Ride height and wheels back to how the car came', set: [['ride', 'factory'], ['rideF', 'factory'], ['rideR', 'factory'], ['camber', 'factory'], ['spacing', 'factory'], ['size', 'factory'], ['width', 'factory'], ['rim', 'factory']]},
 ];
-// a number in an option's words: "Lower 0.05" -> -0.05, "Raise 0.10 (Air suspension)" -> 0.1, "Camber -4.5°" -> -4.5
-export const numIn = t => {
-  t = String(t || '').replace(/\u2212/g, '-');
-  const lr = /\b(lower|raise)\s+([\d.]+)/i.exec(t);
-  if (lr) return (/^l/i.test(lr[1]) ? -1 : 1) * Number(lr[2]);
-  const m = /([+-]?\d+(?:\.\d+)?)/.exec(t.replace(/^[^:]*:\s*/, ''));
-  return m ? Number(m[1]) : null;
-};
 // which option of a list a wanted value is: [{t, on}] -> index or -1
 export function choose(opts, want) {
   if (want === 'factory') return opts.findIndex(o => /^factory\b/i.test(o.t));
@@ -101,8 +83,9 @@ export function choose(opts, want) {
 // the order the sections of a tab come in (the rest after them, as the editor has them), and the ones folded at first
 const FIRST = {wheels: ['Rims', 'Fitment', 'Tyres', 'Colour', 'Brakes', 'Details'], paint: ['Body paint', 'Liveries', 'Respray', 'Doors'],
   lights: ['Headlight bulbs', 'Lamp tint', 'Window tint', 'Neon'], car: ['Handling from other cars', 'Bulletproof']};
-const SHUT = /^(Fitment from other cars|Details|Hidden lists of the game|Badges|Stickers|Wear|Bay|Engine|Extra|Wipers|Materials|Textile|Props)$/i;
-const RIM_CAT = '1606258253';      // the game's rim list (app.js: the rim models, rim_<word>.glb)
+const ABOUT = 'About this car';
+const GLASS = ['#9db4bf', '#66757d', '#3a454b', '#1b2125', '#07090a'];      // the five window tints, as glass looks through them
+const SHUT = /^(About this car|Fitment from other cars|Details|Hidden lists of the game|Badges|Stickers|Wear|Bay|Engine|Extra|Wipers|Materials|Textile|Props)$/i;
 const SAVE = 'vv-dock';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -116,9 +99,9 @@ export function initDock(ctx) {
   const {$} = ctx;
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(SAVE) || '{}') || {}; } catch { saved = {}; }
   const fold = saved.fold || {};
-  let sheetKey = '';      // the part whose list is open on its sheet (this visit only)
   const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify({fold})); } catch { /* private window */ } };
   const lists = new Map();      // an opened list, read from the editor: by row and what the row shows now
+  let rowAt = '';               // the row the white bar is on, by its key
   let catNow = '', carNow = '';
 
   // ---- the dock's head: tabs, pills, tools, the car's name and counts ----
@@ -127,24 +110,44 @@ export function initDock(ctx) {
     const b = ctx.B()?.panel()?.querySelector(`[data-act="st-cat"][data-cat="${cat}"]`);
     if (!b) return;
     if (facOn) fac(false);
-    // a list or a search that is open over the section is closed first, as Back would
+    // a part, a list or a search that is open over the section is closed first, as Back would
+    part.close();
     const p = ctx.B().panel();
-    p.querySelector('[data-act="st-chclose"],[data-act="st-close-list"]')?.click();
+    shut(p);
     if (p.querySelector('.st-gsearch.is-on')) { const q = p.querySelector('#st-gq'); if (q) { q.value = ''; q.dispatchEvent(new (ctx.op().Event)('input', {bubbles: true})); } }
     const was = p.querySelector('.st-rail-b.is-on')?.dataset.cat;
+    if (was !== cat) { doc?.activeElement?.blur?.(); if (root) root.scrollTop = 0; }            // the new list starts at its top
     if (was !== cat) { $('vd-wait').hidden = false; clearTimeout(waitT); waitT = setTimeout(() => { $('vd-wait').hidden = true; }, 8000); }
     ctx.B().panel().querySelector(`[data-act="st-cat"][data-cat="${cat}"]`)?.click();
     ctx.changed();
     sync();
   }
+  // the list the editor has open, closed with its own Back button
+  function shut(p) { p?.querySelector('.st-ph .st-back[data-act]:not([data-act="st-gclose"])')?.click(); }
+  const seen = {};              // the section a tab was last on (this visit)
+  function tab(k) {
+    const t = TABS.find(x => x.k === k);
+    if (!t) return;
+    if (k === 'factory') { part.close(); fac(true); return; }
+    press(t.cats.some(([c]) => c === seen[k]) ? seen[k] : t.cats[0][0]);
+  }
+  // the tab before or after this one (Q and E, a pad's shoulder buttons)
+  function turn(d) { const ks = TABS.map(t => t.k), i = ks.indexOf(facOn ? 'factory' : tabOf(catNow)?.k); tab(ks[(i + d + ks.length) % ks.length]); }
   function build() {
-    $('vd-tabs').innerHTML = TABS.map(t => `<button type="button" class="vd-tab" data-tab="${t.k}" aria-pressed="false">${ICONS[t.icon || t.k]}<span>${t.label}</span></button>`).join('');
-    $('vd-tools').innerHTML = TOOLS.map(([k, label, tip]) => `<button type="button" class="vd-tool" data-cat="${k}" aria-pressed="false" title="${esc(tip)}">${ICONS[k]}<span>${label}</span></button>`).join('');
-    $('vd-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; const t = TABS.find(x => x.k === b.dataset.tab);
-      if (t.k === 'factory') { fac(true); return; }
-      const last = saved['tab-' + t.k]; press(t.cats.some(([c]) => c === last) ? last : t.cats[0][0]); });
-    $('vd-tools').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) press(b.dataset.cat); });
-    $('vd-subs').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; const t = tabOf(b.dataset.cat); saved['tab-' + t.k] = b.dataset.cat; press(b.dataset.cat); });
+    $('vd-tabs').innerHTML = TABS.map(t => `<button type="button" class="vd-tab" data-tab="${t.k}" aria-pressed="false"><span>${t.label}</span><i class="vd-dot" hidden></i></button>`).join('');
+    $('vd-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
+    $('vd-subs').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) press(b.dataset.cat); });
+    $('vd-find').addEventListener('click', () => search(!finding));
+  }
+  // SEARCH EVERY PART OF EVERY CAR: the editor's own box over the list, asked for with the glass beside the title
+  let finding = false;
+  function search(on) {
+    finding = on;
+    $('vd-find').setAttribute('aria-pressed', String(on));
+    doc?.body.classList.toggle('vv-find', on);
+    const q = root?.querySelector('#st-gq');
+    if (on) { if (facOn) fac(false); q?.focus(); }
+    else if (q?.value) { q.value = ''; const src = ctx.twin(q); if (src) { src.value = ''; src.dispatchEvent(new (ctx.op().Event)('input', {bubbles: true})); ctx.changed(); } }
   }
   build();
 
@@ -184,7 +187,7 @@ export function initDock(ctx) {
   const P = () => ctx.B()?.panel();
   async function toCat(cat) {
     if (P()?.querySelector('.st-rail-b.is-on')?.dataset.cat === cat) return;
-    P()?.querySelector('[data-act="st-chclose"],[data-act="st-close-list"]')?.click();
+    shut(P());
     P()?.querySelector(`[data-act="st-cat"][data-cat="${cat}"]`)?.click();
     await idle();
   }
@@ -203,7 +206,7 @@ export function initDock(ctx) {
         if (i >= 0 && opts[i].on) out = 'same';
         else if (i >= 0 && !opts[i].b.disabled) { opts[i].b.click(); out = 'set'; await idle(); }
       }
-      P()?.querySelector('[data-act="st-chclose"],[data-act="st-close-list"]')?.click();
+      shut(P());
       await idle();
       return out;
     }
@@ -244,50 +247,64 @@ export function initDock(ctx) {
       ctx.changed(); sync();
     }
   }
-  $('vd-quick').innerHTML = `<span class="vd-quick-h">Stance</span><div class="vd-looks">${STANCE.map(l => `<button type="button" class="vd-look" data-look="${l.k}" title="${esc(l.tip)}">${ICONS[l.k]}<span>${l.label}</span></button>`).join('')}</div>`;
+  $('vd-quick').innerHTML = `<div class="vd-looks">${STANCE.map(l => `<button type="button" class="vd-look" data-look="${l.k}" title="${esc(l.tip)}">${ICONS[l.k]}<span>${l.label}</span></button>`).join('')}</div>`;
   $('vd-quick').addEventListener('click', e => { const b = e.target.closest('[data-look]'); if (b) stance(b.dataset.look); });
-  // EXPERIMENTAL, AS A SWITCH: one line here, and the switch is the Garage tab's own (#ga-exp)
-  $('vd-exp').innerHTML = `<span><b>Experimental is off.</b> Most parts are only tried on in 3D, not saved.</span><button type="button" class="vd-exp-b">Turn on</button>`;
-  $('vd-exp').querySelector('button').addEventListener('click', async () => {
+  // EXPERIMENTAL, AS ONE SWITCH under the list: the switch is the Garage tab's own (#ga-exp), pressed there
+  $('vd-exp').addEventListener('click', async () => {
     const op = ctx.op(); let sw = op?.document.querySelector('input#ga-exp, input[data-ga-exp]');
-    if (!sw) { await toCat('car'); sw = P()?.querySelector('input[data-ga-exp]'); }
-    if (sw && !sw.checked) { sw.click(); await idle(); }
+    if (!sw) { const back = catNow; await toCat('car'); sw = P()?.querySelector('input[data-ga-exp]'); if (back) setTimeout(() => toCat(back), 0); }
+    if (sw) { $('vd-exp').setAttribute('aria-checked', String(!sw.checked)); sw.click(); lists.clear(); await idle(); }
     ctx.changed(); sync();
   });
+  const expOn = () => { const p = P(), sw = ctx.op()?.document.querySelector('input#ga-exp, input[data-ga-exp]'); return sw ? sw.checked : p ? !p.querySelector('.st-nudge') : null; };
   function sync() {
     const p = ctx.B()?.panel(), top = ctx.B()?.top?.();
     if (!p) return;
     const cat = p.querySelector('.st-rail-b.is-on')?.dataset.cat || '';
-    if (cat !== catNow) { catNow = cat; sheetKey = ''; }
+    if (cat && cat !== catNow) { catNow = cat; rowAt = ''; if (finding) search(false); }
     const t = tabOf(cat), dots = {};
     for (const b of p.querySelectorAll('.st-rail-b')) dots[b.dataset.cat] = parseInt(txt(b.querySelector('.st-dot')), 10) || 0;
     for (const b of $('vd-tabs').children) {
-      const on = facOn ? b.dataset.tab === 'factory' : t?.k === b.dataset.tab;
-      b.setAttribute('aria-pressed', String(on)); b.classList.toggle('is-on', on);
+      const on = facOn ? b.dataset.tab === 'factory' : t?.k === b.dataset.tab, me = TABS.find(x => x.k === b.dataset.tab);
+      b.setAttribute('aria-pressed', String(on));
+      if (on && !b.classList.contains('is-on')) b.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+      b.classList.toggle('is-on', on);
+      b.querySelector('.vd-dot').hidden = !me.cats.some(([c]) => dots[c]);
     }
-    for (const b of $('vd-tools').children) { const on = b.dataset.cat === cat; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('is-on', on); }
+    if (t) seen[t.k] = cat;
     const subs = !facOn && t && t.cats.length > 1 ? t.cats : null;
     $('vd-subs').hidden = !subs;
     if (subs) $('vd-subs').innerHTML = subs.map(([c, l]) => `<button type="button" class="vd-sub${c === cat ? ' is-on' : ''}" data-cat="${c}" aria-pressed="${c === cat}">${esc(l)}${dots[c] ? `<b>${dots[c]}</b>` : ''}</button>`).join('');
-    if (t) saved['tab-' + t.k] = cat;
-    // the car and its counts
-    const name = txt(top?.querySelector('.st-title b')), where = txt(top?.querySelector('.st-kicker'));
+    const name = txt(top?.querySelector('.st-title b')), where = txt(top?.querySelector('.st-kicker')), other = name !== carNow;
+    if (other) { lists.clear(); part.close(); rowAt = ''; }
     carNow = name;
-    const pills = [...(top?.querySelectorAll('.st-pill') || [])].map(x => txt(x));
-    const cnt = [...(top?.querySelectorAll('.st-count b') || [])].map(x => txt(x));
-    $('vd-where').textContent = where;
-    $('vd-where').hidden = !where;
-    $('vd-stats').innerHTML = top ? [
-      [cnt[0] || '0', 'changes', +(cnt[0] || 0) > 0 ? 'is-hot' : ''],
-      [cnt[1] || '0', cnt[1] === '1' ? 'car edited' : 'cars edited', ''],
-      [pills.some(x => /high quality/i.test(x)) ? 'HQ' : 'Std', pills.some(x => /high quality/i.test(x)) ? 'high-quality 3D' : 'Save Garage 3D', ''],
-    ].map(([v, k, c]) => `<span class="vd-stat ${c}"><b>${esc(v)}</b><small>${esc(k)}</small></span>`).join('') : '';
-    const ro = pills.find(x => /shown only|try it on/i.test(x));
-    $('vd-ro').textContent = ro || ''; $('vd-ro').hidden = !ro;
-    $('vd-exp').hidden = !p.querySelector('.st-nudge');
+    $('vd-h').textContent = doc?.body.classList.contains('vv-cars') ? 'Your cars' : facOn ? 'Factory' : t?.label || '';
+    // which car it is, where it stands, and whether it is only tried on: the card at the bottom right
+    $('vd-where').textContent = where; $('vd-where').hidden = !where;
+    const ro = [...(top?.querySelectorAll('.st-pill') || [])].map(x => txt(x)).find(x => /shown only|try it on/i.test(x));
+    $('vd-ro').textContent = ro ? 'Only tried on: this car is not in a garage of the save' : ''; $('vd-ro').hidden = !ro;
+    const ex = expOn();
+    $('vd-exp').hidden = ex === null || !!ro; $('vd-exp').setAttribute('aria-checked', String(!!ex));
     $('vd-quick').hidden = facOn || t?.k !== 'wheels';
+    card.draw(); hints();
     if (facOn && carNow !== facCar) { facCar = carNow; facDraw(); }
+    count();
   }
+  // "3 / 12" under the list: where the white bar is
+  function count() {
+    const rs = facOn || !root ? [] : rowsNow(), i = rs.findIndex(r => r.classList.contains('vv-at'));
+    $('vd-n').textContent = rs.length > 1 ? `${i + 1 || 1} / ${rs.length}` : '';
+  }
+
+  // THE CAR'S CARD and THE OPEN PART (studio-card.js, studio-part.js)
+  const card = initCard({$, B: ctx.B, op: ctx.op});
+  const hex = w => (w ? (Number(w) >>> 0).toString(16).padStart(8, '0') : '');
+  const FROM = {'part-rear': [-1, 0.62, 0.72], 'part-front': [-1, 0.5, -0.72], 'wheel-rear': [-1, 0.2, 0.4], 'part-sill': [-1, 0.3, -0.42], 'part-side': [-1, 0.24, -0.3], 'part-roof': [-0.7, 0.85, -0.9], 'part-engine': [-0.45, 0.9, -0.8], inside: [0.5, 0.6, 0.9]};
+  const part = initPart({$, preview: ctx.preview, effect: l => card.effect(l), look: p => ctx.look?.(p), closed: () => { ctx.look?.(null); hints(); focusRow(); },
+    price: a => { const C = ctx.op()?.SGExtrasCar, w = a.p || (a.w ? (Number(a.w) >>> 0).toString(16).padStart(8, '0') : ''); return w && C?.price ? C.price(w) : undefined; },
+    pick: o => pick(o), exp: expOn, flip: () => $('vd-exp').click(),
+    // the 3D files of an option, and where its picture is taken from (x: the car's right, y: up, z: its back)
+    pic: (a, shot) => { const b = ctx.B(), f = b?.partFiles?.(a.slot || hex(a.cat), a.p || hex(a.w)); return f ? {...f, bytes: b.partBytes, from: FROM[shot]} : null; }});
 
   // ---- the copy of the lists, laid out again after every redraw ----
   let doc = null, root = null;
@@ -297,17 +314,81 @@ export function initDock(ctx) {
     if (!root) return;
     const q = root.querySelector('#st-gq');
     if (q) q.placeholder = 'Search every part of every car';
+    if (q?.value) finding = true;
+    doc.body.classList.toggle('vv-find', finding);
     const list = root.querySelector(':scope > .st-list:not([role])');
-    if (list) { sections(list); rows(list); }
+    if (list) { choices(list); sections(list); rows(list); }
     for (const f of root.querySelectorAll('.st-fit')) fitSlider(f);
-    if (!doc.vvEsc) { doc.vvEsc = true; doc.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetKey) { sheetKey = ''; redo(); } }); }
+    if (!doc.vvKeys) {
+      doc.vvKeys = true;
+      doc.addEventListener('keydown', keys);
+      doc.addEventListener('focusin', e => { const x = e.target.closest?.('.vv-row'); if (x && !x.classList.contains('vv-at')) mark(x); });   // the bar goes where the Tab key is
+      // the white bar goes where the pointer is
+      doc.addEventListener('pointermove', e => { const x = e.pointerType !== 'touch' && e.target.closest?.('.vv-row'); if (x && !x.classList.contains('vv-at')) mark(x); });
+    }
     const lb = root.querySelector(':scope > .st-list[role="listbox"]');
     if (lb) stepper(root.querySelector(':scope > .st-ph'), [...lb.querySelectorAll(':scope > .st-opt')], lb);
+    count();
+    fresh();
+  }
+  // the open part, after the editor has drawn its answer
+  function fresh() {
+    if (!part.key) return;
+    const row = root.querySelector(`.st-row[data-vv-key="${CSS.escape(part.key)}"]`);
+    if (!row) { if (!root.querySelector('.st-ph')) part.close(); return; }
+    if (ctx.B()?.state?.()?.busy) return;
+    const p = partOf(row);
+    if (p) part.update(p);
+  }
+
+  // A SET OF BUTTONS the editor draws side by side (the colours of a car whose paint the save doesn't tell, the paint
+  // finishes): one row like the others, and its buttons are the options of the part it opens
+  function choices(list) {
+    let h = null, set = null;
+    const sets = [];
+    for (const n of [...list.children]) {
+      if (n.hasAttribute('data-vv')) continue;
+      if (n.matches('h4.st-gh')) { h = n; set = null; continue; }
+      const bs = h && n.matches('.st-sw, .st-chips[role="radiogroup"]') || h && n.matches('.st-chips') && n.querySelector('[data-act="ge-tint"]') ? [...n.querySelectorAll('button[data-act]')] : [];
+      if (!set && h) sets.push(set = {h, all: [], bs: []});
+      if (set) { set.all.push(n); set.bs.push(...bs); }
+    }
+    for (const s of sets) {
+      if (s.bs.length < 4) continue;
+      const sw = b => (b.getAttribute('style') || '').match(/--sw:\s*(#[0-9a-f]{3,8})/i)?.[1] || '', isOn = b => b.matches('.is-on, [aria-checked="true"], [aria-pressed="true"]');
+      const attrs = b => Object.fromEntries(Object.entries(b.dataset).filter(([n]) => !/^vv/.test(n)));
+      const colour = !!sw(s.bs[0]), only = /^ge-(paint|tint)$/.test(s.bs[0].dataset.act), on = s.bs.find(isOn), back = s.all.flatMap(n => [...n.querySelectorAll('.st-note [data-act], p [data-act]')]).find(b => !s.bs.includes(b));
+      // no Reset button, but a finish is on and the save names none: it was picked here
+      const mine = back || (on && on.dataset.act === 'ge-finish' && !s.all.some(n => n.matches('.st-note') && n.querySelector('b[data-no-i18n]')));
+      const name = b => (sw(b) && /^#|colou?r #/i.test(b.title || b.getAttribute('aria-label') || '#') ? familyOf(sw(b)) : txt(b) || b.getAttribute('aria-label') || b.title);
+      const row = doc.createElement('button');
+      row.type = 'button'; row.className = 'st-row vv-own' + (mine ? ' is-changed' : ''); row.setAttribute('data-vv', '');
+      row.dataset.vvKey = catNow + '|own|' + headOf(s.h);
+      row.innerHTML = '<span class="st-row-n"><span class="st-row-t"></span></span><span class="st-row-v"></span>';
+      row.querySelector('.st-row-t').textContent = colour ? 'Colour' : /finish/i.test(headOf(s.h)) ? 'Finish' : headOf(s.h);
+      row.querySelector('.st-row-v').textContent = on ? name(on) : 'Factory';
+      if (on && colour) { const c = doc.createElement('span'); c.className = 'st-swd'; c.style.setProperty('--sw', sw(on)); row.querySelector('.st-row-v').prepend(c); }
+      row.vvOwn = {title: headOf(s.h), only, reset: back ? {attrs: attrs(back), label: ''} : null, opts: s.bs.map(b => ({attrs: attrs(b), label: name(b), on: isOn(b), sw: sw(b) || (b.dataset.act === 'ge-tint' ? GLASS[b.dataset.tint] || '' : ''), sub: colour ? '' : b.title || '', fac: false, lack: false, disabled: b.disabled}))};
+      s.h.after(row);
+      for (const n of s.all) n.classList.add('vv-hid', 'vv-as-row');
+      if (/finish/i.test(headOf(s.h)) && list.querySelector('h4.st-gh:not([hidden])') !== s.h) s.h.hidden = true;      // the finish belongs under Paint
+    }
   }
 
   // sections that fold, in the order that makes sense for the tab
   function sections(list) {
-    const kids = [...list.children].filter(n => !n.hasAttribute('data-vv'));
+    // TUNE: what the editor says about the car as such (its model, its count of changes) comes last, folded: the rows come first
+    if (catNow === 'car' && !list.querySelector(':scope > h4.vv-own')) {
+      const all = [...list.children], h4 = all.findIndex(n => n.matches('h4.st-gh')), head = h4 < 0 ? all : all.slice(0, h4), info = head.filter(n => !n.matches('.st-exp, .st-note, .st-row, .st-fit, [data-vv]'));
+      for (const n of head) if (n.matches('.st-exp')) n.classList.add('vv-gone');
+      if (info.length) {
+        const h = doc.createElement('h4');
+        h.className = 'st-gh vv-own'; h.setAttribute('data-vv', ''); h.textContent = ABOUT; h.vvOwn = info;
+        list.append(h);
+      }
+    }
+    const about = list.querySelector(':scope > h4.vv-own'), moved = new Set(about?.vvOwn || []);
+    const kids = [...list.children].filter(n => (!n.hasAttribute('data-vv') || n.vvOwn) && !moved.has(n)).concat([...moved]);
     const first = FIRST[catNow] || [];
     let cur = null, i = 0;
     const groups = [];
@@ -321,64 +402,79 @@ export function initDock(ctx) {
       const ord = g.h ? (at >= 0 ? at + 1 : 50 + i++) : 0;
       const key = catNow + '|' + g.name, shut = g.h ? (fold[key] ?? SHUT.test(g.name)) : false;
       if (g.h) { g.h.style.order = ord * 2; g.h.classList.add('vv-fold'); g.h.classList.toggle('vv-shut', shut); g.h.dataset.vvKey = key; g.h.setAttribute('aria-expanded', String(!shut)); }
-      for (const n of g.items) { n.style.order = ord * 2 + 1; n.classList.toggle('vv-hid', shut); }
+      // the name alone: what its badges say (Experimental, shown only) is said where a part is picked
+      if (g.h?.firstChild?.nodeType === 3 && g.h.firstChild.textContent.trim()) for (const c of g.h.children) c.classList.add('vv-hid');
+      for (const n of g.items) { n.style.order = ord * 2 + 1; n.classList.toggle('vv-hid', shut || n.classList.contains('vv-as-row')); }
     }
   }
 
-  // A PART'S LIST ON A SHEET OF ITS OWN. The parts of a tab are tiles now (what it is, what is on), and a tile opens its list on a sheet
-  // over the lists: the picture or colour of the one on, ◀ ▶, a slider where the list is a scale, search, and Back. One
-  // list at a time, always in sight; the tiles stay where they were underneath
+  // THE ROWS: every row that opens a list gets a key (the section and its name) and opens as a block of its own
+  // (studio-part.js). A paint layer's three cells (finish, colour, highlight) carry the layer's name
+  const OPENS = '[data-act="st-chopen"], [data-act="st-open"], [data-act="st-fit"], [data-act="st-hmv"], [data-act="st-light"], [data-act="st-hand"], [data-act="st-dec"]';
+  const nameOf = row => { const lay = row.closest('.st-lay'), t = txt(row.querySelector('.st-row-t') || row.querySelector('.st-row-n') || row.querySelector('small')).replace(/not shown in 3D$/, '').trim(); return lay ? txt(lay.querySelector('.st-lay-n')) + ', ' + t.toLowerCase() : t; };
   function rows(list) {
-    for (const row of list.querySelectorAll(':scope > .st-row[data-act="st-chopen"], :scope > .st-row[data-act="st-open"], :scope > .st-row[data-act="st-fit"], :scope > .st-row[data-act="st-hmv"]')) {
-      const key = catNow + '|' + txt(row.querySelector('.st-row-t') || row.querySelector('.st-row-n'));
-      row.dataset.vvKey = key;
-      row.classList.add('vv-tile');
-      const on = sheetKey === key && !row.disabled;
-      row.classList.toggle('vv-open', on);
-      row.setAttribute('aria-expanded', String(on));
-      if (!on) continue;
-      const data = listOf(row);
-      if (!data) { sheetKey = ''; continue; }
-      const sh = doc.createElement('div');
-      sh.setAttribute('data-vv', '');
-      sh.className = 'vv-sheet';
-      sh.setAttribute('role', 'dialog');
-      const tags = txt(row.querySelector('.st-row-tags'));
-      sh.innerHTML = `<div class="vv-sh-h"><button type="button" class="vv-back" aria-label="Back to the parts">${ICONS.prev}<span>Back</span></button><div class="vv-sh-t"><b>${esc(txt(row.querySelector('.st-row-t') || row.querySelector('.st-row-n')))}</b>${tags ? `<small>${esc(tags)}</small>` : ''}</div></div><div class="vv-sh-b"></div>`;
-      doc.body.append(sh);
-      sh.querySelector('.vv-back').addEventListener('click', () => { sheetKey = ''; redo(); });
-      drawList(sh.querySelector('.vv-sh-b'), data, row);
+    for (const row of list.querySelectorAll('.st-row')) {
+      row.classList.add('vv-row');
+      if (row.matches(OPENS) && !row.disabled) row.dataset.vvKey = catNow + '|' + nameOf(row);
+      const key = row.dataset.vvKey || txt(row); if (key === rowAt) row.classList.add('vv-at');
     }
+    if (!root.querySelector('.vv-at')) { const f = rowsNow()[0]; if (f) f.classList.add('vv-at'); }
+  }
+  // the rows in sight, in the order they stand (a section can be moved up: CSS order)
+  const rowsNow = () => [...(root?.querySelectorAll('.vv-row') || [])].filter(r => !r.disabled && r.getClientRects().length).map(r => [r.getBoundingClientRect(), r]).sort((a, b) => a[0].top - b[0].top || a[0].left - b[0].left).map(x => x[1]);
+  function mark(row) {
+    for (const x of root.querySelectorAll('.vv-at')) x.classList.remove('vv-at');
+    if (!row) return;
+    row.classList.add('vv-at'); rowAt = row.dataset.vvKey || txt(row);
+    count();
+  }
+  function focusRow() { const r = root?.querySelector('.vv-at'); if (r) { try { doc.defaultView.focus(); r.focus({preventScroll: true}); r.scrollIntoView({block: 'nearest'}); } catch { /* being drawn again */ } } }
+  function partOf(row) {
+    const data = listOf(row);
+    if (!data) return null;
+    const head = [...(row.closest('.st-list')?.querySelectorAll('h4.st-gh') || [])].filter(h => h.compareDocumentPosition(row) & 4).pop(), t = tabOf(catNow);
+    return {key: row.dataset.vvKey, title: nameOf(row), tab: t?.k || '', cat: catNow, group: (t?.cats.find(([c]) => c === catNow) || [0, t?.label])[1], section: head ? headOf(head) : '', now: txt(row.querySelector('.st-row-v')), changed: row.classList.contains('is-changed'), data};
+  }
+  function openRow(row) {
+    mark(row);
+    const p = partOf(row);
+    if (!p || !p.data.opts.length) return false;
+    part.open(p); hints();
+    return true;
   }
   // the options of a row, read from the editor: the row opens its list there and closes it again at once, so the editor
   // looks the same afterwards (it draws itself again twice; nothing is picked)
   function listOf(row) {
-    const k = carNow + '|' + row.dataset.vvKey + '|' + txt(row.querySelector('.st-row-v'));
+    if (row.vvOwn) return row.vvOwn;
+    const k = carNow + '|' + row.dataset.vvKey + '|' + txt(row.querySelector('.st-row-v')) + '|' + row.classList.contains('is-changed');
     if (lists.has(k)) return lists.get(k);
     const src = ctx.twin(row), P = () => ctx.B()?.panel();
     if (!src || !P()) return null;
     let data = null;
+    const sw = b => (b.getAttribute('style') || '').match(/--sw:\s*(#[0-9a-f]{3,8})/i)?.[1] || b.querySelector('.st-swd')?.getAttribute('style')?.match(/--sw:\s*(#[0-9a-f]{3,8})/i)?.[1] || '';
+    const attrsOf = b => Object.fromEntries(Object.entries(b.dataset).filter(([n]) => !/^vv/.test(n)));
     try {
       src.click();
       const lb = P().querySelector('.st-list[role="listbox"]');
       if (lb) {
-        const opts = [...lb.querySelectorAll('[data-act="st-chpick"], [data-act="st-pick"]')].filter(b => !b.closest('.st-fav'));
-        data = {title: txt(P().querySelector('.st-ph h3')), opts: opts.map(b => ({
-          attrs: Object.fromEntries(Object.entries(b.dataset).filter(([n]) => !/^vv/.test(n))),
+        const opts = [...lb.querySelectorAll('button[data-act]')].filter(b => !b.closest('.st-fav') && /pick|^st-mg-|^st-noop/.test(b.dataset.act) && b.dataset.act !== 'st-fav');
+        const back = P().querySelector('.st-was [data-act]');
+        data = {title: txt(P().querySelector('.st-ph h3')), reset: back ? {attrs: attrsOf(back), label: ''} : null, opts: opts.map(b => ({
+          attrs: attrsOf(b),
           label: txt(b.querySelector('.st-opt-n')) || b.getAttribute('aria-label') || b.title || '',
           on: b.classList.contains('is-on') || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true',
-          sw: (b.getAttribute('style') || '').match(/--sw:\s*(#[0-9a-f]{3,8})/i)?.[1] || b.querySelector('.st-swd')?.getAttribute('style')?.match(/--sw:\s*(#[0-9a-f]{3,8})/i)?.[1] || '',
+          sw: sw(b), sub: txt(b.querySelector('.st-hsub')),
           fac: [...b.querySelectorAll('.st-tag')].some(t => /factory/i.test(txt(t))),
-          lack: !!b.querySelector('.st-lack, .st-no3d'),
+          lack: !!b.querySelector('.st-lack, .st-no3d, .st-tag-no3d'),
           disabled: b.disabled,
         })).filter((o, i, a) => !o.sw || a.findIndex(x => x.attrs.w === o.attrs.w && x.attrs.p === o.attrs.p) === i)};
       }
     } catch (e) { console.error('Vice Studio dock', e); }
-    finally { P()?.querySelector('[data-act="st-chclose"],[data-act="st-close-list"]')?.click(); }
+    finally { shut(P()); }
     if (data) { lists.set(k, data); if (lists.size > 80) lists.delete(lists.keys().next().value); }
     return data;
   }
-  // a pick from a list opened in place: a button of the editor's own kind, pressed there
+  // a pick from an open part: a button of the editor's own kind, pressed there
   function pick(o) {
     const op = ctx.op(), P = ctx.B()?.panel();
     if (!op || !P || o.disabled) return;
@@ -390,85 +486,42 @@ export function initDock(ctx) {
     b.remove();
     ctx.picked();
   }
-  function drawList(box, data, row) {
-    const opts = data.opts, n = opts.length;
-    if (!n) { box.innerHTML = '<p class="vv-none">Nothing to pick here on this car.</p>'; return; }
-    let at = Math.max(0, opts.findIndex(o => o.on));
-    const swatch = opts.filter(o => o.sw).length >= Math.max(6, n * 0.6);
-    const rims = opts.some(o => o.attrs.cat === RIM_CAT) || /^rims?\b/i.test(data.title);
-    const head = `<div class="vv-step${rims ? ' vv-rims' : ''}">
-        <button type="button" class="vv-arr" data-d="-1" aria-label="Previous">${ICONS.prev}</button>
-        <div class="vv-cap">${rims ? `<span class="vv-rimpic is-big"><img alt="" hidden></span>` : ''}<b class="vv-nm"></b><small class="vv-of"></small></div>
-        <button type="button" class="vv-arr" data-d="1" aria-label="Next">${ICONS.next}</button>
-      </div>`;
-    const find = n > 24 ? `<label class="vv-find"><input type="search" placeholder="Search ${n.toLocaleString()} ${esc(data.title.toLowerCase())}…" autocomplete="off"></label>` : '';
-    const grid = rims
-      ? `<div class="vv-rimg">${opts.map((o, i) => `<button type="button" class="vv-rimc${o.on ? ' is-on' : ''}" data-i="${i}" aria-pressed="${o.on}"${o.disabled ? ' disabled' : ''} title="${esc(o.label)}"><span class="vv-rimpic"><img alt="" loading="lazy" hidden></span><span class="vv-rimn">${esc(o.label)}</span>${o.fac ? '<em>Factory</em>' : ''}${o.lack ? '<em class="is-dim">no 3D</em>' : ''}</button>`).join('')}</div>`
-      : swatch
-      ? `<div class="vv-balls">${opts.map((o, i) => `<button type="button" class="vv-ball${o.on ? ' is-on' : ''}" data-i="${i}" style="--c:${esc(o.sw || '#444')}" title="${esc(o.label)}" aria-label="${esc(o.label)}" aria-pressed="${o.on}"></button>`).join('')}</div>`
-      : `<div class="vv-opts${n > 10 ? ' is-long' : ''}">${opts.map((o, i) => `<button type="button" class="vv-opt${o.on ? ' is-on' : ''}" data-i="${i}" aria-pressed="${o.on}"${o.disabled ? ' disabled' : ''}><span>${esc(o.label)}</span>${o.fac ? '<em>Factory</em>' : ''}${o.lack ? '<em class="is-dim">no 3D</em>' : ''}</button>`).join('')}</div>`;
-    // A LIST THAT IS A SCALE (ride height Lower 0.30 … Raise 0.30, camber, spacing, sizes) gets a slider over its numbers:
-    // the car moves while it is dragged (studio-preview.js), the pick is made when it is let go
-    const unitOf = t => /\b(lower|raise)\s+[\d.]/i.test(t) ? 'm' : /°/.test(t) ? '°' : /\bcm\b/i.test(t) ? 'cm' : /\bmm\b/i.test(t) ? 'mm' : /%/.test(t) ? '%' : '';
-    const vals = rims || swatch ? [] : opts.map(o => (/^factory\b/i.test(o.label) ? null : numIn(o.label)));
-    let scale = null;
-    if (!rims && !swatch) {
-      const idx = opts.map((o, i) => i).filter(i => vals[i] != null).sort((a, b) => vals[a] - vals[b] || a - b);
-      const units = new Set(idx.map(i => unitOf(opts[i].label)));
-      if (idx.length >= 3 && idx.length >= n * 0.5 && units.size === 1) scale = {idx, u: [...units][0]};
-    }
-    const slide = scale ? `<div class="vv-scale"><input type="range" class="vv-range" min="0" max="${scale.idx.length - 1}" step="1" aria-label="Pick by sliding"><span class="vv-scale-l"><small>${esc(opts[scale.idx[0]].label)}</small><small>${esc(opts[scale.idx[scale.idx.length - 1]].label)}</small></span></div>` : '';
-    box.innerHTML = head + slide + find + grid;
-    const nm = box.querySelector('.vv-nm'), of = box.querySelector('.vv-of'), big = box.querySelector('.vv-rimpic.is-big img');
-    // nothing of the list on the car (its own factory part, which the list doesn't name): said so until one is picked
-    let none = !opts.some(o => o.on);
-    // what the row says is on, when the list names none of its options as on (a part the list doesn't hold): said so,
-    // not "Factory"
-    const rowNow = txt(row?.querySelector('.st-row-v'));
-    const show = i => {
-      nm.textContent = none ? (rowNow && !/^factory$/i.test(rowNow) ? rowNow : 'Factory') : opts[i].label;
-      of.textContent = none ? (rowNow && !/^factory$/i.test(rowNow) ? `on now · ${n} to pick from` : `as it came · ${n} to pick from`) : `${i + 1} / ${n}${opts[i].fac ? ' · factory' : ''}`;
-      if (big) picOf(big, none ? null : opts[i].attrs.w);
-      for (const b of box.querySelectorAll('[data-i].is-on')) { b.classList.remove('is-on'); b.setAttribute('aria-pressed', 'false'); }
-      const b = !none && box.querySelector(`[data-i="${i}"]`); if (b) { b.classList.add('is-on'); b.setAttribute('aria-pressed', 'true'); }
-    };
-    const range = box.querySelector('.vv-scale input');
-    const near = i => { const j = scale.idx.indexOf(i); if (j >= 0) return j; return scale.idx.reduce((b, x, jj) => (Math.abs(vals[x]) < Math.abs(vals[scale.idx[b]]) ? jj : b), 0); };
-    const paint = j => { if (!range) return; range.value = j; range.style.setProperty('--p', j / Math.max(1, scale.idx.length - 1) * 100 + '%'); };
-    const show0 = show;
-    const showS = i => { show0(i); if (range) paint(near(none ? -1 : i)); };
-    showS(at);
-    const go = i => { i = (i + n) % n; at = i; none = false; showS(i); if (!opts[i].on) { pick(opts[i]); } };
-    if (range) {
-      const kind = kindOf(data.title), k = {m: 1, cm: 0.01, mm: 0.001, '°': Math.PI / 180}[scale.u];
-      const onI = opts.findIndex(o => o.on), base = onI >= 0 && vals[onI] != null ? vals[onI] : 0;
-      const live = i => ctx.preview?.(kind && k ? {...kind, d: (vals[i] - base) * k} : null);
-      range.addEventListener('input', () => { const i = scale.idx[Number(range.value)]; paint(Number(range.value)); nm.textContent = opts[i].label; of.textContent = `${Number(range.value) + 1} / ${scale.idx.length}`; live(i); });
-      range.addEventListener('change', () => go(scale.idx[Number(range.value)]));
-    }
-    box.addEventListener('click', e => {
-      const a = e.target.closest('.vv-arr'); if (a) { go(at + Number(a.dataset.d)); return; }
-      const b = e.target.closest('[data-i]'); if (b) go(Number(b.dataset.i));
-    });
-        box.querySelector('.vv-find input')?.addEventListener('input', e => {
-      const q = e.target.value.trim().toLowerCase();
-      for (const b of box.querySelectorAll('[data-i]')) b.hidden = !!q && !opts[b.dataset.i].label.toLowerCase().includes(q);
-    });
-    // each rim's picture, drawn from its own 3D file when its card comes into sight (studio-rimpics.js)
-    if (rims) {
-      const IO = box.ownerDocument.defaultView.IntersectionObserver;
-      const io = new IO(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); picOf(e.target.querySelector('img'), opts[e.target.dataset.i].attrs.w); } }, {rootMargin: '200px 0px'});
-      for (const c of box.querySelectorAll('.vv-rimc')) io.observe(c);
-    }
-    // the picked one in sight
-    box.querySelector('.vv-rimg .is-on, .vv-opts .is-on, .vv-balls .is-on')?.scrollIntoView?.({block: 'nearest'});
+
+  // KEYS, the way a pad walks the game's menus: up and down the list, Enter opens, left and right along an open part's
+  // tiles, Esc goes one step back, Q and E turn the tabs. Typing in a box is left alone
+  function keys(e) {
+    const el = e.target, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName) && !/^(range|checkbox|radio|button)$/.test(el.type);
+    if (e.defaultPrevented || (typing && e.key !== 'Escape')) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) { const k = e.key.toLowerCase(); if (k === 'z' || k === 'y') { $(k === 'y' || e.shiftKey ? 'sn-redo' : 'sn-undo').click(); e.preventDefault(); } return; }
+    if (e.altKey || $('sn-edit').hidden || document.body.classList.contains('vc-shoot')) return;      // taking a picture: no menus to walk
+    const k = e.key, stop = () => e.preventDefault();
+    if (k === 'Escape') { if (back()) stop(); return; }
+    if (el?.type === 'range' && /^(Arrow|Home|End|Page)/.test(k)) return;
+    if (k === 'q' || k === 'Q') { turn(-1); stop(); return; }
+    if (k === 'e' || k === 'E') { turn(1); stop(); return; }
+    if (k === 'f' || k === 'F' || k === '/') { if (!part.key || !part.find()) { part.close(); search(true); } stop(); return; }
+    if (part.key) { if (k === 'ArrowRight' || k === 'ArrowDown') { part.step(1); stop(); } else if (k === 'ArrowLeft' || k === 'ArrowUp') { part.step(-1); stop(); } return; }
+    const rs = rowsNow(), i = Math.max(0, rs.findIndex(r => r.classList.contains('vv-at')));
+    if (!rs.length || facOn) return;
+    if (k === 'ArrowDown' || k === 'ArrowUp') { const r = rs[Math.min(rs.length - 1, Math.max(0, i + (k === 'ArrowDown' ? 1 : -1)))]; mark(r); focusRow(); stop(); }
+    else if (k === 'Enter' && !el?.closest?.('button, a')) { rs[i].click(); stop(); }
   }
-  function picOf(img, w) {
-    if (!img) return;
-    img.dataset.w = w ?? '';
-    if (w == null || w === '') { img.hidden = true; img.parentElement.classList.remove('is-wait'); return; }
-    img.parentElement.classList.add('is-wait');
-    rimPic(w).then(u => { if (img.dataset.w !== String(w)) return; img.parentElement.classList.remove('is-wait'); img.parentElement.classList.toggle('is-none', !u); if (u) { img.src = u; img.hidden = false; } else img.hidden = true; });
+  // one step back: an open part, a search, a list the editor opened, the list of cars -> true when there was one
+  function back() {
+    if (part.close()) return true;
+    if (finding) { search(false); return true; }
+    const b = P()?.querySelector('.st-ph .st-back[data-act]');
+    if (b) { b.click(); ctx.changed(); return true; }
+    return !!ctx.back?.();
+  }
+  document.addEventListener('keydown', keys);
+  // what the keys do right now, at the bottom right (only where there is a mouse and a keyboard: studio-menus.css)
+  let hinted = '', pad = false;
+  addEventListener('vc-pad', e => { pad = !!e.detail; hints(); });
+  function hints() {
+    const k = pad ? (part.key ? [['◄', '►', 'Choose'], ['A', 'Done'], ['B', 'Back']] : [['▲', '▼', 'Choose'], ['A', 'Open'], ['LB', 'RB', 'Tabs'], ['Y', 'Picture']]) : part.key ? [['←', '→', 'Choose'], ['Esc', 'Back']] : [['↑', '↓', 'Choose'], ['Enter', 'Open'], ['Q', 'E', 'Tabs'], ['F', 'Search']];
+    const h = k.map(x => `<span>${x.slice(0, -1).map(c => `<kbd>${c}</kbd>`).join('')}${x.at(-1)}</span>`).join('');
+    if (h !== hinted) $('vc-keys').innerHTML = hinted = h;
   }
 
   // a fitment row (rim size, offset, tyre width...) as a slider over its values
@@ -542,16 +595,15 @@ export function initDock(ctx) {
     if (!ph || opts.length < 3 || ph.querySelector('.vv-step')) return;
     const n = opts.length, lab = o => txt(o.querySelector('.st-opt-n')) || o.title || '';
     let at = Math.max(0, opts.findIndex(o => o.classList.contains('is-on')));
-    const rims = opts.some(o => o.dataset.cat === RIM_CAT);
     const w = doc.createElement('div');
     w.setAttribute('data-vv', '');
-    w.className = 'vv-step is-head' + (rims ? ' vv-rims' : '');
+    w.className = 'vv-step is-head';
     w.innerHTML = `<button type="button" class="vv-arr" data-d="-1" aria-label="Previous">${ICONS.prev}</button>
-      <div class="vv-cap">${rims ? '<span class="vv-rimpic is-big"><img alt="" hidden></span>' : ''}<b class="vv-nm"></b><small class="vv-of"></small></div>
+      <div class="vv-cap"><b class="vv-nm"></b><small class="vv-of"></small></div>
       <button type="button" class="vv-arr" data-d="1" aria-label="Next">${ICONS.next}</button>`;
     ph.append(w);
     const nm = w.querySelector('.vv-nm'), of = w.querySelector('.vv-of');
-    const show = i => { nm.textContent = lab(opts[i]); of.textContent = `${i + 1} / ${n}`; if (rims) picOf(w.querySelector('.vv-rimpic img'), opts[i].dataset.w); };
+    const show = i => { nm.textContent = lab(opts[i]); of.textContent = `${i + 1} / ${n}`; };
     show(at);
     const go = i => { i = (i + n) % n; at = i; show(i); if (!opts[i].classList.contains('is-on')) opts[i].click(); };
     w.addEventListener('click', e => { const a = e.target.closest('.vv-arr'); if (a) go(at + Number(a.dataset.d)); });
@@ -565,7 +617,7 @@ export function initDock(ctx) {
     };
     // the options that are a number (a list may end with ones that list no change): the slider runs over those
     const vals = opts.map(numOf), idx = opts.map((o, i) => i).filter(i => vals[i]), m = idx.length;
-    if (rims || m < 3 || m < n * 0.6 || new Set(idx.map(i => vals[i].u)).size !== 1) return;
+    if (m < 3 || m < n * 0.6 || new Set(idx.map(i => vals[i].u)).size !== 1) return;
     for (let j = 1; j < m; j++) if (vals[idx[j]].v < vals[idx[j - 1]].v) return;      // not in the order of their numbers
     const kind = kindOf(txt(ph.querySelector('h3')) || txt(ph)), on = opts.findIndex(o => o.classList.contains('is-on'));
     const near = i => { const j = idx.indexOf(i); return j >= 0 ? j : idx.reduce((b, x, jj) => (Math.abs(vals[x].v) < Math.abs(vals[idx[b]].v) ? jj : b), 0); };
@@ -591,13 +643,7 @@ export function initDock(ctx) {
       return true;
     }
     const row = e.target.closest?.('.st-row[data-vv-key]');
-    if (row && !e.target.closest('.st-fav')) {
-      const k = row.dataset.vvKey;
-      sheetKey = sheetKey === k ? '' : k;
-      keep();
-      redo();
-      return true;
-    }
+    if (row && !row.disabled && !e.target.closest('.st-fav')) return openRow(row);
     return false;
   }
   // lay the copy out again as it stands (a fold or a list opened changes nothing in the editor)
@@ -605,10 +651,9 @@ export function initDock(ctx) {
     if (!root) return;
     const sc = root.scrollTop;
     for (const n of root.querySelectorAll('[data-vv]')) n.remove();
-    for (const n of doc.querySelectorAll('body > .vv-sheet')) n.remove();
     root.querySelectorAll('.vv-sl').forEach(n => n.classList.remove('vv-sl'));
     enhance(doc, root);
     root.scrollTop = sc;
   }
-  return {sync, enhance, intercept, forget: () => lists.clear()};
+  return {sync, enhance, intercept, back, turn, forget: () => lists.clear(), get part() { return part.key; }};
 }

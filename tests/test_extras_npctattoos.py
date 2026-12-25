@@ -57,7 +57,9 @@ class List(unittest.TestCase):
         self.assertEqual(NT.place('574b2fce'), ('766ef65a', 'Back & Backs of Arms'))
         self.assertEqual(NT.place('e3595e18')[1], 'Lower Belly')
         self.assertEqual(NT.place('d160f00b'), ('089b9d09', 'Right Arm Sleeve'))    # empty in its drawing data
-        self.assertIsNone(NT.place('6c0ef778')[1])                                  # nobody has read this one: not guessed
+        self.assertEqual(NT.place('6c0ef778')[1], 'Right Shoulder')                  # from the second list of place names
+        self.assertIsNone(NT.place('deb5f3ed')[1])                                  # nobody has read this one: not guessed
+        self.assertLessEqual(sum(not t['place'] for k in {t['hash']: t for w in NT.read().values() for c in w for t in c['tattoos']}.values() for t in [k]), 22)
         for k in NT.CATEGORY:
             self.assertIn((AH.where_of(k) or {}).get('category'), (None, '00000000'), k)
 

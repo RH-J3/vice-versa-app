@@ -431,7 +431,7 @@ function rootGap(pos, idx, starts) {
 // a line object's strands as one instanced ribbon mesh (async: long hair is built in slices, yieldFn between them).
 // tier: 'web' | 'hd' | 'hdp' (the default widths); answers the mesh, or null for an empty line
 // fileSegs: the segments of the whole file (buildAll), so the budget is the file's, not one strand object's
-export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', phone = false, fileSegs = 0, occ = null, lamps = null, style = null, person = false, yieldFn = async () => {}, chunk = 40000} = {}) {
+export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', phone = false, fileSegs = 0, occ = null, lamps = null, style = null, person = false, bare = false, yieldFn = async () => {}, chunk = 40000} = {}) {
   const g = o.geometry, pos = g?.getAttribute('position'), col = g?.getAttribute('color');
   if (!pos || pos.count < 2) return null;
   const idx = lineIndex(o);
@@ -547,19 +547,24 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
     const each = long / ns, baby = each > 0.012 && each < 0.05 && style?.long > 2 * each, even = Math.sqrt(0.06 * segs / (ns * Math.max(segs, fileSegs || 0)));
     const apart = baby ? Math.max(even, rootGap(pos, idx, starts)) : even, few = Math.max(0, Math.min(1, (apart - 0.0024) / 0.0022)), curl = baby ? 1 : 1 - 0.6 * Math.max(0, Math.min(1, (bend / seg - 20) / 50));      // (apart: from root to root)
     const u = mesh.material.uniforms;
+    let shade = 1;
     u.sgKin.value = Math.max(0.0006, Math.min(0.0017 + 0.0008 * few, 0.5 * apart) * curl);
     u.sgSparse.value = few * (baby || each > 0.03 ? 1 : 0);
     if (style) u.sgMid.value.fromArray(style.mid);
     if (u.sgSparse.value > 0) u.sgKins.value = 16;
     if (each < 0.012) { u.sgKins.value = 20; u.sgSpec.value *= 0.35; }       // (cut to the root: many, and dull)
+    // (on Lucia and Jason themselves: hairs as fine as they are. Jason's skin has stubble painted on, which shows between them; Lucia's has none (bare): hers stand closer)
+    if (each < 0.012 && !person) { u.sgWidth.value *= bare ? 0.62 : 0.45; shade = bare ? 0.26 : 0.42; }
     // (between braids and twists they lie in the braids' shadow: at the full light of fair hair they were a white band round the head)
     if (each < 0.012 && style) { const x = Math.max(0, Math.min(1, (style.tall - 0.3) / 0.25)); u.sgTone.value = 1 - 0.55 * x * x * (3 - 2 * x); }
+    u.sgTone.value *= shade;
     u.sgAlong.value = Math.max(0, Math.min(1, (each - 0.03) / 0.03));
     u.sgVelvet.value = Math.max(0, Math.min(1, (0.018 - each) / 0.006));
   }
   mesh.material.uniforms.sgHasOcc.value = O ? 1 : 0;
   if (slot === 'beard') mesh.material.uniforms.sgWidth.value *= 0.32;   // stubble, not bristles: close up the full width reads as dashes
   if (slot === 'brows' && !on && lamps) { mesh.material.uniforms.sgTone.value = 0.6; mesh.material.uniforms.sgWidth.value *= 1.35; }      // EXTRAS: a pair of brows (stubble cut as brows has its own)
+  if (slot === 'brows' && on && lamps && !person) { mesh.material.uniforms.sgTone.value = 0.42; mesh.material.uniforms.sgWidth.value *= 0.45; }       // (a buzz cut of Jason's that ships as brows)
   if (slot === 'brows' && !on && lamps && person) { mesh.material.uniforms.sgWidth.value *= 0.65; mesh.material.uniforms.sgKin.value = 0.0008; }      // (a person's: a third of the hairs a brow has)
   if (slot === 'lashes') { mesh.material.uniforms.sgTone.value = 0.3; mesh.material.uniforms.sgLift.value = 0.0012; }
   // where the strands leave the skin (viewer.js shades the scalp there), their mean colour and brightness

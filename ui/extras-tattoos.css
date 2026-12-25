@@ -1,0 +1,164 @@
+/* EXTRAS: the tattoo wall in Clothing & style (ui/extras-tattoos.js): the parlours' designs on skin, and a body to pick
+   the place on. Tokens only, but for the two skins. `body #panel#panel` makes a rule count for more than the page's
+   own, as in extras-pages.css. */
+/* after a pick the page is drawn anew, and the browser's own hold on what was in view threw a phone back to the top */
+html:has(.ttw) { overflow-anchor: none; }
+.ttw { --skin-hi: #d9a27c; --skin: #bd8059; --skin-lo: #6f4027; display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: 0 var(--sg-space-5, 1.75rem); align-items: start; margin-top: var(--sg-space-3); }
+.ttw.is-jason { --skin-hi: #e3b594; --skin: #c98f6b; --skin-lo: #7b4a31; }
+
+/* the Show menu beside the search: a long choice in some languages must not make the page wider than the phone */
+.tt-tools > .tt-filter { flex: 0 1 21rem; min-width: 0; }
+.tt-tools > .tt-filter > span { flex: none; }
+.tt-tools > .tt-filter > select { flex: 1 1 8rem; width: 0; min-width: 6rem; }
+@media (max-width: 899.98px) { .tt-tools > .tt-filter { flex: 1 1 100%; } }
+
+/* ================================================================ the body */
+.ttw-side { position: sticky; top: calc(var(--vm-top, 6rem) + .5rem); display: grid; gap: var(--sg-space-3); min-width: 0; }
+.ttw-map { padding: .9rem .6rem .5rem; background: radial-gradient(90% 60% at 50% 40%, rgb(255 173 203 / .13), transparent 75%), var(--sg-surface-1); border: 1px solid var(--sg-line-1); }
+.ttw-figs { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; direction: ltr; }
+.ttw-body { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
+.ttw-body .z { fill: var(--sg-smoke); fill-opacity: .42; stroke: transparent; stroke-width: 14; transition: fill .15s, fill-opacity .15s; }
+.ttw-map .z[data-ttw-part] { cursor: pointer; pointer-events: all; }
+.ttw-map .z.off { fill-opacity: .17; }
+.ttw-body .z.on { fill: var(--vv-pop); fill-opacity: 1; }
+.ttw-body .ln { fill: none; stroke: var(--sg-surface-1); stroke-opacity: .55; stroke-width: 1.7; stroke-linecap: round; pointer-events: none; }
+.ttw-body .m { pointer-events: none; }
+.ttw-body .m circle { fill: var(--vv-hot); stroke: var(--sg-surface-1); stroke-width: 2; }
+.ttw-body .m text { font: 700 16px/1 var(--sg-font-body, sans-serif); fill: #1d0a16; }
+@media (hover: hover) and (pointer: fine) { .ttw-map .z[data-ttw-part]:not(.on):hover { fill: var(--vv-on-bg); fill-opacity: .8; } }
+.ttw-cap { display: grid; grid-template-columns: 1fr 1fr; direction: ltr; margin: .45rem 0 0; text-align: center; font: 600 .95rem/1.1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .05em; text-transform: uppercase; color: var(--sg-text-2); }
+.ttw-now h4 { margin: 0 0 .4rem; font: 600 1.05rem/1.1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .04em; text-transform: uppercase; color: var(--sg-text-1); }
+.ttw-now ul { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.ttw-now li { display: flex; align-items: center; gap: .6rem; min-width: 0; font-size: var(--sg-text-label); color: var(--sg-text-1); }
+.ttw-now li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttw-now .note { margin: 0; }
+.ttw-dot { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; inline-size: 2.4rem; block-size: 2.4rem; background: radial-gradient(circle at 45% 35%, var(--skin-hi), var(--skin) 70%, var(--skin-lo) 120%); color: rgb(40 16 6 / .7); }
+.ttw-dot img { position: absolute; inset: 8%; inline-size: 84%; block-size: 84%; object-fit: contain; }
+
+/* ================================================================ picking */
+.ttw-main { min-width: 0; }
+.ttw-parts { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+body #panel#panel .ttw-chip { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: .55rem .8rem; border: 0; border-radius: 0; background: var(--sg-surface-2); color: var(--sg-text-1); font-size: var(--sg-text-label); line-height: 1.3; cursor: pointer; }
+body #panel#panel .ttw-chip b { font-weight: 500; color: var(--sg-text-2); font-variant-numeric: tabular-nums; }
+body #panel#panel .ttw-chip.is-on { background: var(--vv-on-bg); color: var(--vv-on-fg); font-weight: 600; }
+body #panel#panel .ttw-chip.is-on b { color: inherit; }
+body #panel#panel .ttw-chip:disabled { opacity: .45; cursor: default; }
+@media (hover: hover) and (pointer: fine) { body #panel#panel .ttw-chip:not(.is-on, :disabled):hover { background: var(--sg-surface-3, var(--sg-line-2)); } }
+.ttw-bar { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin: var(--sg-space-3) 0 0; }
+.ttw-bar label { display: inline-flex; align-items: center; gap: .55rem; min-width: 0; color: var(--sg-text-2); font-size: var(--sg-text-label); }
+body #panel#panel .ttw-bar select { min-height: 2.5rem; max-width: 12.5rem; }
+.ttw .tt-count { margin: .7rem 0 .5rem; }
+.ttw .ttw-black { margin: -.25rem 0 .6rem; max-width: 46rem; }
+
+/* ================================================================ the wall */
+.ttw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.25rem, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.ttw-card { position: relative; display: flex; flex-direction: column; min-width: 0; margin: 0; background: var(--sg-surface-1); box-shadow: inset 0 0 0 1px var(--sg-line-1); content-visibility: auto; contain-intrinsic-size: auto 10.25rem auto 18rem; }
+.ttw-pic { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: radial-gradient(85% 85% at 45% 36%, var(--skin-hi), var(--skin) 58%, var(--skin-lo) 135%); }
+/* a limb is round: darker to both sides; a back has its groove down the middle */
+.ttw-pic.is-limb { background: linear-gradient(90deg, var(--skin-lo) -14%, var(--skin) 20%, var(--skin-hi) 46%, var(--skin) 76%, var(--skin-lo) 116%); }
+.ttw-pic.is-back { background: linear-gradient(90deg, transparent 42%, rgb(84 40 18 / .2) 50%, transparent 58%), radial-gradient(95% 90% at 50% 34%, var(--skin-hi), var(--skin) 60%, var(--skin-lo) 140%); }
+.ttw-pic > img { position: absolute; inset: 8%; inline-size: 84%; block-size: 84%; object-fit: contain; opacity: .93; transition: transform .35s var(--sg-ease-out); }
+.ttw-none { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: .5rem; padding: 1rem; font-size: .8rem; line-height: 1.35; text-align: center; text-wrap: balance; color: #2a1209; }
+.ttw-none svg { inline-size: 2rem; block-size: 2rem; opacity: .6; }
+.ttw-state { position: absolute; inset-block-start: 0; inset-inline-start: 0; max-inline-size: 100%; padding: .28rem .55rem; background: rgb(22 12 30 / .84); color: #fff; font-size: .74rem; font-weight: 600; line-height: 1.25; }
+.is-has .ttw-state { background: #fff; color: #221a30; }
+.is-add .ttw-state { background: var(--vv-pop); color: var(--vv-pop-ink); }
+.ttw-ink::before { content: ""; display: inline-block; vertical-align: -.06em; margin-inline-end: .35rem; inline-size: .72rem; block-size: .72rem; border-radius: 50%; background: conic-gradient(#ff4d8d, #a45cff, #3fa0ff, #2fd3a5, #ffd23a, #ff4d8d); }
+.ttw-txt { display: grid; gap: .18rem; padding: .6rem .7rem .55rem; min-width: 0; }
+.ttw-txt .nm { font-weight: 600; font-size: 1rem; line-height: 1.22; color: var(--sg-text-1); overflow-wrap: anywhere; }
+.ttw-where, .ttw-shop { display: flex; flex-wrap: wrap; gap: 0 .5rem; font-size: .84rem; line-height: 1.35; color: var(--sg-text-2); }
+.ttw-where { gap: 0 .4rem; }
+.ttw-where > span:not(:last-child)::after { content: "·"; margin-inline-start: .4rem; }
+.ttw-shop b { font-weight: 600; color: var(--sg-text-1); font-variant-numeric: tabular-nums; }
+/* the switch is the card's button, and the tap on the picture is the same tap */
+.ttw-do { position: static; display: flex; text-align: center; align-items: center; justify-content: center; min-height: 2.75rem; margin-top: auto; border-top: 1px solid var(--sg-line-1); font: 600 1.12rem/1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .05em; text-transform: uppercase; color: var(--sg-text-1); cursor: pointer; }
+.ttw-do::before { content: ""; position: absolute; z-index: 1; inset: 0; }
+.ttw-do input { position: absolute; opacity: 0; inline-size: 1px; block-size: 1px; margin: 0; }
+.ttw-two { display: grid; margin-top: auto; }
+.ttw-two .ttw-do { position: relative; }
+.ttw-two .ttw-do::before { content: none; }
+.ttw-card:has(:focus-visible) { outline: 3px solid var(--sg-focus); outline-offset: 2px; }
+.ttw-card.is-add { box-shadow: inset 0 0 0 1px var(--vv-pop), 0 0 0 2px var(--vv-pop); }
+.ttw-card.is-add .ttw-do { background: var(--vv-pop); color: var(--vv-pop-ink); }
+.ttw-card.is-has { box-shadow: 0 0 0 2px var(--vv-on-bg); }
+.ttw-card.is-out .ttw-pic > img { opacity: .28; }
+.ttw-card.is-out { box-shadow: 0 0 0 2px var(--vv-hot); }
+.ttw-card.is-locked .ttw-do { color: var(--sg-text-2); cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .ttw-card:hover .ttw-pic > img { transform: scale(1.06); }
+  .ttw-card:not(.is-locked, .is-add):hover .ttw-do { background: var(--vv-on-bg); color: var(--vv-on-fg); }
+}
+
+/* ================================================================ a phone: the body and what is on it now side by side, the places in a row to swipe */
+@media (max-width: 899.98px) {
+  .ttw { grid-template-columns: minmax(0, 1fr); gap: var(--sg-space-3); }
+  .ttw-side { position: static; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); align-items: start; }
+  .ttw-parts { flex-wrap: nowrap; margin-inline: calc(-1 * var(--vm-x, 1.125rem)); padding-inline: var(--vm-x, 1.125rem); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .ttw-parts::-webkit-scrollbar { display: none; }
+  .ttw-parts > li { flex: none; }
+  body #panel#panel .ttw-chip { min-height: 2.75rem; white-space: nowrap; }
+  .ttw-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .ttw-bar label { display: grid; gap: .25rem; }
+  body #panel#panel .ttw-bar select { inline-size: 100%; max-width: none; min-height: 2.9rem; }
+  .ttw-grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+}
+
+/* ================================================================ the body in 3D, above the small map; on a phone it stays in view while the wall runs under it */
+.ttw-live { position: relative; min-width: 0; overflow: hidden; background: radial-gradient(75% 60% at 50% 42%, #4a3350, #241a31 70%, #1a1225); border: 1px solid var(--sg-line-1); }
+.ttw-l3 { position: absolute; inset: 0; }
+.ttw-l3 > .clo-stage { opacity: 0; transition: opacity .5s; touch-action: pan-y; }
+.ttw-l3.is-on > .clo-stage { opacity: 1; }
+.ttw-say { position: absolute; z-index: 2; inset-inline: 0; inset-block-end: 0; margin: 0; padding: 1.6rem .8rem .6rem; background: linear-gradient(transparent, rgb(20 11 28 / .86) 55%); color: #e9e0f2; font-size: .86rem; line-height: 1.35; pointer-events: none; }
+.ttw-say b { display: block; color: #fff; font: 600 1.25rem/1.15 var(--sg-font-display); font-stretch: 62%; letter-spacing: .03em; text-transform: uppercase; }
+.ttw-ask { margin-block-start: .75rem; }
+@media (min-width: 900px) {
+  .ttw.has-live { grid-template-columns: 22rem minmax(0, 1fr); }
+  .has-live .ttw-side { grid-template-columns: 9.75rem minmax(0, 1fr); align-items: start; gap: .75rem; }
+  .has-live .ttw-live { grid-column: 1 / -1; block-size: clamp(17rem, calc(100vh - 28.5rem), 34rem); }
+  .has-live .ttw-map { padding: .5rem .35rem .4rem; }
+  .has-live .ttw-cap { font-size: .8rem; }
+  body #panel#panel .has-live .ttw-chip { min-height: 2.1rem; padding: .3rem .6rem; font-size: .84rem; }
+  body #panel#panel .has-live .ttw-bar select { max-width: 9.25rem; min-height: 2.3rem; }
+  .has-live .ttw-bar { flex-wrap: nowrap; gap: .5rem .9rem; }
+  .has-live .ttw-now h4 { margin-block-start: 0; }
+}
+@media (max-width: 899.98px) {
+  .ttw.has-live { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); }
+  .has-live .ttw-side { display: contents; }
+  .has-live :is(.ttw-live, .ttw-main) { grid-column: 1 / -1; }
+  .has-live .ttw-live { position: sticky; z-index: 5; inset-block-start: var(--vm-top, 6rem); block-size: 38vh; margin-inline: calc(-1 * var(--vm-x, 1.125rem)); border-inline: 0; }
+}
+
+/* the search, then the page's heading in one line with how many are worn and the button that takes them off: the wall starts
+   right under it (extras-pages.css lets the search and its list stand in the page by themselves on a wide window) */
+body #panel#panel #wd-main:has(> .tt-head) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .35rem 1.25rem; }
+body #panel#panel #wd-main:has(> .tt-head)::before { content: none; }
+body #panel#panel #wd-main:has(> .tt-head) > * { grid-column: 1 / -1; min-inline-size: 0; }
+body #panel#panel #wd-main:has(> .tt-head) > .wd3-intro.wd3-intro { display: none; }
+body #panel#panel #wd-main:has(> .tt-head) > .finder { grid-row: 1; }
+body.vm-full #panel#panel #wd-main:has(> .tt-head) > .finder > .search { grid-area: 1 / 1 / 2 / -1; }
+body.vm-full #panel#panel #wd-main:has(> .tt-head) > .finder > .tt-filter { grid-area: 2 / 1 / 3 / -1; }
+body #panel#panel #wd-main > .tt-head.tt-head { grid-row: 3; margin: 0; }
+body #panel#panel #wd-main:has(> .tt-head) > .note:has(+ .tt-all) { grid-area: 4 / 1; margin: 0; }
+body #panel#panel #wd-main:has(> .tt-head) > .tt-all.tt-all { grid-area: 4 / 2; margin: 0; padding: 0; border: 0; }
+body #panel#panel #wd-main:has(> .tt-head) > .wd3-fold.wd3-fold { grid-row: 5; margin-block: 0 .35rem; }
+@media (min-width: 900px) {
+  body #panel#panel #wd-main:has(> .tt-head) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  body.vm-full #panel#panel #wd-main:has(> .tt-head) > .finder > .search { grid-area: 1 / 1 / 2 / 3; }
+  body.vm-full #panel#panel #wd-main:has(> .tt-head) > .finder > .tt-filter { grid-area: 1 / 3; }
+  body #panel#panel #wd-main > .tt-head.tt-head { grid-area: 2 / 1; }
+  body #panel#panel #wd-main:has(> .tt-head) > .note:has(+ .tt-all) { grid-area: 2 / 2; }
+  body #panel#panel #wd-main:has(> .tt-head) > .tt-all.tt-all { grid-area: 2 / 3; }
+  body #panel#panel #wd-main:has(> .tt-head) > .wd3-fold.wd3-fold { grid-row: 3; }
+}
+
+/* ================================================================ the small body beside a tattoo of someone else */
+.ttw-mini { flex: none; overflow: hidden; inline-size: 2.6rem; block-size: 3.9rem; }
+.ttw-mini .ttw-body { overflow: hidden; inline-size: 2.6rem; block-size: 3.9rem; }
+.ttw-mini .z { stroke: none; }
+.ttw-mini .z.lit { fill: var(--vv-pop); fill-opacity: .4; }
+.ttw-mini .d { fill: var(--vv-pop); }
+:root[data-theme="light"] .ttw-mini :is(.d, .z.on) { fill: var(--vv-hot); } :root[data-theme="light"] .ttw-mini .z.lit { fill: var(--vv-hot); }
+.ttw-mini.is-none { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .ttw-pic > img, .ttw-body .z { transition: none; } .ttw-card:hover .ttw-pic > img { transform: none; } }
+[dir="rtl"] .ttw-txt .nm { text-align: right; }

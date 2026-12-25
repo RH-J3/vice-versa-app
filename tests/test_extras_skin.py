@@ -52,7 +52,7 @@ class Neck(unittest.TestCase):
     def test_the_neck_goes_back_with_the_trunk(self):
         body = VIEW[VIEW.index('function layering()'):]
         body = body[:body.index('\n  }\n')]
-        self.assertRegex(body, r'neck = list\.some\(x => covers\(x, trunk\) \|\| x\.on\.includes\(trunk\)\) \? INSET \* 2 : 0')
+        self.assertRegex(body, r'neck = list\.some\(x => covers\(x, trunk\) \|\| x\.on\.includes\(trunk\)\) \? Math\.max\(INSET \* 2, deepest && deepest \+ INSET\) : 0')
         self.assertIn('up < 0 ? (layer === trunk || layer === legs ? 0 : neck)', body)
         # (the face stays where it is: only what isn't moved by the head's own bones goes back)
         no = re.search(r'const NO_INSET = /(.+?)/i;', LOOK).group(1)

@@ -36,6 +36,8 @@
     unknown: ['danger', 'Not on any car’s list'],
     danger: ['danger', 'Crashed an Xbox before'],
   };
+  // a level's name inside a sentence, in the page's language (joined pieces are not found by the page's own translation)
+  const first = w => { const t = (H().T || (x => x))(w); return t.charAt(0).toLowerCase() + t.slice(1); };
   const RANK = ['danger', 'unknown', 'other', 'test', 'fits', 'proven', 'own'];
 
   function load() {
@@ -130,7 +132,7 @@
     if (!list.length) return head + '<p class="detail">No car changes in this save’s edits yet. Change a car in Car Editor Studio or the Garage, then come back.</p></section>';
     const n = {}; for (const c of list) for (const r of c.rows) n[r.level] = (n[r.level] || 0) + 1;
     const total = Object.values(n).reduce((a, b) => a + b, 0), bad = (n.danger || 0) + (n.unknown || 0);
-    const sum = `<p class="vv-cc-sum"><b>${list.length} car${list.length === 1 ? '' : 's'}, ${total} part${total === 1 ? '' : 's'}.</b> ${RANK.filter(l => n[l]).map(l => `${n[l]} ${LEVEL[l][1].replace(/^(\S+)/, w => (w === 'Xbox' ? w : w.toLowerCase()))}`).join(' · ')}</p>
+    const sum = `<p class="vv-cc-sum"><b>${list.length} car${list.length === 1 ? '' : 's'}, ${total} part${total === 1 ? '' : 's'}.</b> ${RANK.filter(l => n[l]).map(l => `${n[l]} ${first(LEVEL[l][1])}`).join(' · ')}</p>
       ${bad ? `<div class="callout danger"><strong>${bad} part${bad === 1 ? '' : 's'} could break a car.</strong> Back up the save, or undo ${bad === 1 ? 'it' : 'them'} in Car Editor Studio before you send.</div>`
         : n.other || n.test ? '<div class="callout">Some parts are tests: they may not show in the game. Nothing here is known to break a save.</div>'
           : '<div class="callout">Every part is on the car’s own list or proven on an Xbox.</div>'}`;

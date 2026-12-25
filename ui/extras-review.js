@@ -13,6 +13,8 @@
 (() => {
   'use strict';
   const H = () => globalThis.SGExtrasHost;
+  const T = s => (H().T || (x => x))(s);   // the page's own translation leaves .review out (names in it stay as the game has them), so this list asks for its words here
+  const low = w => { const t = T(w); return t === w ? w.toLowerCase() : t.charAt(0).toLowerCase() + t.slice(1); };   // inside the sum line
   const KEY = 'vv-review-first';
   const C = {ok: {}, gone: null, timer: 0, items: []};
   const on = () => { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } };
@@ -76,6 +78,7 @@
       (((d.extrasGameSlots || {})[w]) || []).forEach((e, i) => out.push({c: {label: `Forced look: outfit slot ${e.slot} (${WHO[w]}, Extras)`,
         plain: e.kits ? 'put back' : e.add ? 'vest added' : 'outfit swapped in'}, kind: 'extras', path: ['extrasGameSlots', w, i], grade: 'spare'}));
     }
+    if (globalThis.SGBodyParts) out.push(...globalThis.SGBodyParts.items(d));   // a line for each part picked in Face and body
     return out;
   }
 
@@ -118,17 +121,18 @@
     items.forEach(x => { n[x.g]++; });
     const order = ['spare', 'check', 'safe'];
     const sorted = items.map((x, i) => [x, i]).sort((a, b) => order.indexOf(a[0].g) - order.indexOf(b[0].g) || a[1] - b[1]);
-    const tag = g => `<span class="risk ${GRADE[g][0]}">${h.sign(GRADE[g][0] === 'danger' ? 'caution' : GRADE[g][0])}${GRADE[g][1]}</span>`;
+    const tag = g => `<span class="risk ${GRADE[g][0]}">${h.sign(GRADE[g][0] === 'danger' ? 'caution' : GRADE[g][0])}${esc(T(GRADE[g][1]))}</span>`;
+    const rm = T('Remove');
     const val = x => esc(x.kind === 'extras' ? x.c.plain : fmt(x.c));
     const rows = sorted.map(([x, i]) => `<li class="vv-rv-li vv-rv-${x.g}"><span class="vv-rv-l"><span>${esc(x.c.label || 'Change')}</span>${tag(x.g)}</span>
-      <span class="vv-rv-v">${val(x)}${x.path ? ` <button type="button" class="btn small quiet vv-rv-x" data-rv="drop" data-i="${i}" aria-label="${esc('Remove ' + (x.c.label || 'this change'))}">Remove</button>` : ''}</span></li>`).join('');
-    const sum = `${items.length} change${items.length === 1 ? '' : 's'}: ` + order.filter(g => n[g]).map(g => `${n[g]} ${GRADE[g][1].toLowerCase()}`).join(' · ');
+      <span class="vv-rv-v">${val(x)}${x.path ? ` <button type="button" class="btn small quiet vv-rv-x" data-rv="drop" data-i="${i}" aria-label="${esc(rm === 'Remove' ? `Remove ${x.c.label || 'this change'}` : `${rm}: ${x.c.label || ''}`)}">${esc(rm)}</button>` : ''}</span></li>`).join('');
+    const sum = `${T(`${items.length} change${items.length === 1 ? '' : 's'}:`)} ` + order.filter(g => n[g]).map(g => `${n[g]} ${low(GRADE[g][1])}`).join(' · ');
     const held = dirty && hold(s.file);
-    const gone = C.gone && C.gone.file === s.file ? `<li class="vv-rv-gone"><span>Removed: ${esc(C.gone.label)}</span><button type="button" class="btn small" data-rv="back">${h.ic('restore')}Put it back</button></li>` : '';
-    const head = `<li class="vv-rv-head"><div><b>${esc(sum)}</b>${n.spare ? '<small>Changes marked Spare save first haven’t been proven on every save. Keep a backup.</small>' : ''}${dirty ? '' : '<small class="vv-rv-hint">Already saved. Remove a change, then save again, and it comes out of this save before you send it.</small>'}</div>
-      ${held ? `<button type="button" class="btn primary small" data-rv="ok">${h.ic('save')}Looks right, save</button>` : ''}
-      <label class="vv-rv-always"><input type="checkbox" data-rv="always" ${on() ? 'checked' : ''}> Always check before saving</label></li>`;
-    return `<ul class="review vv-rv" aria-label="Changes to check before saving">${head}${gone}${rows}</ul>`;
+    const gone = C.gone && C.gone.file === s.file ? `<li class="vv-rv-gone"><span>${esc(T('Removed:'))} ${esc(C.gone.label)}</span><button type="button" class="btn small" data-rv="back">${h.ic('restore')}${esc(T('Put it back'))}</button></li>` : '';
+    const head = `<li class="vv-rv-head"><div><b>${esc(sum)}</b>${n.spare ? `<small>${esc(T('Changes marked Spare save first haven’t been proven on every save. Keep a backup.'))}</small>` : ''}${dirty ? '' : `<small class="vv-rv-hint">${esc(T('Already saved. Remove a change, then save again, and it comes out of this save before you send it.'))}</small>`}</div>
+      ${held ? `<button type="button" class="btn primary small" data-rv="ok">${h.ic('save')}${esc(T('Looks right, save'))}</button>` : ''}
+      <label class="vv-rv-always"><input type="checkbox" data-rv="always" ${on() ? 'checked' : ''}> ${esc(T('Always check before saving'))}</label></li>`;
+    return `<ul class="review vv-rv" aria-label="${esc(T('Changes to check before saving'))}">${head}${gone}${rows}</ul>`;
   }
 
   function drop(i) {
@@ -139,14 +143,14 @@
     clearTimeout(C.timer);
     C.gone = {file: C.file, path: x.path, v, label: x.c.label || 'Change'};
     C.timer = setTimeout(() => { C.gone = null; h.redraw(); }, 15000);
-    after(`${x.c.label || 'Change'} removed.`);
+    after(`Removed: ${x.c.label || 'Change'}`);
   }
   function back() {
     const g = C.gone, h = H();
     if (!g) return;
     put(h.draftOf(g.file), g.path, g.v);
     C.gone = null; clearTimeout(C.timer);
-    after(`${g.label} put back.`);
+    after(`Put back: ${g.label}`);
   }
   function after(msg) {
     const h = H();

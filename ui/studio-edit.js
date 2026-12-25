@@ -9,7 +9,7 @@ import {initDock} from './studio-dock.js';
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export function initEdit({showCar, changed: differs, say, first = null, preview = null}) {
+export function initEdit({showCar, changed: differs, say, first = null, preview = null, look = null}) {
   const dock = $('sn-edit'), frame = $('sn-edit-frame'), note = $('sn-edit-note'), tab = $('sn-edit-tab'), busy = $('sn-edit-busy');
   let op = null, obs = null, last = '', timer = 0, stampSeen = -1, working = false, again = false, open = false;
 
@@ -39,16 +39,19 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
   // only once one is picked there (or the list is left with "Keep this car", which keeps the editor's own car)
   let chose = false;
   const B = () => op?.SGExtras3D.bridge;
-  // THE PANEL'S OWN LAYOUT: five tabs, sliders, lists opened in place (studio-dock.js)
-  const lay = initDock({$, B, preview, op: () => op, twin: el => { const r = mirrorRoot(), src = B()?.panel(); return r && src ? at(src, pathOf(el, r)) : null; },
-    changed: () => changed(), picked: () => { picked = true; shown = false; changed(); }, say: (t, ms) => status(t, ms)});
+  // THE MENUS' OWN LAYOUT: tabs, rows, sliders, one part open at a time (studio-dock.js)
+  const lay = initDock({$, B, preview, look, op: () => op, twin: el => { const r = mirrorRoot(), src = B()?.panel(); return r && src ? at(src, pathOf(el, r)) : null; },
+    changed: () => changed(), picked: () => { picked = true; shown = false; status('Updating the car…'); changed(); }, say: (t, ms) => status(t, ms),
+    back: () => { if (cars && !first) { setCars(false); return true; } if (document.documentElement.hasAttribute('data-scene-open')) { $('sn-scene-tab').click(); return true; } return false; }});
+  // ONE WAY BACK, at the top left: it closes what is open first (a part, a search, the list of cars, the light settings), and
+  // goes back to the garage when nothing is. Caught on its way down, before the page round this one hears it (extras-studio.js)
+  document.addEventListener('click', e => { if (open && e.target.closest?.('#sn-leave') && lay.back()) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   const pairs = () => { const d = frame.contentDocument, out = [[B()?.panel(), mirrorRoot()]]; const st = B()?.strip?.(); if (st) out.push([st, d?.querySelector('aside.st-strip')]); return out.filter(p => p[0] && p[1]); };
   const acts = {undo: $('sn-undo'), redo: $('sn-redo'), save: $('sn-save')}, SEL = {undo: '[data-act="st-undo"]', redo: '[data-act="st-redo"]', save: '[data-act="save"]'};
   function top() {
     const t = B()?.top?.(), on = !!t && !!B()?.auto?.();
     $('sn-acts').hidden = !on; $('sn-edit-plain').hidden = !on; $('sn-edit-cars').hidden = !B()?.strip?.();
-    const leave = $('sn-leave'); if (leave && on) { leave.textContent = '← Back to garage'; leave.title = 'Close the Car Editor Studio and go back to your garage'; }
-    $('sn-edit-name').textContent = (cars ? 'Pick a car' : t?.querySelector('.st-title b')?.textContent?.trim()) || '✎ Edit car';
+    const leave = $('sn-leave'); if (leave && on) leave.title = 'Back: out of an open part, or to your garage';
     try { lay.sync(); } catch (e) { console.error('Vice Studio dock', e); }
     const previewOnly = !$('vd-ro').hidden;
     if (on) $('sn-edit-foot').textContent = previewOnly ? 'Preview only. Changes to this car cannot be saved.' : 'Save writes all pending changes.';
@@ -56,16 +59,19 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
     for (const k in acts) {
       const src = t.querySelector(SEL[k]);
       acts[k].disabled = !src || src.disabled;
-      if (k === 'save' && src) acts[k].textContent = (previewOnly && src.disabled ? 'Save' : src.textContent.trim()) || 'Save';
     }
-    const n = t.querySelector('.st-count b')?.textContent?.trim();
-    acts.save.title = 'Write every change into this save' + (n ? ' (' + n + ' changes)' : '');
+    // the one Keep: how many changes it writes, on the button itself
+    const n = parseInt(t.querySelector('.st-count b')?.textContent, 10) || 0;
+    acts.save.innerHTML = '<span>Save' + (n ? ' <b>' + n + '</b>' : '') + '</span>';
+    acts.save.setAttribute('aria-label', n ? 'Save ' + n + (n === 1 ? ' change' : ' changes') : 'Save');
+    acts.save.title = 'Write every change into this save';
   }
   for (const k in acts) acts[k]?.addEventListener('click', () => { const src = B()?.top?.()?.querySelector(SEL[k]); if (src && !src.disabled) { src.click(); changed(); setTimeout(top, 60); } });
   function setCars(on) {
     cars = on;
     $('sn-edit-cars').setAttribute('aria-pressed', String(on));
-    $('sn-edit-cars').textContent = on ? (first ? 'Keep this car' : '← Back to parts') : '⇄ Switch car';
+    $('sn-edit-cars').textContent = on ? (first ? 'Keep this car' : 'Back to parts') : 'Switch car';
+    document.body.classList.toggle('vv-cars', on);
     frame.contentDocument?.body?.classList.toggle('vv-cars', on);
     top();
   }
@@ -91,7 +97,7 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
     frame.srcdoc = `<!doctype html><html ${attrs(d.documentElement)}><head><meta charset="utf-8">${links}
       <link rel="stylesheet" href="${fresh(new URL('studio-dock.css', document.baseURI).href, bust)}">
       <style>html,body{margin:0;height:100%;overflow:hidden;background:transparent!important}
-      .vv-wrap{display:block!important;position:static!important;margin:0!important;padding:0!important;border:0!important;height:100%!important;width:100%!important;max-width:none!important;min-width:0!important;overflow:hidden!important;background:transparent!important;transform:none!important}
+      .vv-wrap{display:block!important;position:static!important;margin:0!important;padding:0!important;border:0!important;height:100%!important;width:100%!important;max-width:none!important;min-width:0!important;overflow:hidden!important;background:transparent!important;transform:none!important;animation:none!important;opacity:1!important}
       label:has(> select[data-st-look]){display:none!important}
       aside.st-panel,aside.st-strip{position:static!important;width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;overflow:auto!important;box-sizing:border-box!important;margin:0!important}
       aside.st-strip{display:none!important} body.vv-cars aside.st-panel{display:none!important}
@@ -138,7 +144,8 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
     if (old) for (const el of [old, ...old.querySelectorAll('*')]) if (el.scrollTop > 0) keep.push([pathOf(el, old), el.scrollTop]);
     let wrap = '', end = '';
     for (const a of (function* () { const chain = []; for (let n = src.parentElement; n && n !== op.document.body; n = n.parentElement) chain.unshift(n); yield* chain; })()) {
-      wrap += `<${a.localName} class="${a.className} vv-wrap"${a.id ? ` id="${a.id}"` : ''}>`; end = `</${a.localName}>` + end;
+      // (without the editor's "a new screen rises in": the copy is made anew with every redraw and would fade in each time)
+      wrap += `<${a.localName} class="${a.className.replace(/\bis-entering\b/, '')} vv-wrap"${a.id ? ` id="${a.id}"` : ''}>`; end = `</${a.localName}>` + end;
     }
     doc.body.innerHTML = wrap + html + end;
     const now = mirrorRoot();
@@ -208,9 +215,9 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
   function wire() {
     const doc = frame.contentDocument;
     const pass = (e, kind) => {
-      if (e.target.closest?.('[data-vv]')) return;      // the panel's own layout answers those itself
+      if (e.target.closest?.('[data-vv]:not(.vv-own)')) return;      // the panel's own layout answers those itself
       if (kind === 'click' && lay.intercept(e)) { e.preventDefault(); e.stopPropagation(); return; }
-      const pair = pairs().find(p => p[1].contains(e.target));
+      const pair = !e.target.closest?.('[data-vv]') && pairs().find(p => p[1].contains(e.target));
       if (!pair) return;
       const [src, root] = pair;
       let t = at(src, pathOf(e.target, root));

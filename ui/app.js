@@ -48,7 +48,8 @@
     pair: ['texture-sunset-palms-1600.webp', '50% 50%'], download: ['extra-vice-city-sign-1600.webp', '40% 70%'],
     edit: ['texture-night-city-1600.webp', '50% 62%'], send: ['place-port-gellhorn-1600.webp', '30% 40%']};
   // the Edit step's sections, as round buttons: [tab, name, icon]; Overview shows Lucia, Jason and the bank
-  const SECTIONS = [['overview', 'Overview', 'gauge'], ['money', 'Money', 'cash'], ['ammo', 'Guns and ammo', 'gun'], ['consumables', 'Consumables', 'health'], ['wardrobe', 'Wardrobe and gear', 'shirt'], ['npcswap', 'NPC swap', 'user'], ['body', 'Body sliders', 'sliders'], ['garage', 'Garage', 'car'], ['extras', 'Extras', 'sparkles'], ['stats', 'Stats', 'stats'],
+  const SECTIONS = [['overview', 'Overview', 'gauge'], ['money', 'Money', 'cash'], ['ammo', 'Guns and ammo', 'gun'], ['consumables', 'Consumables', 'health'], ['wardrobe', 'Wardrobe and gear', 'shirt'], ['npcswap', 'NPC swap', 'user'], ['body', 'Body sliders', 'sliders'],
+    ['bodyparts', 'Face and body', 'user']/* EXTRAS: ui/extras-bodyparts.js */, ['garage', 'Garage', 'car'], ['extras', 'Extras', 'sparkles'], ['stats', 'Stats', 'stats'],
     ['completion', 'Completion', 'checklist'], ['missions', 'Missions', 'flag'], ['world', 'World', 'world'], ['teleport', 'Teleport', 'pin'], ['all', 'All stats', 'search'], ['data', 'Save data', 'data'], ['trophies', 'Trophies', 'trophy'],
     ['fix', 'Fix a problem', 'wrench']];
   // 1.53.0: the Edit step opens on what people come to do, not on the save's parts (players asked where things live:
@@ -60,6 +61,7 @@
     ['clothes', 'Clothes and outfits', 'Unlock clothing, saved and story outfits, the outfit editor, hair and tattoos.', 'shirt', 'wardrobe', 'clothing', ['wardrobe']],
     // 1.62.0 (sliders-162, Vix (The Chud)'s idea): the body sliders, a task of their own instead of a block deep in NPC swap
     ['body', 'Body sliders', 'Weight, muscle, chest, butt and hips for Lucia and Jason, and body codes to share.', 'sliders', 'body', '', ['body']],
+    ['bodyparts', 'Face and body', 'Eyes, eyebrows, lashes, beards, teeth, grillz and body hair, one part at a time.', 'user', 'bodyparts', '', ['bodyparts']],   // EXTRAS: ui/extras-bodyparts.js
     ['guns', 'Guns and ammo', 'Fill ammo, add guns, standout weapons, finishes and parts.', 'gun', 'ammo', '', ['ammo']],
     ['cars', 'Cars and garages', 'Add, remove and customise cars, plates, police cars and garages.', 'car', 'garage', '', ['garage']],
     ['complete', '100% and trophies', 'The 100% checklist, collectibles, medals, missed events and trophies.', 'checklist', 'completion', '', ['completion', 'trophies']],
@@ -466,6 +468,7 @@
     save_no_active_outfit: 'This character is wearing a saved outfit, not their own worn clothes, so there was no active outfit to add this garment to. Take the saved outfit off in the game, save, then download again.',
     save_not_allowed: 'This isn’t one of the items Save Garage can add yet, so nothing was written.',
     save_no_eye_kit: 'This save has no eye kit on this character to change, so nothing was written.',
+    save_half_dressed: 'This save has no room for this outfit, so nothing was changed.',      // EXTRAS (engine wearoutfit.py)
     save_nothing_to_wear: 'None of the pieces in this outfit can go on this character, so nothing was written. Pick other pieces, or paste another code.',
     save_no_cache_room: 'This save’s look cache has no free space left to add this, so nothing was written. It can fill up when a lot of looks are stored.',
     save_not_shown: 'A garment in the edit doesn’t show in the game (player test): the game never showed it on the character, so nothing was written. Remove it.',
@@ -2816,10 +2819,11 @@
     const caret = had && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     S.mainKey = key; S.shownView = view;
-    const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null, wall = view === 'edit' && !newView ? globalThis.SGPeople?.keep(main, morph) : null;   // wall: EXTRAS (ui/extras-people.js)
+    const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null, wall = view === 'edit' && !newView ? globalThis.SGPeople?.keep(main, morph) : null,   // wall: EXTRAS (ui/extras-people.js)
+      ink = view === 'edit' && !newView ? globalThis.SGExtrasTattoos?.keep(main, morph) : null;   // EXTRAS (ui/extras-tattoos.js)
     main.innerHTML = (xboxUI() && view === 'edit' ? window.SGXboxFlow.editorNav() : '') + ({connect: viewConnect, signin: viewSignin, pair: viewPair, download: viewDownload, edit: viewEdit, send: viewSend, credits: viewCredits, help: viewHelp, usage: viewUsage, discord: viewDiscord})[view]();
     if (xboxUI() && view === 'edit') main.insertAdjacentHTML('beforeend', window.SGXboxFlow.editorSend());
-    wall?.();
+    wall?.(); ink?.();
     const kept = editor ? editor() : false;      // the wardrobe editor: the same elements, patched (keepEditor), before anything mounts in it
     const recent = main.querySelector('[data-local-recent]');
     if (recent && !recent.closest('details:not([open])')) showRecent(recent);
@@ -2841,6 +2845,7 @@
     nw3Mount();                                  // the new Wardrobe (preview), moved into this drawing (or closed)
     closetMount();                               // the outfit wall and the hair card (closet.js)
     fsMount();                                   // the Fursuit part, the same way
+    globalThis.SGOutfits?.mount(main);           // EXTRAS: the outfits people wear (ui/extras-outfits.js), the same way
     ocatMount();                                 // the classic Outfit editor's NPC clothes catalogue, moved in (or let go)
     if (main.querySelector('[data-gp3d-host]')) gpMount(); else if (GP.viewer || S.ga.pol.want) gpClose();   // the Police section's 3D preview
     if (main.querySelector('[data-ge3d-host]')) geMount(); else if (GE.viewer || S.ga.ge.want) geClose();   // the 3D garage editor
@@ -5205,6 +5210,7 @@
     if (S.tab === 'wardrobe') return S.catalog?.failed ? failed(S.catalog.failed) : S.items[s.file]?.failed ? failed(S.items[s.file].failed) : panelWardrobe(s);
     if (S.tab === 'npcswap') return S.items[s.file]?.failed ? failed(S.items[s.file].failed) : S.items[s.file] ? panelNpcSwap(s) : loading('Reading this save…');
     if (S.tab === 'body') return S.items[s.file]?.failed ? failed(S.items[s.file].failed) : S.items[s.file] ? panelBodySliders(s) : loading('Reading this save…');
+    if (S.tab === 'bodyparts') return S.items[s.file]?.failed ? failed(S.items[s.file].failed) : S.items[s.file] && globalThis.SGBodyParts ? globalThis.SGBodyParts.panel(s) : loading('Reading this save…');   // EXTRAS: ui/extras-bodyparts.js
     if (S.tab === 'garage') return S.garage[s.file]?.failed ? failed(S.garage[s.file].failed) : S.garage[s.file] ? panelGarage(s) : loading('Reading this save…');
     if (S.tab === 'teleport') return S.world[s.file]?.failed ? failed(S.world[s.file].failed) : S.world[s.file] ? panelTeleport(s) : loading('Reading this save…');
     const d = S.detail[s.file];
@@ -7415,6 +7421,21 @@
       <p class="note" id="nw3-help">An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.</p></div>`;
   const nw3Html = () => NW3.failed ? `<div class="callout warn" role="alert"><p>The new Wardrobe couldn’t load. Turn the preview off to use the Outfit editor.</p></div>`
     : '<div class="wdx-host" data-wdx-host></div>';
+  // EXTRAS: the two parts of Body sliders the Outfit editor shows (nw3Host): the card as panelBodySliders draws it, and
+  // b3dRegions' amounts through body-preview.js for a body that is on view already
+  function nw3Body(who) {
+    const s = slotOf(S.slot), R = s && S.items[s.file]?.charLooks, c = R?.characters?.[who];
+    const pick = c && clEdit(draftOf(s.file).charLooks)[who], on = wdExp();
+    if (!c || (c.problem && !(clFaceless(c) && pick))) return null;
+    const html = clSliders(s, who, R, c, pick, on || !!pick, true);
+    return html ? {html, on: on || !!pick} : null;
+  }
+  async function nw3BodyPose(view, who, signal, redraw) {
+    const C = w3dChar(who), [mod, preview] = await Promise.all([m3dModule(), b3dModule()]);
+    if (!C || !view?.base || signal.aborted) return null;
+    const pose = preview.bindControls(view, C, signal, redraw, mod.disposeTree);
+    return () => pose(b3dRegions(who));
+  }
   function nw3Host() {
     const file = () => slotOf(S.slot)?.file || '';
     return {contract: 1, version: PAGE_VERSION || '', demo: !!window.SG_DEMO, file, who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'),
@@ -7476,6 +7497,9 @@
         return [...on];
       },
       tattoosReady: async () => { for (let i = 0; i < 30 && file() && !S.items[file()]; i++) await new Promise(r => setTimeout(r, 100)); },
+      // EXTRAS (Vice Versa only): Body shape inside the Outfit editor (ui/wardrobe/worn.js): Body sliders' own card, whose
+      // sliders and buttons this page handles there too, and its amounts as a shape of the editor's 3D body
+      bodyShape: who => nw3Body(who), bodyPose: (view, who, signal, redraw) => nw3BodyPose(view, who, signal, redraw),
       npcLook: who => { const x = ndLook(file(), who); return x ? {...x, label: ndLabel(who, x), pieces: [...(oeChar(file(), who)?.current?.lookPieces || [])]} : null; },
       pickModel: (who, id) => ndPick(who, id || ''),
       wearNow: (who, kits) => { const f = file(); if (!f || !['lucia', 'jason'].includes(who)) return false; const ok = ndWear(f, who, kits); if (ok) wdRender(false); return ok; },
@@ -9368,6 +9392,7 @@
     // many items each part offers shows in the part itself, so the tiles carry no second number)
     const tabs = [
       ['clothing', 'Clothing & style', 'shirt', 'Clothes, shoes, jewellery, tattoos and phone mods', nf.format(styleAvail), styleStaged],
+      ...(globalThis.SGOutfits ? [['people', 'Outfits people wear', 'user', 'What everyone in Leonida wears, for you to put on', '', woGet(s.file, who) ? 1 : 0]] : []),   // EXTRAS (ui/extras-outfits.js)
       ['weapons', 'Weapons & gear', 'gun', 'Weapons and parts for your guns', nf.format(wepAvail), wepStaged],
       ['outfits', 'Saved outfits', 'hanger', 'Ready-made and story outfits', nf.format(outfitAvail), outfitStaged],
       ['editor', 'Outfit editor', 'sliders', 'Make your own outfit in 3D', edCount, edStaged],
@@ -9515,16 +9540,17 @@
     if (!c || c.problem) return head + wd3Who(s, who) + `<div class="callout danger">${esc(ERR['save_' + (c?.problem || 'items_layout')] || ERR.save_items_layout)}</div>` + wdFixInventory(s, who);
     const gunsHere = [...wdGuns(s.file, who)].filter(g => (X.fits[g] || []).length).sort((a, b) => (X.byId.get(a)?.name || a).localeCompare(X.byId.get(b)?.name || b));
     if (!gunsHere.includes(W.gun)) W.gun = gunsHere[0] || null;
-    const sub = ['clothing', 'weapons', 'outfits', 'editor', 'fursuit', 'barber', 'tools'].includes(W.sub) ? W.sub : 'clothing';
+    const sub = ['clothing', 'people', 'weapons', 'outfits', 'editor', 'fursuit', 'barber', 'tools'].includes(W.sub) ? W.sub : 'clothing';
     const stage = sub === 'weapons' ? wdWeaponsStage(s, gunsHere)
       : sub === 'outfits' ? `<div class="group wd-stage-card">${ofMain(s, who)}</div>`
       : sub === 'editor' ? `<div class="group wd-stage-card">${nw3Switch()}${nw3On() ? nw3Html() : oeMain(s, who)}</div>`
       : sub === 'fursuit' ? fsStage()
+      : sub === 'people' ? '<div data-wv-host></div>'          // EXTRAS: the outfits people wear (ui/extras-outfits.js)
       : sub === 'tools' ? wdToolsStage(s, who)
       : sub === 'barber' ? `${clPromo(s, who, 'barber')}<div class="wd-barber">${wdBarberStage(s, who)}</div><div class="wd-eyes">${wdEyesStage(s, who)}</div><div class="cl-stage">${wdCharLooksStage(s, who)}</div>`
       : wdClothingStage(s, gunsHere);
     return head + wdExpPanel() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
-      + (sub === 'fursuit' ? '' : sub === 'editor' ? '' : wd3Who(s, who))
+      + (sub === 'fursuit' || sub === 'people' ? '' : sub === 'editor' ? '' : wd3Who(s, who))
       + `<div class="wd3-sum-warn" id="wd3-sum-warn" aria-live="polite">${wdSummary(s, true)}</div>`
       + `<div class="wd-stage" id="wd-stage" role="tabpanel" aria-labelledby="wd-tab-${sub}">${stage}</div>`
       + `<section class="wd3-foot" aria-labelledby="wd3-foot-h"><h3 class="wd3-step-h" id="wd3-foot-h">Space in this save</h3>
@@ -9819,7 +9845,7 @@
         try {
           const mod = await m3dModule();
           if (!GN.host || ctl.signal.aborted) { done(); break; }
-          if (!GN.viewer) GN.viewer = new mod.Viewer(GN.host.querySelector('.opv-3d-canvas'), {quality: want.q, view: [0.4, 0.16, 1]});
+          if (!GN.viewer) GN.viewer = new mod.Viewer(GN.host.querySelector('.opv-3d-canvas'), {quality: want.q, view: [0.4, 0.16, 1], backdrop: null});   // EXTRAS: a gun stands on the dark stage, not among the shoes of the closet
           else if (GN.gun !== want.gun) GN.viewer.clear();          // another gun: all of its parts go
           GN.gun = want.gun;
           await GN.viewer.setPieces(want.asm?.files || [], {signal: ctl.signal});
@@ -10471,8 +10497,8 @@
   // Worn; turning Worn on adds the kit. What each character has comes with GET /api/items (tattoos); the picks are
   // d.tattoos = {'<who>:<id>': {owner, item, op: 'add' | 'remove'}}, no key while none is picked. Tattoos seen in a
   // game-written save are written the game's own way and can be picked as they are; the rest, and taking one off, need
-  // the Experimental options switch. The game's files don't say where on the body a tattoo goes and hold no pictures
-  // the 3D pipeline exports, so the list is names only, with no body-zone filter.
+  // the Experimental options switch. EXTRAS: the pictures, the part of the body, the price and the parlour come from
+  // ui/extras-tattoos.js (wardrobe/tattoos.json); without it the list is names only.
   function ttCount(t) { return Object.keys(t || {}).length; }
   const ttOp = p => p?.op === 'remove' ? 'remove' : 'add';
   function ttEdit(t) {
@@ -10533,8 +10559,10 @@
       if (f === 'game' && o.way !== 'game') return false;
       if (f === 'retired' && !o.retired) return false;
       if (!q) return true;
-      return [o.name, gnLocal(o.id), o.style, o.style && T(o.style), o.id].some(x => x && String(x).toLowerCase().includes(q));
+      return [o.name, gnLocal(o.id), o.style, o.style && T(o.style), o.id, ...(globalThis.SGExtrasTattoos?.words(o.id, uiLang()) || [])].some(x => x && String(x).toLowerCase().includes(q));   // words: EXTRAS
     });
+    const wall = globalThis.SGExtrasTattoos?.wall({who, W, list: mine, all: (R?.offer || []).filter(o => o.who === who), state: id => ttState(c, d, who, id), name: ttName, exp: wdExp(), page: WD_PAGE, lang: uiLang()});   // EXTRAS: the designs as pictures (ui/extras-tattoos.js)
+    if (wall) return wall;
     if (!mine.length) return `<div class="empty"><p>No tattoos match. Clear the search or pick another filter.</p></div>`;
     const coll = new Intl.Collator(uiLang());          // in the order of the names shown, the styles of a design together
     mine.sort((a, b) => (!a.name - !b.name) || coll.compare(ttName(a), ttName(b)) || (a.style || '').localeCompare(b.style || '') || a.id.localeCompare(b.id));
@@ -10558,6 +10586,14 @@
     }).join('');
     const more = mine.length > shown.length ? `<div class="more"><button class="btn small" data-act="wd-tt-more">${esc(`Show more (${nf.format(mine.length - shown.length)} left)`)}</button></div>` : '';
     return `<p class="note tt-count">${esc(`${nf.format(mine.length)} tattoos shown.`)}</p><ul class="wd-list tt-list">${rows}</ul>${more}`;
+  }
+  // EXTRAS: the list drawn again in its place, the cards that stay keeping their pictures
+  function ttDraw() {
+    const m = $('#tt-items'), s = slotOf(S.slot);
+    if (!m || !s) return;
+    const n = m.cloneNode(false);
+    n.innerHTML = ttList(s, S.wd.who);
+    morph(m, n);
   }
   // tattooclear (sxk.de on Discord, 12 Dec 2026: "Remove all Tattoos etc." and both characters kept their tattoos): the
   // Remove button under Tools & hair only takes out catalogue tattoos (engine items.removable_status 'tattoosLeft' has
@@ -10616,7 +10652,7 @@
     const intro = wd3Intro('palette', `Give ${whoName(who)} any tattoo the tattoo parlours sell, or take one off.`);
     const how = wd3Fold('tt-how', 'How it works', `<p>The game writes a tattoo in two places: it is owned (a row in the inventory) and worn (in each of the character’s looks). Every save the game wrote has both or neither, so these switches move together: turning one on adds both, turning one off takes both out. A tattoo Save Garage’s “Add everything” added before 1.50.0 has only the row, which can stop the tattoo parlour working; turning Worn on adds the missing part.</p>
         <p>Each character has their own tattoos: Lucia’s parlours and Jason’s sell different ones, and a tattoo of the other character’s isn’t offered. Tattoos marked “The game’s own way” were seen in saves the game wrote, and are written exactly as the game writes them. The others are written the same way, but no save the game wrote has them yet, so they are experimental, and so is taking a tattoo off. None of this has been tested on a PS5 yet, so keep a backup of your save.</p>
-        <p>The game’s files don’t say where on the body a tattoo goes, and have no pictures of them, so the list is by name.</p>
+        <p>${globalThis.SGExtrasTattoos ? 'The pictures are the game’s own drawings. The part of the body, the price and the parlour come from the game’s shop lists.' : 'The list is by name.'}</p>
         <p>After loading the save, check that the tattoo shows, then save in the game, load again and open a tattoo parlour once to check it still works.</p>`);
     const head = `<div class="section-head tt-head"><h3>Tattoos</h3> ${riskTag('untested')}</div>`;
     if (!R) return head + intro + loading('Reading this save…');
@@ -10632,9 +10668,9 @@
     const manyNote = many ? `<div class="callout danger" role="note">${esc(who === 'jason'
       ? `With the changes picked here, Jason wears ${nf.format(tt.worn)} tattoos. No save the game wrote has more than ${nf.format(R.seenMost)} on one character, or more than ${nf.format(R.kitsMost)} parts in a look, and a player who put every tattoo on at once saw none of them show. Add a few at a time and check them in the game.`
       : `With the changes picked here, Lucia wears ${nf.format(tt.worn)} tattoos. No save the game wrote has more than ${nf.format(R.seenMost)} on one character, or more than ${nf.format(R.kitsMost)} parts in a look, and a player who put every tattoo on at once saw none of them show. Add a few at a time and check them in the game.`)}</div>` : '';
-    const tools = `<div class="finder wd-tools tt-tools"><span class="search">${ic('search')}<input type="search" placeholder="Search tattoos, like “rose”" aria-label="Search tattoos" value="${esc(W.ttQ || '')}" data-tt-q></span>
-        <label class="tt-filter"><span>Show</span> <select data-tt-f aria-label="Show">${TT_FILTERS.map(([k, l]) => `<option value="${k}"${k === f ? ' selected' : ''}>${esc(T(l))}</option>`).join('')}</select></label></div>
-      <p class="note">${esc(`${whoName(who)} has ${nf.format(owned)} of ${nf.format(ttOffered(s.file, who))} tattoos.`)}</p>${c.other?.length ? `<p class="note">${esc(`${nf.format(c.other.length)} more aren’t from ${whoName(who)}’s parlours: they are listed at the end, and can only be taken off.`)}</p>` : ''}
+    const finder = `<div class="finder wd-tools tt-tools"><span class="search">${ic('search')}<input type="search" placeholder="Search tattoos, like “rose”" aria-label="Search tattoos" value="${esc(W.ttQ || '')}" data-tt-q></span>
+        <label class="tt-filter"><span>Show</span> <select data-tt-f aria-label="Show">${TT_FILTERS.map(([k, l]) => `<option value="${k}"${k === f ? ' selected' : ''}>${esc(T(l))}</option>`).join('')}</select></label></div>`;                // EXTRAS: right above the pictures
+    const tools = `<p class="note">${esc(`${whoName(who)} has ${nf.format(owned)} of ${nf.format(ttOffered(s.file, who))} tattoos.`)}</p>${c.other?.length ? `<p class="note">${esc(`${nf.format(c.other.length)} more aren’t from ${whoName(who)}’s parlours: they are listed at the end, and can only be taken off.`)}</p>` : ''}
       ${manyNote}
       ${rowsOnly ? `<div class="callout info"><div>${esc(`${nf.format(rowsOnly)} owned tattoos aren’t worn: an older edit added them without the part the game wears, which can stop the tattoo parlour working. Turn Worn on to add it, or Owned off to take them out.`)}</div></div>` : ''}
       ${wdExp() ? '' : `<p class="note">Tattoos not seen in a game save, and taking a tattoo off, are experimental options. ${esc(WD_EXP_GO)}</p>`}`;
@@ -10643,7 +10679,7 @@
     const picked = Object.values(draftOf(s.file).tattoos || {}).filter(p => p.owner === who).length;
     const allBar = `<div class="mm-pe-foot tt-all">${ttAllOffBtn(s.file, who)}
         ${picked ? `<button type="button" class="btn small quiet" data-act="wd-tt-all">${esc(`Undo ${nf.format(picked)} tattoo picks`)}</button>` : ''} ${PM_BADGE}</div>`;
-    return head + intro + how + clMendAlong(s, who, wdExp()) + tools + ttLookNote(s.file, who) + allBar + `<div id="tt-items">${ttList(s, who)}</div>` + ttOtherList(s, who);
+    return head + intro + how + clMendAlong(s, who, wdExp()) + tools + ttLookNote(s.file, who) + allBar + finder + `<div id="tt-items">${ttList(s, who)}</div>` + ttOtherList(s, who);
   }
   function onTattoo(el) {
     const s = slotOf(S.slot);
@@ -12847,7 +12883,10 @@
       const v = x?.[who], seen = new Set();
       if (!v || !Array.isArray(v.kits)) continue;
       const kits = v.kits.filter(k => Array.isArray(k) && k.length === 2 && clHex(k[0]) && clHex(k[1]) && !seen.has(k[0]) && seen.add(k[0])).slice(0, NW_MAX);
-      if (kits.length) out[who] = {kits: kits.map(k => [k[0], k[1]])};
+      if (!kits.length) continue;
+      // EXTRAS: like, the shop garment to wear for a piece this save has no room for (engine wearoutfit.py)
+      const like = kits.map(k => [k[0], v.like?.[k[0]]]).filter(k => clHex(k[1]));
+      out[who] = {kits: kits.map(k => [k[0], k[1]]), ...(like.length ? {like: Object.fromEntries(like)} : {})};
     }
     return out;
   }
@@ -12872,9 +12911,9 @@
   // these pieces, and every piece from outside the shops gets its drawing data in the same write. d.wearOutfit =
   // {who: {kits: [[item, state]]}}. It replaces what the NPC clothes picker had set for that character.
   const woGet = (file, who) => (file && nwEdit(draftOf(file).wearOutfit)[who]?.kits) || null;
-  function woSet(file, who, kits) {
+  function woSet(file, who, kits, like) {      // EXTRAS: like, see nwEdit
     if (!file || !['lucia', 'jason'].includes(who)) return false;
-    const d = draftOf(file), next = nwEdit({...d.wearOutfit, [who]: kits ? {kits} : null});
+    const d = draftOf(file), next = nwEdit({...d.wearOutfit, [who]: kits ? {kits, like} : null});
     if (kits && !next[who]) return false;
     if (Object.keys(next).length) d.wearOutfit = next; else delete d.wearOutfit;
     if (kits) for (const k of ['npcWear', 'npcDress']) if (d[k]?.[who]) { delete d[k][who]; if (!(k === 'npcWear' ? nwCount : ndCount)(d[k])) delete d[k]; }
@@ -14225,7 +14264,7 @@
       const tabsEl = $('.wd-tabs');
       if (tabsEl && WDX) {
         const who = S.wd.who, gunsHere = [...wdGuns(s.file, who)].filter(g => (WDX.fits[g] || []).length);
-        const sub = ['clothing', 'weapons', 'outfits', 'editor', 'fursuit', 'barber', 'tools'].includes(S.wd.sub) ? S.wd.sub : 'clothing';
+        const sub = ['clothing', 'people', 'weapons', 'outfits', 'editor', 'fursuit', 'barber', 'tools'].includes(S.wd.sub) ? S.wd.sub : 'clothing';
         tabsEl.outerHTML = wdSubTabs(s, gunsHere, sub);
       }
       gn3dMount();                               // the gun in 3D with the parts picked now
@@ -20983,6 +21022,17 @@
     return {view: rest, merges};
   }
   // VICE VERSA END: SHOP RIMS IN 3D
+  // EXTRAS: the 3D files one part is made of (its own car's, or the car a shop rim is borrowed from) and their bytes, for
+  // the pictures on the tiles of the car editor (ui/extras-studio.js bridge.partFiles)
+  globalThis.SGExtrasPartFiles = {
+    of(model, slot, part) {
+      const v = pmGarage()[model], G = G3D_MOD_SYNC;
+      if (!v || !G) return null;
+      const own = G.partFiles(v, part), from = own.length ? '' : geRimDonor(v, /^[0-9a-f]{8}$/.test(slot) ? slot : joaat(slot), part);
+      const list = own.length ? own : from ? G.partFiles(pmGarage()[from], part) : [];
+      return list.length ? {list: list.slice(0, 16), body: list[0] === v.decals?.[part]?.src ? v.tiers.web.body : null} : null;   // body: a sticker is shown on it
+    },
+    async load(src) { const m = await m3dModule(), b = await m.fetchModel(src); m.checkGlb(b, {meshopt: !!src.meshopt}); return b; }};
 
   const ST = {on: false, from: '', cat: 'body', slot: '', q: '', y: 0, back: 0, all: false, hist: [], fut: [], toast: null,
     ch: 0, light: '', g: false, gq: '', gOpen: '', gAll: false, gOwn: false, gNo3d: false, find: null};   // EXPCODES' FORK: the high-quality studio's own (stEditorHq)
@@ -26466,7 +26516,8 @@
       const progress = (got, total) => { GE.msg = total ? `Loading the 3D model: ${M3D_MB(got)} of ${M3D_MB(total)} MB` : `Loading the 3D model: ${M3D_MB(got)} MB`; const m = main.querySelector('.ge-msg'); if (m) m.textContent = GE.msg; };
       if (src.hq) await GE.viewer.loadHQ({...src.hq}, {signal: ctl.signal, onProgress: progress, keepView: same, wide: !!main.querySelector('.st')});   // EXPCODES' FORK: HIGH-QUALITY CARS
       else if (src.gv) { GE.tier = tier; GE.hdBody = false;
-        const asm = key.includes(':mm:') ? pmAsm(slotOf(S.slot)?.file, car, src, tier, view, ST.on ? foreign : null) : pmAsm(slotOf(S.slot)?.file, car, src, tier, view, foreign, false);
+        const asm0 = key.includes(':mm:') ? pmAsm(slotOf(S.slot)?.file, car, src, tier, view, ST.on ? foreign : null) : pmAsm(slotOf(S.slot)?.file, car, src, tier, view, foreign, false);
+        const asm = Q3?.picked() === 'simple' ? asm0 : G3D_MOD_SYNC.fineRims(asm0, Object.values(pmGarage()));   // VICE VERSA: the rims' own colour on the normal files too, a phone's as well (garage3d.js)
         await GE.viewer.loadAssembly(asm, {signal: ctl.signal, onProgress: progress, keepView: same});
         await globalThis.SGExtrasParts3D?.dress(GE.viewer, {gv: src.gv, garage: pmGarage(), view, has: G3D_MOD_SYNC.hasModel, signal: ctl.signal});   // EXTRAS: roof lights and the like from LeonidaPedia's files, at the game's mounts (ui/extras-parts3d.js)
         GE.hdBody = !!(asm && tier === 'hd' && (asm.hdBody || !asm.changed && src.gv.configs[src.cfg]?.hd)); }
@@ -30740,6 +30791,12 @@
         S.mainKey = ''; renderMain(); return;
       }
     }
+    if (S.tab === 'bodyparts' && !S.items[file]) {   // EXTRAS (ui/extras-bodyparts.js): the looks too
+      try { S.items[file] = await itemsGet(file); } catch (e) { S.items[file] = {failed: e.code || 'request_failed'}; }
+      if (!S.items[file].failed) ofPrune(file);
+      if (S.slot === file && S.tab === 'bodyparts') { S.mainKey = ''; renderMain(); }
+      return;
+    }
     if ((S.tab === 'npcswap' || S.tab === 'body') && !S.items[file]) {   // the looks, as the Wardrobe reads them (GET /api/items, itemsGet); Body sliders (1.62.0) too
       const tab = S.tab;
       try { S.items[file] = await itemsGet(file); } catch (e) { S.items[file] = {failed: e.code || 'request_failed'}; }
@@ -30799,7 +30856,8 @@
     const stunt = S.stuntKeys[S.slot] || new Set();
     n.completion = compCount(d.completion, S.slot); n.world = worldCount(d.world) - (d.world?.teleport ? 1 : 0); n.teleport = d.world?.teleport ? 1 : 0; n.data = Object.keys(d.raw || {}).length; n.wardrobe = wdCount(d.items) + rmCount(d.removeItems) + rcCount(d.removeClothes) + scCount(d.slotsCleanup) + ggCount(d.gunGear) + ofCount(d.outfits) + eqCount(d.equip) + oeCount(d.outfitEditor) + (d.fixVariants ? 1 : 0) + fiCount(d.fixInventory); n.garage = gaCount(d.garage) + (d.restoreSafehouse ? gaHouseCount(d.restoreSafehouse, S.slot) : 0);
     n.wardrobe += shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + mcCount(d.mmChar) + clCount(d.charLooks) + ndCount(d.npcDress) + nwCount(d.npcWear) + nwCount(d.wearOutfit) + lpCount(d.lookPiercings);   // a story hairstyle (storyhair.py), a tattoo (tattoos.py), the Barber (barber.py), Character looks (charlooks.py), Character glitches (mmchar.py, expcodes' fork), merged NPC render-cache pieces (npcwear.py)
-    n.npcswap = nsCount(d); n.extras = globalThis.SGExtras ? globalThis.SGExtras.count(d) : 0;   // EXTRAS                    // NPC swap (1.59.0): the same Character looks and model swap picks, counted where they are made too
+    n.bodyparts = globalThis.SGBodyParts?.count(d) || 0;   // EXTRAS: its own picks, and the Barber's and the eyes' it shows too
+    n.npcswap = nsCount(d); n.extras = globalThis.SGExtras ? globalThis.SGExtras.count(d) - (globalThis.SGBodyParts?.own(d) || 0) : 0;   // EXTRAS                    // NPC swap (1.59.0): the same Character looks and model swap picks, counted where they are made too
     n.body = bsCount(d);                       // Body sliders (1.62.0): the sliders staged, Lucia's and Jason's
     n['world-lucia'] = worldWho(d.world, 'lucia'); n['world-jason'] = worldWho(d.world, 'jason');   // the Lucia and Jason columns (1.53.0)
     for (const k of Object.keys(d.stats)) n[stunt.has(k) ? 'completion' : feat.has(k) ? 'stats' : 'all']++;
@@ -31756,6 +31814,15 @@
     ['Player model swap', [W_EDIT, 'NPC swap', 'Advanced'], 'model swap player model change model npc character swap', {tab: 'npcswap', find: 'Advanced: Player model swap'}],
     // 1.62.0 (anyhash-162): any hash on a part of the character's look (nsHashHtml)
     ['Clothes made for a character', [W_EDIT, 'NPC swap'], 'npc outfit npc clothes mission outfit mandy pipeworks bikini slippers wear npc outfit character clothes costume swap', {tab: 'npcswap', find: 'Clothes made for a character'}],
+    // EXTRAS (ui/extras-bodyparts.js)
+    ['Face and body', [W_EDIT], 'face body parts eyes eyebrows brows lashes teeth beard hair skin one by one pictures lucia jason', {tab: 'bodyparts'}],
+    ['Eyebrows', [W_EDIT, 'Face and body'], 'eyebrows brows eyebrow thick thin shape flat round angled', {tab: 'bodyparts', part: 'brows'}],
+    ['Eyebrow colour', [W_EDIT, 'Face and body'], 'eyebrow brow colour color dye tint blonde black brown gray red', {tab: 'bodyparts', part: 'browColour'}],
+    ['Eyelashes', [W_EDIT, 'Face and body'], 'eyelashes lashes long doll cat eye open natural mascara', {tab: 'bodyparts', part: 'lashes'}],
+    ['Beard', [W_EDIT, 'Face and body'], 'beard beards moustache mustache goatee stubble van dyke mutton chops braided shave facial hair jason', {tab: 'bodyparts', part: 'beard'}],
+    ['Teeth', [W_EDIT, 'Face and body'], 'teeth tooth smile dentist rotten', {tab: 'bodyparts', part: 'teeth'}],
+    ['Grillz', [W_EDIT, 'Face and body'], 'grillz grills gold teeth silver mouth jason', {tab: 'bodyparts', part: 'grillz'}],
+    ['Body hair', [W_EDIT, 'Face and body'], 'chest hair leg hair legs armpit arm hairy shave smooth', {tab: 'bodyparts', part: 'chestHair'}],
     ['Body piercings', [W_EDIT, 'NPC swap'], 'piercing piercings nipple ring bar stud belly navel lucia', {tab: 'npcswap', find: 'Body piercings'}],
     ['Custom hash', [W_EDIT, 'NPC swap'], 'hash custom hash any hash code on character model hash put a hash on lucia jason raw hash kit id 0x head face hair hairstyle hair colour brows beard make-up makeup overlay skin tone tattoo piece npc value underneath', {tab: 'npcswap', find: 'Custom hash'}],
     ['Add a character (Kerosene)', [W_EDIT, 'NPC swap'], 'add a character import npc paste shared npc look code kerosene saved npcs line json dump', {tab: 'npcswap', open: 'nsAddcFold', find: 'Add a character (Kerosene)'}],
@@ -31994,6 +32061,7 @@
       }
       if (go.paste) findPaste(go.paste, slotOf(S.slot).file);
       S.tab = go.tab;
+      if (go.part) globalThis.SGBodyParts?.open(go.part);   // EXTRAS: a part of Face and body
       if (go.tab === 'world' && /^(Lucia|Jason)$/.test(go.find || '')) S.pp3Who = go.find.toLowerCase();   // a phone shows that column
       if (go.wd) S.wd.sub = go.wd;
       if (go.cat) S.wd.cat = go.cat;            // a Clothing & style category (Tattoos)
@@ -34751,7 +34819,7 @@
       if (a === 'wd-who') { W.who = b.dataset.who; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; wdRender(true); return; }
       if (a === 'wd-sub') {
         const sub = b.dataset.sub;
-        if (['clothing', 'weapons', 'outfits', 'editor', 'fursuit', 'barber', 'tools'].includes(sub)) {
+        if (['clothing', 'people', 'weapons', 'outfits', 'editor', 'fursuit', 'barber', 'tools'].includes(sub)) {
           W.sub = sub; W.limit = WD_PAGE; wdRender(true); $(`#wd-tab-${sub}`)?.focus({preventScroll: true});
         }
         return;
@@ -34804,7 +34872,7 @@
         $(`[data-act="wd-tt-off"][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
         return;
       }
-      if (a === 'wd-tt-more') { W.ttLimit = (W.ttLimit || WD_PAGE) + WD_PAGE * 3; const m = $('#tt-items'); if (m) m.innerHTML = ttList(s, W.who); return; }
+      if (a === 'wd-tt-more') { W.ttLimit = (W.ttLimit || WD_PAGE) + WD_PAGE * 3; ttDraw(); return; }
       if (a === 'wd-tattoos') { W.sub = 'clothing'; W.cat = 'tattoos'; wdRender(true); $('#wd-tab-clothing')?.focus({preventScroll: true}); return; }
       if (a === 'wd-all') { wdAddAll(s.file, W.who, wdActiveCat(), W.gun); wdRender(true); return; }
       if (a === 'wd-everything') { wdAddAll(s.file, b.dataset.who, 'all'); wdRender(true); return; }
@@ -35655,7 +35723,7 @@
     if (el.dataset.ttQ !== undefined) {             // Tattoos' search: only the list is drawn again
       S.wd.ttQ = el.value; S.wd.ttLimit = WD_PAGE;
       clearTimeout(S.ttT);
-      S.ttT = setTimeout(() => { const m = $('#tt-items'), s = slotOf(S.slot); if (m && s) m.innerHTML = ttList(s, S.wd.who); }, 160);
+      S.ttT = setTimeout(ttDraw, 160);
     }
     if (el.dataset.gunQ !== undefined) { S.gunQ = el.value; gunsFilter(); return; }   // the Guns tab's search (1.57.0)
     if (el.dataset.wdQ !== undefined) {
@@ -35757,8 +35825,7 @@
     if (el.dataset.tt !== undefined) onTattoo(el);   // Tattoos (Clothing & style): Owned and Worn
     if (el.dataset.ttF !== undefined) {             // Tattoos: which ones the list shows
       S.wd.ttF = el.value; S.wd.ttLimit = WD_PAGE;
-      const m = $('#tt-items'), s = slotOf(S.slot);
-      if (m && s) m.innerHTML = ttList(s, S.wd.who);
+      ttDraw();
     }
     if (el.dataset.bb !== undefined && el.type === 'radio') onBarber(el);   // the Barber
     if (el.dataset.nl !== undefined && el.type === 'radio') onNails('nl-pick', el);   // the nail salon
@@ -35962,7 +36029,8 @@
     gaDraft, gaTidy, redraw: () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); }, go: tab => { S.tab = tab; S.mainKey = ''; renderMain(); renderCounts(); window.scrollTo(0, 0); },
     find: FIND, findGo, TASKS, MORE_TOOLS, SECTIONS, view: () => (S.state ? viewFor(S.state) : ''), T, onState, xboxUI, counts: renderCounts,
     // the home page (ui/extras-home.js)
-    nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR, morph, nsGrow};   // EXTRAS: the frame (ui/extras-nav.js)
+    woGet, woSet, ppNames, wdRender, whoName, dkSchedule,   // EXTRAS: a whole outfit put on now (ui/extras-outfits.js)
+    nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR, ttDraw, ttBody: {ver: m3dVer, open: (el, o) => import('./closet-stage.js' + m3dVer()).then(m => m.open(el, nw3Host(), {spare: w => CLO_PLAIN[w], ...o}))}, morph, nsGrow};   // EXTRAS: the frame (ui/extras-nav.js)
   globalThis.SGShell?.tick();
   if (globalThis.SGExtras) globalThis.SGExtras.ready();
 })();

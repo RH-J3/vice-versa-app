@@ -130,13 +130,12 @@ class WardrobeOtherClothing(unittest.TestCase):
         self.assertIn("['try_on', 'unverified_garment', 'unowned_garment', 'unwritten_garment'].includes(est.code)", BUILDER)
         self.assertIn('const force = needsAllow ? {allowUnwritten: true} : {}', BUILDER)
 
-    def test_big_red_warning_present_and_uses_the_red_token(self):
-        # the wardrobe contract forbids non-wdx- classes, so this surface uses a wdx- class styled with the project's
-        # existing red token, not a new colour. Since npcpanelredesign-168 it is a fold whose red title always shows
-        self.assertIn(WARN_HEAD, OTHER)
-        self.assertIn(WARN_BODY, OTHER)
-        self.assertIn("wdx-oc-cautionfold\"><summary>${icon('sign-caution')}<span>" + WARN_HEAD, OTHER)
-        self.assertIn('.wdx .wdx-oc-cautionfold > summary { color: var(--sg-sign-red-text);', OTHER_CSS)
+    def test_the_risk_is_told_where_the_page_explains_itself(self):
+        # EXTRAS: here the pieces go on with the drawing data the game needs, so the red fold became a plain sentence under
+        # "How it works", with the backup it asks for
+        fold = OTHER[OTHER.index('<span>How it works</span>'):OTHER.index('<span>Add any item</span>')]
+        self.assertIn('Not every rare piece has been tried in the game.', fold)
+        self.assertIn('Keep a backup first.', fold)
 
 
 class SkinOrFullBehindExperimental(unittest.TestCase):

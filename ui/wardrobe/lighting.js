@@ -667,6 +667,8 @@ export function create(ctx = {}) {
     busy = true;
     t.disabled = true;
     panel.setAttribute('aria-busy', 'true');
+    await fullDetail();
+    if (!panel) { busy = false; return; }
     status('Taking your photo…');
     let blob = null;
     try {
@@ -684,6 +686,16 @@ export function create(ctx = {}) {
     const dim = photoMod.photoSize(ASPECTS.find(x => x[0] === P.aspect) || ASPECTS[1], P.long);
     status(`Photo saved, ${dim.w} x ${dim.h} pixels.`);
     emit('announce', {text: 'Photo saved.'});
+  }
+  // EXTRAS: the high-quality hair and clothes come after the first ones: a photo waits for them, as long as more keep coming
+  async function fullDetail() {
+    const hd = () => { try { return ctx.viewer?.stats?.().hd; } catch { return null; } };
+    for (let i = 0, at = 0, done = -1, h; i < 100 && (h = hd()) && h.total > h.done && !ctx.signal?.aborted && panel; i++) {
+      if (h.done !== done) { done = h.done; at = i; }
+      if (i - at > 32) return;                                   // (none for 8 seconds: it is drawn as it is)
+      status('Loading full detail');
+      await new Promise(r => setTimeout(r, 250));
+    }
   }
   function download(url) {
     const a = document.createElement('a');
@@ -715,7 +727,8 @@ export function create(ctx = {}) {
         const k = Math.min(1, max / Math.max(dim.w, dim.h));
         const blob = await M.shoot({THREE: t.THREE || rig?.THREE, scene: t.scene, camera: t.camera, renderer: t.renderer},
           {w: Math.round(dim.w * k), h: Math.round(dim.h * k), ratio: a[1] / a[2], transparent: !!transparent || s.backdrop === 'transparent', hq: !!hq,
-            paint: backdropPaint(s), mono: !!rigOf(s).mono, key: rig?.key, override, onProgress, signal: ctx.signal});
+            paint: backdropPaint(s), mono: !!rigOf(s).mono, key: rig?.key, override, onProgress, signal: ctx.signal,
+            live: rig?.viewer?.vvLive || null});                 // EXTRAS: drawn as the view draws (photo.js shootLive)
         if (blob || ctx.signal?.aborted) return blob;
       } catch (e) { emit('error', {module: NAME, code: 'capture', detail: String(e?.message || e)}); }
     }

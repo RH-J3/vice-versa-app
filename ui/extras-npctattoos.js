@@ -41,7 +41,7 @@
       const want = places.includes(R.place[who]) ? R.place[who] : '';
       const row = (c, t) => {
         const has = picked.has(t.hash), name = T(t.place || NOT_KNOWN);
-        return `<li><span class="nt-place"><b>${esc(name)}</b><code data-no-i18n>${esc(t.hash.toUpperCase())}</code></span>
+        return `<li>${globalThis.SGExtrasTattoos?.placeFigure(who, t.place) || ''}<span class="nt-place"><b>${esc(name)}</b><code data-no-i18n>${esc(t.hash.toUpperCase())}</code></span>
           <button type="button" class="btn small${has ? ' is-on' : ''}" data-act="ns-nt-pick" data-who="${who}" data-hash="${t.hash}" aria-pressed="${has}" aria-label="${esc(`${c.name}: ${name} ${t.hash.toUpperCase()}`)}" ${on && (has || !full) ? '' : 'disabled'}>${esc(T(has ? 'Added' : 'Add'))}</button></li>`;
       };
       const card = c => {
@@ -62,7 +62,7 @@
     }
     return `<details class="group ns-npct ns-fold" id="ns-npct" data-keep="nsNpctFold" ${S.keep?.nsNpctFold || document.body.classList.contains('vm-has') ? 'open' : ''}><summary class="ns-fold-h"><span class="icon" aria-hidden="true">${H().ic('chevron-down')}</span><h3>${esc(T('Tattoos from other characters'))}</h3><span class="risk experimental">${H().sign('caution')}${esc(T('Experimental'))}</span></summary>
       <div class="ns-fold-body"><p class="note">${esc(T(her ? 'Put the tattoos other characters wear on Lucia. Only tattoos the game made for her body are listed.' : 'Put the tattoos other characters wear on Jason. Only tattoos the game made for his body are listed.'))}</p>
-      <div class="callout warn" role="note"><p>${esc(T('Not tested on a console by us. Each tattoo is written with the game’s own drawing data, but it may not show. Keep a backup. The game gives these tattoos no names, and there is no picture of them yet.'))}</p></div>
+      <div class="callout warn" role="note"><p>${esc(T('Not tested on a console by us. Each tattoo is written with the game’s own drawing data, but it may not show. Keep a backup. The game gives these tattoos no names and there are no pictures of them, so a small body shows where each one goes.'))}</p></div>
       ${on ? '' : `<p class="note">${esc(T('Turn on Experimental options at the top of this page to add a tattoo.'))}</p>`}
       ${body}</div></details>`;
   }

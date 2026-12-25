@@ -36,10 +36,30 @@ body #panel#panel > :is(.mx-page, .ns-page, .bs-view, .mg3, .pp3, .rx, .fix, .ga
 .vm-on #panel#panel .mg3-ammo .cell > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .vm-on #panel#panel .ga-mod-sec { padding-top: var(--sg-space-4); border-top: 1px solid var(--sg-line-1); margin: 0 0 var(--sg-space-4); }
 /* the amount, as large as it matters */
-.vm-on #panel#panel .mg3-money .mg3-card .with-unit > input { font: 900 2.5rem/1 var(--sg-font-display); font-stretch: 80%; min-height: 4.25rem; font-variant-numeric: tabular-nums; }
 .vm-on #panel#panel .mg3-money .mg3-card .cell.wide, .vm-on #panel#panel .mg3-money .mg3-card .with-unit { width: 100%; max-width: none; }
-.vm-on #panel#panel .mg3-money .with-unit { display: flex; flex-wrap: wrap; gap: .5rem; } .vm-on #panel#panel .mg3-money .with-unit > input { flex: 1 0 100%; width: 100%; max-width: none; }
-.vm-on #panel#panel .mg3-money .with-unit > .btn { flex: 1; }
+/* Money: the figure is the page. It is typed in where it stands, and the steps under it are as wide as a thumb */
+.vm-on #panel#panel .mg3-money :is(.mg3-now, .mg3-now > span) { display: inline; margin: 0; color: var(--sg-text-2); font: 500 1rem/1.3 var(--vc-text); }
+.vm-on #panel#panel .mg3-money .mg3-now { display: flex; gap: .4rem; order: 2; }
+.vm-on #panel#panel .mg3-money .mg3-now > .fig { color: var(--sg-text-1); font: 400 1rem/1.3 var(--vc-cash); text-shadow: none; }
+.vm-on #panel#panel .mg3-money .mg3-card { display: flex; flex-direction: column; gap: .55rem; }
+.vm-on #panel#panel .mg3-money .mg3-card > * { margin-block: 0; }
+.vm-on #panel#panel .mg3-money .mg3-card-head { order: -1; }
+.vm-on #panel#panel .mg3-money .cell.money > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-on #panel#panel .mg3-money .with-unit { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 3px; }
+.vm-on #panel#panel .mg3-money .cell.money .with-unit::before { content: "$"; flex: none; color: var(--vv-pop); font: 400 clamp(2.6rem, 4vw, 4.6rem)/1 var(--vc-cash); }
+.vm-on #panel#panel .mg3-money .cell.money .with-unit > input { flex: 1 1 calc(100% - 4.4rem); width: 60%; min-width: 0; max-width: none; min-height: 0; padding: 0 0 .1em; border: 0; border-bottom: 2px solid var(--sg-line-2); border-radius: 0; background: none; box-shadow: none; color: var(--sg-text-1); font: 400 clamp(2.6rem, 4vw, 4.6rem)/1.1 var(--vc-cash); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+[data-theme="light"] .vm-on #panel#panel .mg3-money .cell.money .with-unit::before { color: var(--sg-text-accent); }
+.vm-on #panel#panel .mg3-money .cell.money .with-unit { position: relative; direction: ltr; } .vm-on #panel#panel .mg3-money .cell.money .with-unit::before { width: .76em; }
+/* with its commas while nobody types in it (extras-nav.js writes data-fig) */
+.vm-on #panel#panel .mg3-money .cell.money .with-unit[data-fig]:not(:has(> input:focus)) > input { color: transparent; }
+.vm-on #panel#panel .mg3-money .cell.money .with-unit[data-fig]:not(:has(> input:focus))::after { content: attr(data-fig); content: attr(data-fig) / ""; position: absolute; top: 0; left: calc(.76em + 3px); color: var(--sg-text-1); font: 400 clamp(2.6rem, 4vw, 4.6rem)/1 var(--vc-cash); letter-spacing: -.01em; white-space: nowrap; pointer-events: none; }
+.vm-on #panel#panel .mg3-money .cell.money.changed .with-unit[data-fig]:not(:has(> input:focus))::after { color: var(--vv-pop); }
+@media (forced-colors: active) { .vm-on #panel#panel .mg3-money .cell.money .with-unit[data-fig]:not(:has(> input:focus))::after { content: none; } }
+.vm-on #panel#panel .mg3-money .cell.money .with-unit > input:focus { border-bottom-color: var(--sg-coral); outline: 0; }
+.vm-on #panel#panel .mg3-money .cell.changed .with-unit > input { color: var(--vv-pop); }
+.vm-on #panel#panel .mg3-money .with-unit > .btn { flex: 1 1 28%; min-height: 3.4rem; margin-top: .4rem; border: 0; background: color-mix(in srgb, var(--sg-text-1) 14%, transparent); font-size: 1.45rem; }
+.vm-on #panel#panel .mg3-money .with-unit > .btn:last-of-type { background: var(--vv-on-bg); color: var(--vv-on-fg); }
+@media (hover: hover) and (pointer: fine) { .vm-on #panel#panel .mg3-money .with-unit > .btn:hover:not(:disabled) { background: var(--sg-coral); color: #221f2e; } }
 
 /* ================================================================ chosen: white with ink on it, everywhere the same */
 body #panel#panel :is(.ga-tab.is-on, .ga-pill.is-on, .pp3-sw[aria-pressed="true"], .ms-chip[aria-pressed="true"], .ms-seg-b[aria-pressed="true"], .wd-cat[aria-pressed="true"], .wd3-view.is-on, .oe-chip[aria-pressed="true"], .chip-btn[aria-pressed="true"], .chip-btn[aria-selected="true"], .cp3-seg .btn[aria-pressed="true"], .gtr-sz.is-on, .cl-chip[aria-pressed="true"]),
@@ -67,14 +87,38 @@ body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pr
 #main .toggle > input:checked + .track::after { inset-inline-start: 1.4rem; width: 1.5rem; height: 1.5rem; transform: translateY(-50%); background: #fff; }
 #main .toggle > input:checked + .track::before { content: ""; position: absolute; z-index: 1; top: 50%; inset-inline-start: 1.86rem; width: .34rem; height: .68rem; margin-top: -.45rem; border: solid #1c1428; border-width: 0 .16rem .16rem 0; transform: rotate(42deg); }
 #main .toggle > input:disabled + .track { opacity: .4; }
-/* the switch to the experimental tools: the same row, one line about it, and what it adds folded under it */
-.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) { display: block; margin-block: 0 var(--sg-space-4); padding: .25rem 0 .75rem; border: 0; border-bottom: 1px solid var(--sg-line-1); border-radius: 0; background: none; box-shadow: none; }
-.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) .toggle { max-width: none; font-size: 1.05rem; }
-.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) .toggle > input:checked + .track { background: var(--sg-sign-yellow); }
-.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) .note { min-width: 0; margin: 0; padding-inline-end: 4.5rem; font-size: var(--sg-text-label); color: var(--sg-text-2); }
-/* the first two lines; all of it once pressed */
-.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top):not(.is-read) .note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
-.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) .note :is(br) { display: none; }
+/* the switch to the experimental tools: one small sign in the title row, the same on every page. What it does stands behind
+   its ?, and comes out by itself when the switch is pressed (body.vm-exp, extras-nav.js) */
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) { box-sizing: border-box; display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 0 .5rem; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle.toggle { width: auto; max-width: none; min-height: 2.35rem; gap: .5rem; padding-inline: .8rem 3.75rem; background: var(--vc-i60); box-shadow: inset 0 0 0 1px var(--sg-line-1); color: var(--sg-text-1); font: 400 1.2rem/1 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle strong { font-weight: inherit; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle :is(.exp-state, .exp-mark) { display: none; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle > .track { position: absolute; inset-inline-end: .7rem; margin: 0; width: 2.4rem; height: 1.35rem; border-width: 2px; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle > .track::after { inset-inline-start: .18rem; width: .8rem; height: .8rem; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle > input { inset: 0; width: 100%; height: 100%; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle > input:checked + .track { background: var(--vv-on-fg); }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle > input:checked + .track::after { inset-inline-start: 1.22rem; background: var(--sg-sign-yellow); }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle > input:checked + .track::before { display: none; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle:has(> input:checked) { background: var(--sg-sign-yellow); color: #221f2e; box-shadow: none; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle:has(> input:checked) .icon { color: inherit; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle:has(> input:focus-visible) { outline: 3px solid var(--sg-focus); outline-offset: 2px; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .note { min-width: 0; margin: 0; padding: 0; color: var(--sg-text-2); font-size: .95rem; line-height: 1.4; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .note br { display: none; }
+.vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .more-help { display: none; }
+/* closed: a round ? is all there is of the words */
+body.vm-on:not(.vm-exp) #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .note { position: relative; display: block; width: 1.9rem; height: 1.9rem; overflow: hidden; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--sg-line-2); background: var(--vc-i60); font-size: 0; line-height: 0; cursor: pointer; -webkit-line-clamp: none; }
+body.vm-on:not(.vm-exp) #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .note::after { content: "?"; content: "?" / ""; position: absolute; inset: 0; display: grid; place-items: center; color: var(--sg-text-1); font: 400 1.25rem/1 var(--vc-head); }
+body.vm-on:not(.vm-exp) #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > :not(.toggle, .note) { display: none; }
+.vm-exp #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > :not(.toggle) { grid-column: 1 / -1; }
+.vm-exp #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .note { padding-top: .7rem; cursor: pointer; animation: vc-in var(--vc-t-in) var(--vc-snap); }
+@media (min-width: 900px) {
+  .vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) { position: fixed; z-index: 23; top: 1.2rem; inset-inline-end: calc(var(--vm-x) + 15.5rem); }
+  .vm-exp #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) { top: .4rem; width: 26rem; margin-inline-end: -.8rem; padding: .8rem .8rem 1rem; background: var(--vm-shade); box-shadow: 0 18px 40px -12px rgb(0 0 0 / .6); }
+}
+@media (max-width: 899.98px) {
+  .vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) { position: relative; margin: 0 0 .75rem; }
+  .vm-on:not(.vm-full, .vm-wide) #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) { order: 1; margin-block: 1rem 0; }
+}
 .wd-exp-fold { margin-top: .5rem; }
 .wd-exp-fold > summary { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; cursor: pointer; list-style: none; font-weight: 600; }
 .wd-exp-fold > summary::-webkit-details-marker { display: none; }
@@ -102,19 +146,15 @@ body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pr
 
 /* its settings are open already: the button that closes them is only in the way */
 .vm-has #panel .ga3-car.is-open .ga-cust-btn { display: none; }
-/* a car: its name and plate, then what can be changed; its picture is the whole screen */
-@media (min-width: 900px) {
-  /* the car itself fills the screen: here its picture is a small button that opens it large, next to its spot and what is waiting */
-  .vm-has #panel#panel .ga3-car .ga-vcard-media { display: flex; align-items: center; gap: .75rem; width: auto; height: auto; min-height: 0; margin: 0 0 1rem; background: none; border: 0; overflow: visible; aspect-ratio: auto; }
-  .vm-has #panel#panel .ga3-car .ga-vcard-media::after { content: none; }
-  .vm-has #panel#panel .ga3-car .ga-vcard-pic { flex: none; width: 5.5rem; height: 3.1rem; aspect-ratio: auto; }
-  .vm-has #panel#panel .ga3-car .ga-vcard-media > :is(.ga-spot-badge, .ga-vcard-badges) { position: static; inset: auto; }
-}
+/* a car: its plate and its spot, then what can be changed. Its picture is the whole screen, so the small one is left out */
+.vm-has #panel#panel .ga3-car .ga-vcard-media { display: flex; align-items: center; gap: .75rem; width: auto; height: auto; min-height: 0; margin: 0 0 1rem; background: none; border: 0; overflow: visible; aspect-ratio: auto; }
+.vm-has #panel#panel .ga3-car .ga-vcard-media::after { content: none; }
+.vm-has #panel#panel .ga3-car .ga-vcard-pic { flex: none; width: 5.5rem; height: 3.1rem; aspect-ratio: auto; }
+.vm-has #panel#panel .ga3-car .ga-vcard-media > :is(.ga-spot-badge, .ga-vcard-badges) { position: static; inset: auto; }
 .vm-has #panel#panel .ga-own > .section-head > :is(h3, p, .risk), .vm-has #panel#panel :is(#ga3-cars-h, .ga-gsec:not(.ga-loose-sec) > .ga-gsec-head) { display: none; }
 .vm-has #panel#panel :is(.ga-spot-grid, .ga3-cars) { display: block; margin: 0; }
 .vm-has #panel#panel .ga3-car .ga-vcard-title .nm { font: 600 2.4rem/1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .02em; text-transform: uppercase; }
 .vm-has #panel#panel .ga3-car .ga-vcard-top { display: block; }
-@media (max-width: 899.98px) { .vm-has #panel#panel .ga3-car .ga-vcard-media { margin-bottom: 1rem; } }
 
 /* ================================================================ Missions: the mission's own picture is the screen's */
 .vm-on #panel#panel .ms-hero { display: block; } .vm-on #panel#panel .ms-hero-art { display: none; }
@@ -122,7 +162,11 @@ body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pr
 .vm-on #panel#panel .ms-ring { width: 4.5rem; height: 4.5rem; } .vm-on #panel#panel .ms-dial figcaption { position: static; height: auto; place-content: start; } .vm-on #panel#panel .ms-dial-l { position: static; padding: 0; background: none; }
 
 /* ================================================================ the map fills the page */
-body[data-vv-tab="teleport"] #panel#panel :is(.tp3d, .tp3d .lm3) { height: calc(100vh - var(--vm-top) - var(--vm-bar) - 6.5rem); min-height: 26rem; }
+body[data-vv-tab="teleport"] #panel#panel :is(.tp3d, .tp3d .lm3) { height: calc(100vh - var(--vm-top) - var(--vm-bar) - 3.2rem); min-height: 26rem; }
+body[data-vv-tab="teleport"] #panel#panel .tp-page { display: flex; flex-direction: column; } body[data-vv-tab="teleport"] #panel#panel .tp-page > * { flex: none; }
+body[data-vv-tab="teleport"] #panel#panel .tp-page > .st3-trap { margin: 0 0 .8rem; font-size: .95rem; }
+@media (min-width: 900px) { body[data-vv-tab="teleport"] #panel#panel .tp-page > .mx-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 899.98px) { body[data-vv-tab="teleport"] #panel#panel .tp-page > :not(.mx-head, .st3-trap) { order: 1; } body[data-vv-tab="teleport"] #panel#panel .tp-page > .mx-head { order: -1; margin: 0 0 .4rem; } body[data-vv-tab="teleport"] #panel#panel .tp-page > .mx-head > .mx-lead { font-size: 1rem; line-height: 1.35; } body[data-vv-tab="teleport"] #panel#panel :is(.tp3d, .tp3d .lm3) { height: calc(100svh - var(--vm-top) - var(--vm-bar) - 7.5rem); } }
 
 /* ================================================================ home: the opened file's box is one line until it is asked for */
 .edit-local { margin-block: 0 .5rem; }
@@ -246,3 +290,322 @@ body.vm-wide[data-vv-tab="wardrobe"] #panel#panel :is(.mx-head, .wd3-head) { dis
 .vm-on #panel#panel .addc-text { min-height: 7.5rem; padding: .7rem .8rem; resize: vertical; border: 1px solid var(--sg-input-border); border-radius: var(--sg-radius-md); background: var(--sg-input-bg); color: var(--sg-text-1); font: 500 .875rem/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .vm-on #panel#panel .addc-text::placeholder { color: var(--sg-text-3); opacity: 1; }
 .vm-on #panel#panel .addc-text:focus-visible { outline: none; border-color: var(--sg-input-border-focus); box-shadow: 0 0 0 3px rgb(255 104 155 / .3); }
+
+/* ================================================================ the screens, one by one: what the player came for is first, and large */
+
+/* a card ends where its words end */
+@media (min-width: 900px) { .vm-has:not(.vm-full) #panel#panel > *, .vm-has:not(.vm-full) #panel#panel :is(.mx-page, .mx-primary, .pp3-duo, .pp3-char, .pp3-cards, .pp3-field, .pp3-more, .pp3-group, .ga-own, .ga-stage, .ga-gsec, .mg3-main, .mg3-who, .wd-stage, .wd-main, .comp-summary, .rx, .fix) { margin-bottom: 0; padding-bottom: 0; } }
+/* who it is about: two tabs with their faces, at the end of the row of tabs. On a phone one line above the part */
+.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-sub, .ns-who-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd3-who-on, .ns-who-on) { display: none; }
+.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd3-who, .ns-who) { display: flex; gap: 3px; width: auto; max-width: none; margin: 0; }
+.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-card, .ns-who-card) { display: flex; flex: 1; align-items: center; justify-content: center; width: auto; height: var(--vc-tab-h); min-height: var(--vc-tab-h); padding: 0 .95rem 0 .75rem; box-shadow: inset 0 0 0 1px var(--sg-line-1); background: var(--vc-i60); }
+.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-card, .ns-who-card).is-on { background: var(--vv-on-bg); box-shadow: none; }
+.vm-has #panel#panel .wd3-who-row .wd-who-inner { display: flex; align-items: center; gap: .55rem; width: auto; min-height: 0; padding: 0; }
+.vm-has #panel#panel .bs-view > .ns-step .ns-who-card { gap: .55rem; }
+.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-av, .ns-who-av) { width: 1.6rem; height: 1.6rem; margin: 0; border: 0; outline: 0; box-shadow: none; }
+.vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-nm, .ns-who-nm) { padding-top: .1rem; font: 400 var(--vc-fs-tab)/1 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; }
+@media (min-width: 900px) {
+  .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) { position: fixed; z-index: 22; top: 5.7rem; inset-inline-end: calc(var(--vm-x) + .35rem); margin: 0; }
+  .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-card, .ns-who-card) { flex: none; transform: skewX(var(--vc-slant)); }
+  .vm-has #panel#panel :is(.wd3-who-row, .bs-view > .ns-step) :is(.wd-who-card, .ns-who-card) > * { transform: skewX(calc(var(--vc-slant) * -1)); }
+  .vm-has:has(#panel :is(.wd3-who-row, .bs-view > .ns-step)) .vm-tabs { inset-inline-end: calc(var(--vm-x) + 16.5rem); }
+}
+
+.vm-has #panel#panel .pp3-switch { gap: 3px; margin: 0 0 1.1rem; padding: 0; border: 0; border-radius: 0; background: none; }
+.vm-has #panel#panel .pp3-sw { flex: 1; min-height: var(--vc-tab-h); padding: .1rem .75rem 0; border-radius: 0; box-shadow: inset 0 0 0 1px var(--sg-line-1); background: var(--vc-i60); font: 400 var(--vc-fs-tab)/1 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; }
+.vm-has #panel#panel .pp3-sw[aria-pressed="true"] { background: var(--vv-on-bg); box-shadow: none; } .vm-has #panel#panel .pp3-sw .who { gap: .55rem; font: inherit; letter-spacing: inherit; } .vm-has #panel#panel .pp3-sw .who img { width: 1.6rem; height: 1.6rem; margin: 0; border: 0; outline: 0; box-shadow: none; }
+
+/* a line to pull: the part that is filled is white, the grip a pink bar (extras-nav.js keeps --p at the value) */
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *) { --p: 0%; -webkit-appearance: none; appearance: none; box-sizing: border-box; height: 2.1rem; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-webkit-slider-runnable-track { height: 6px; border: 0; border-radius: 0; background: linear-gradient(90deg, var(--sg-text-1) var(--p), color-mix(in srgb, var(--sg-text-1) 24%, transparent) var(--p)); }
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: .55rem; height: 1.7rem; margin-top: calc(3px - .85rem); border: 0; border-radius: 0; background: var(--sg-coral); box-shadow: 0 0 0 2px var(--vm-shade); }
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-moz-range-track { height: 6px; border-radius: 0; background: color-mix(in srgb, var(--sg-text-1) 24%, transparent); }
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-moz-range-progress { height: 6px; background: var(--sg-text-1); }
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-moz-range-thumb { width: .55rem; height: 1.7rem; border: 0; border-radius: 0; background: var(--sg-coral); box-shadow: 0 0 0 2px var(--vm-shade); }
+[dir="rtl"] .vm-has:not(.vm-studio) #panel#panel input[type="range"]:not(.ga-drive-slide *)::-webkit-slider-runnable-track { background: linear-gradient(270deg, var(--sg-text-1) var(--p), color-mix(in srgb, var(--sg-text-1) 24%, transparent) var(--p)); }
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: 2px; }
+.vm-has:not(.vm-studio) #panel#panel input[type="range"]:disabled { opacity: .45; cursor: default; }
+
+/* --- Lucia and Jason: rings with their steps under them, one button for the part and the pink one for everything */
+.vm-has #panel#panel .pp3-char { display: flex; flex-direction: column; }
+.vm-has #panel#panel .pp3-char-head { order: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 1.1rem 0 0; padding: 0; border: 0; }
+.vm-has #panel#panel .pp3-char-head > .pp3-face, .vm-has #panel#panel .pp3-char-t:has(.tag:empty) { display: none; }
+.vm-has #panel#panel .pp3-char-head > .btn { flex: 1 1 100%; order: -1; min-height: 3.25rem; border: 0; background: var(--sg-coral); color: var(--vv-pop-ink); --_fg: var(--vv-pop-ink); font-size: 1.5rem; }
+.vm-has:not(.vm-full) #panel#panel .pp3-field { display: flex; flex-direction: column; gap: .7rem; }
+.vm-has:not(.vm-full) #panel#panel .pp3-field > :is(.pp3-field-head, .pp3-line, .pp3-line + .more-help) { order: 2; margin: 0; }
+.vm-has:not(.vm-full) #panel#panel .pp3-field > .pp3-more { order: 3; margin: 0; }
+.vm-has #panel#panel .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: 1rem 1.1rem; width: 100%; }
+.vm-has #panel#panel .levels .cell.lvl { --sg-ring-size: clamp(5.75rem, 7.4vw, 7.5rem); display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; justify-items: center; gap: .7rem; }
+.vm-has #panel#panel .levels .ring { grid-auto-flow: row; justify-items: center; gap: .45rem; text-align: center; }
+.vm-has #panel#panel .levels .ring-dial { font-size: 1rem; }
+.vm-has #panel#panel .levels .ring-val { place-content: center; align-content: center; font: 400 3.1rem/.9 var(--vc-head); letter-spacing: 0; }
+.vm-has #panel#panel .levels .ring-val small { font: 400 1.15rem/1 var(--vc-head); color: var(--sg-text-3); }
+.vm-has #panel#panel .levels .ring-lbl { max-width: 100%; font: 400 1.3rem/1.1 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; overflow-wrap: anywhere; hyphens: auto; }
+.vm-has #panel#panel .levels .ring { max-width: 100%; }
+@media (max-width: 899.98px) { .vm-has #panel#panel .levels .ring-lbl { font-size: clamp(.95rem, 4.6vw, 1.3rem); letter-spacing: .02em; } :root:is(:lang(ru), :lang(vi), :lang(de), :lang(pl), :lang(tr)) .vm-has #panel#panel .levels .ring-lbl { font-size: clamp(.8rem, 3.5vw, 1.1rem); letter-spacing: 0; } }
+.vm-has #panel#panel .levels .stepper { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 100%; max-width: 8.5rem; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.vm-has #panel#panel .levels .stepper button { width: 100%; height: 2.9rem; border: 0; border-radius: 0; background: color-mix(in srgb, var(--sg-text-1) 14%, transparent); color: var(--sg-text-1); }
+.vm-has #panel#panel .levels .stepper .of { display: none; }
+.vm-has #panel#panel .levels .stepper input { position: absolute; inset: 0; z-index: -1; width: 100%; min-height: 0; opacity: 0; }
+.vm-has #panel#panel .levels .cell.lvl:has(.stepper input:focus-visible) .ring-dial { outline: 3px solid var(--sg-focus); outline-offset: 5px; border-radius: 50%; }
+@media (hover: hover) and (pointer: fine) { .vm-has #panel#panel .levels .stepper button:hover:not(:disabled) { background: var(--vv-on-bg); color: var(--vv-on-fg); } }
+.vm-has #panel#panel :is(.levels, .caps-bars) + .world-acts > .btn { flex: 1 1 100%; min-height: 3rem; border: 0; background: color-mix(in srgb, var(--sg-text-1) 14%, transparent); font-size: 1.35rem; }
+/* a level chosen from a few: one row of figures */
+.vm-has #panel#panel .world-acts:has(> .btn[aria-pressed]) { gap: 3px; }
+.vm-has #panel#panel .world-acts > .btn[aria-pressed] { flex: 1 1 3.4rem; min-height: 3.6rem; border: 0; background: color-mix(in srgb, var(--sg-text-1) 14%, transparent); color: var(--sg-text-1); --_fg: var(--sg-text-1); font-size: 1.8rem; }
+.vm-has #panel#panel .world-acts > .btn[aria-pressed="true"] { background: var(--vv-on-bg); color: var(--vv-on-fg); --_fg: var(--vv-on-fg); }
+/* a bar with a figure: its name, the figure large at the end, the line under both */
+.vm-has #panel#panel .caps-bars { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; width: 100%; }
+.vm-has #panel#panel .pp3-slide:has(> .pp3-range) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0 1rem; width: 100%; max-width: none; }
+.vm-has #panel#panel .pp3-slide:has(> .pp3-range) > label { grid-area: 1 / 1; font: 400 1.4rem/1.15 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; color: var(--sg-text-1); }
+.vm-has #panel#panel .pp3-slide:has(> .pp3-range) > .with-unit { grid-area: 1 / 2; display: flex; align-items: baseline; justify-content: flex-end; }
+.vm-has #panel#panel .pp3-slide:has(> .pp3-range) > .with-unit > input { width: 4.4ch; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: end; font: 400 2.6rem/1 var(--vc-head); -moz-appearance: textfield; appearance: textfield; }
+.vm-has #panel#panel .pp3-slide:has(> .pp3-range) > .with-unit > input::-webkit-inner-spin-button { display: none; }
+.vm-has #panel#panel .pp3-slide:has(> .pp3-range) > .with-unit > input:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: 2px; }
+.vm-has #panel#panel .pp3-slide.changed > .with-unit > input { color: var(--vv-pop); }
+.vm-has #panel#panel .pp3-slide > .pp3-range { grid-column: 1 / -1; width: 100%; }
+.vm-has #panel#panel .pp3-slide > .was { grid-column: 1 / -1; }
+.vm-has #panel#panel .pp3-slide > .pp3-range-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* --- Body shape: the line first, the words under it. The body in 3D stands in the middle of the screen, where the picture was */
+.vm-has:not(.vm-full) #panel#panel :is(.bs-sec, .bs-grid, .cl-sliders) { display: flex; flex-direction: column; gap: 1rem; margin: 0; padding: 0; border: 0; }
+.vm-has:not(.vm-full) #panel#panel .bs-grid { align-items: stretch; gap: .6rem; } .vm-has:not(.vm-full) #panel#panel .bs-grid > .cl-sliders { display: contents; }
+.vm-has:not(.vm-full) #panel#panel .cl-sliders > * { order: 2; margin: 0; } .vm-has:not(.vm-full) #panel#panel .cl-sliders > .cl-back:empty { display: none; }
+.vm-has:not(.vm-full) #panel#panel .cl-sliders > :is(.note, .more-help) { font-size: .92rem; line-height: 1.45; }
+.vm-has:not(.vm-full) #panel#panel .cl-sliders > .cl-sl-list { display: block; order: 0; width: 100%; container-type: normal; }
+.vm-has:not(.vm-full) #panel#panel .bs-grid > .bs-3d { order: 1; position: static; max-height: none; overflow: visible; margin: 0; }
+.vm-has:not(.vm-full) #panel#panel .bs-grid:not(.is-docked) .b3d-btn { width: 100%; min-height: 3rem; border: 0; background: color-mix(in srgb, var(--sg-text-1) 14%, transparent); font-size: 1.35rem; }
+.vm-has:not(.vm-full) #panel#panel .cl-sl-head h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-has:not(.vm-full) #panel#panel .cl-sl { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 0 .6rem; padding: .5rem 0 .75rem; }
+.vm-has:not(.vm-full) #panel#panel .cl-sl > label { grid-area: 1 / 1; font: 400 1.4rem/1.15 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; color: var(--sg-text-1); }
+.vm-has:not(.vm-full) #panel#panel .cl-sl > .cl-sl-n { grid-area: 1 / 2; }
+.vm-has:not(.vm-full) #panel#panel .cl-sl > .cl-sl-v { grid-area: 1 / 3; min-width: 1.4ch; font: 400 2.2rem/1 var(--vc-head); text-align: end; color: var(--sg-text-1); }
+.vm-has:not(.vm-full) #panel#panel .cl-sl > .cl-sl-x { grid-area: 1 / 4; } .vm-has:not(.vm-full) #panel#panel .cl-sl > .cl-sl-x:disabled { display: none; }
+.vm-has:not(.vm-full) #panel#panel .cl-sl > input[type="range"] { grid-area: 2 / 1 / auto / -1; width: 100%; }
+.vm-has:not(.vm-full) #panel#panel .cl-sl > .cl-sl-d { grid-column: 1 / -1; }
+@media (min-width: 900px) {
+  .vm-has:not(.vm-full):has(#panel .b3d-stage) .vm-stage > img { visibility: hidden; }
+  .vm-has:not(.vm-full):has(#panel .b3d-stage) .vm-stage { background: radial-gradient(38vw 60vh at 47% 50%, #6d4a86, transparent), linear-gradient(180deg, #2a1836, #17101f); }
+  .vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-stage { position: fixed; z-index: 1; inset-block: calc(var(--vm-top) - 1.25rem) calc(var(--vm-bar) + var(--bar-h, 0px) + .25rem); inset-inline: calc(var(--vm-x) + var(--vm-list) + .5rem) calc(var(--vm-x) + var(--vm-part) + .5rem); }
+  .vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-stage :is(.b3d-slot, .b3d-view) { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
+  .vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-stage :is(.b3d-view, .b3d-slot, .b3d-canvas) { background: none; box-shadow: none; }
+  .vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-canvas > canvas { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent), linear-gradient(transparent, #000 9%, #000 88%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent), linear-gradient(transparent, #000 9%, #000 88%, transparent); mask-composite: intersect; }
+}
+@media (max-width: 899.98px) {
+  .vm-detail:not(.vm-full):has(#panel .b3d-stage) { --vm-pic: 60svh; } .vm-detail:not(.vm-full):has(#panel .b3d-stage) .vm-stage { height: 62svh; background: radial-gradient(90vw 40vh at 50% 58%, #6d4a86, transparent), linear-gradient(180deg, #2a1836, #17101f); } .vm-detail:not(.vm-full):has(#panel .b3d-stage) .vm-stage > img { visibility: hidden; }
+  .vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-stage { position: absolute; z-index: 1; inset: calc(8.6rem - var(--vm-pic)) 0 auto; height: calc(var(--vm-pic) - 10.6rem); }
+  .vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-stage :is(.b3d-slot, .b3d-view) { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
+  .vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-stage :is(.b3d-view, .b3d-slot, .b3d-canvas) { background: none; box-shadow: none; }
+}
+.vm-has:not(.vm-full) #panel#panel .bs-3d :is(.b3d, .b3d-overlay, .b3d-tools, .m3d-opts) { gap: .5rem; } .vm-has:not(.vm-full) #panel#panel .bs-3d :is(.b3d-overlay, .b3d-tools) { justify-content: flex-start; padding: 0; } .vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-overlay .btn:first-child { margin: 0; }
+body #panel#panel :is(.b3d-filters, .b3d-overlay, .b3d-tools) .btn[aria-pressed="true"] { background: var(--vv-on-bg); color: var(--vv-on-fg); --_fg: var(--vv-on-fg); }
+.vm-has:not(.vm-full) #panel#panel .bs-3d .b3d-banner { padding: 0; border: 0; background: none; box-shadow: none; }
+
+/* --- Barber: the hair is the part. Its card (ui/closet.css) gets the room it needs, the words stand under it */
+.vm-has:not(.vm-full) #panel#panel :is(.wd-barber, .wd-stage) { display: flex; flex-direction: column; gap: .75rem; }
+.vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] { order: -1; }
+.vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-hcard { margin: 0; border-radius: 0; background: none; }
+.vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] :is(.clo, .clo b, .clo button, .clo span) { font-family: var(--vc-text); }
+.vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-seg :is(button, span) { font-family: var(--vc-head); }
+.vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-hcap { left: 0; right: 0; bottom: 0; } .vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-hcap > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-hcap > .clo-btn { flex: 1; min-height: 3.25rem; border-radius: 0; background: var(--sg-coral); color: var(--vv-pop-ink); font: 400 1.5rem/1 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; }
+.vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-hrow b { font-size: 1.05rem; } .vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-seg, .vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-seg button { border-radius: 0; }
+.vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-hd { padding: 0 0 1rem; } .vm-has:not(.vm-full) #panel#panel .wd-barber > [data-closet] .clo-hd h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (min-width: 900px) { .vm-has:not(.vm-full):has(#panel .wd-barber:not([data-vm-off]) > [data-closet="hair"] .clo-hcard) { --vm-part: min(44rem, 100vw - 2 * var(--vm-x) - var(--vm-list) - var(--vm-gap)); } }
+
+/* --- a car: the car is the screen. The card has its plate, its spot and one button */
+.vm-has #panel#panel .ga3-car .ga-vcard-sub { font-size: 0; } .vm-has #panel#panel .ga3-car .ga-vcard-sub > span:first-child { font-size: 1rem; } .vm-has #panel#panel .ga3-car .ga-vcard-sub > .ga-pn { display: none; }
+.vm-has:not(.vm-full) #panel#panel .ga3-car .ga-vcard-top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; }
+.vm-has:not(.vm-full) #panel#panel .ga3-car .ga-vcard-body { display: contents; }
+.vm-has:not(.vm-full) #panel#panel .ga3-car :is(.ga-vcard-title, .ga-car-meta) { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin: 0; }
+.vm-has:not(.vm-full) #panel#panel .ga3-car .ga-car-acts { flex: 1 1 100%; margin: 0; }
+.vm-has:not(.vm-full) #panel#panel .ga3-car .ga-car-meta { order: -1; }
+.vm-has:not(.vm-full) #panel#panel .ga3-car .ga-cust-btn:not(.is-open) { width: 100%; min-height: 3.4rem; border: 0; background: var(--sg-coral); color: var(--vv-pop-ink); --_fg: var(--vv-pop-ink); font-size: 1.6rem; }
+.vm-has #panel#panel .ga3-car .ga-mini-plate { font-size: 1.15rem; }
+.vm-has:not(.vm-full) #panel#panel .ga3-full { margin: .9rem 0 0; }
+.vm-has:not(.vm-full) #panel#panel .ga3-car .ga-vcard-media { flex: none; margin: 0; } .vm-has:not(.vm-full) #panel#panel .ga3-car .ga-vcard-pic { display: none; }
+.vm-photo.vm-has:not(.vm-full) #panel#panel .ga3-car .ga-vcard-media { flex: 1 1 100%; flex-wrap: wrap; } .vm-photo.vm-has:not(.vm-full) #panel#panel .ga3-car .ga-vcard-pic:not(.is-fallback) { display: block; flex: 1 1 100%; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 0; }
+/* what stands around the car: nothing between the line and the plate, the words about the garage at the foot */
+.vm-has:not(.vm-full) #panel#panel :is(.ga3-page, .bs-view, .ga-own, .ga-gsec) { display: flex; flex-direction: column; gap: 0; }
+.vm-has:not(.vm-full) #panel#panel .ga-own > .section-head { order: 2; margin: 0; } .vm-has:not(.vm-full) #panel#panel .ga-own > .section-head > p { margin: 1.1rem 0 0; font-size: .95rem; color: var(--sg-text-2); }
+.vm-has:not(.vm-full) #panel#panel .ga-vcard.ga3-car { margin: 0; padding: 0; border: 0; }
+@media (min-width: 900px) {
+  .vm-car:not(:has(#panel .ga-cust-btn.is-open)) { --vm-part: 26rem; }
+  .vm-car:has(#panel .ga-cust-btn.is-open) .vm-stage { --cut-top: 19%; --cut-x: calc(var(--vm-x) + var(--vm-list) - 3.5rem); --cut-w: calc(100vw - var(--vm-x) * 2 - var(--vm-list) - var(--vm-part) + 7.5rem); }
+}
+
+/* --- walls: one line of tools, then the pictures */
+.vm-has #panel#panel .wd3-intro { display: flex; margin: 0 0 .75rem; } .vm-has.vm-full #panel#panel #wd-stage > .wd3-intro { display: none; }
+.vm-has #panel#panel .callout.wd-guns-exp { max-width: 62rem; margin: 0 0 1rem; padding: 0; border: 0; background: none; box-shadow: none; color: var(--sg-text-2); font-size: .95rem; } .vm-has #panel#panel .callout.wd-guns-exp::before { display: none; } .vm-has #panel#panel .callout.wd-guns-exp p { margin: 0; }
+.vm-has.vm-full #panel#panel .wd-main:has(> .finder) { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .9rem; }
+.vm-has.vm-full #panel#panel .wd-main > .finder { display: contents; }
+.vm-has.vm-full #panel#panel .wd-main > .finder > .search { flex: 1 1 18rem; margin: 0; }
+.vm-has.vm-full #panel#panel .wd-main > .finder > :is(.row, .ga-view) { flex: none; margin: 0; }
+.vm-has.vm-full #panel#panel .wd-main > .finder > .toggle { order: 2; flex: 0 1 auto; width: auto; min-height: 2rem; margin-inline-start: auto; color: var(--sg-text-2); font-size: .95rem; }
+.vm-has.vm-full #panel#panel .wd-main:has(> .finder)::before { content: ""; order: 1; flex: 0 0 100%; height: 0; margin-top: -.55rem; }
+.vm-has.vm-full #panel#panel .wd-main > .finder ~ .note { order: 1; flex: 0 1 auto; max-width: 66rem; margin: 0; color: var(--sg-text-2); font-size: .95rem; }
+.vm-has.vm-full #panel#panel .wd-main > .finder ~ .more-help { order: 1; flex: none; }
+.vm-has.vm-full #panel#panel .wd-main > :not(.finder, .finder ~ .note, .finder ~ .more-help) { flex: 1 1 100%; min-width: 0; order: 3; }
+.vm-has.vm-full #panel#panel .wd-main.wd-main.wd-main > :is(.wd-gun-picker, .gg-panel, .wd-part-pills) { order: -1; margin: 0; }
+.vm-has.vm-full #panel#panel .wd-main > .finder > .toggle > .track { width: 2.4rem; height: 1.35rem; } .vm-has.vm-full #panel#panel .wd-main > .finder > .toggle > .track::after { inset-inline-start: .18rem; width: .8rem; height: .8rem; }
+.vm-has.vm-full #panel#panel .wd-main > .finder > .toggle > input:checked + .track::after { inset-inline-start: 1.2rem; } .vm-has.vm-full #panel#panel .wd-main > .finder > .toggle > input:checked + .track::before { display: none; }
+/* nothing left to add: one line in the card, and the picture beside it */
+.vm-has:not(.vm-full) #panel#panel #wd-stage:has(#wd-items > .empty) :is(.wd3-intro, .callout, .finder) { display: none; }
+.vm-has:not(.vm-full) #panel#panel #wd-items > .empty { display: block; margin: 0; padding: 0; border: 0; background: none; text-align: start; } .vm-has:not(.vm-full) #panel#panel #wd-items > .empty > .porthole { display: none; }
+.vm-has:not(.vm-full) #panel#panel #wd-items > .empty > p { max-width: none; margin: 0; padding: 0; color: var(--sg-text-1); font-size: 1.2rem; line-height: 1.4; text-align: start; }
+.vm-has:not(.vm-full) #panel#panel #wd-main:has(#wd-items > .empty) { display: flex; flex-direction: column-reverse; gap: .5rem; } .vm-has:not(.vm-full) #panel#panel #wd-main:has(#wd-items > .empty) > .note { margin: 0; }
+/* clothes: a large square each, its name and its colours on it */
+.vm-has #panel#panel .gg3-wlist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.25rem), 1fr)); gap: 1rem .5rem; }
+.vm-has #panel#panel .gg3-wtile { position: relative; gap: .45rem; }
+.vm-has #panel#panel .gg3-pic { border: 0; border-radius: 0; box-shadow: inset 0 0 0 1px var(--sg-line-1); }
+.vm-has #panel#panel .gg3-wtile.has-picks .gg3-pic { box-shadow: 0 0 0 3px var(--vv-on-bg); }
+.vm-has #panel#panel .gg3-nm { font: 400 1.2rem/1.1 var(--vc-head); letter-spacing: .03em; text-transform: uppercase; }
+.vm-has #panel#panel .gg3-wtile > .gg3-acts { position: absolute; z-index: 1; top: .4rem; inset-inline-end: .4rem; margin: 0; }
+.vm-has #panel#panel .gg3-wtile .gg3-chip { width: 1.7rem; height: 1.7rem; }
+@media (hover: hover) and (pointer: fine) { .vm-has #panel#panel .gg3-wtile:hover .gg3-pic { box-shadow: 0 0 0 3px var(--vv-on-bg); } }
+@media (max-width: 899.98px) { .vm-has #panel#panel .gg3-wlist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); } }
+/* guns: each on its own dark plate, as wide as its picture is sharp */
+.vm-has #panel#panel :is(.weapons, .wd-gun-strip) { gap: 4px; }
+.vm-has #panel#panel .weapons { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr)); margin: .4rem 0 1.4rem; }
+.vm-has #panel#panel .weapons li:not(.more) { display: grid; grid-template-rows: 6rem auto auto; align-content: start; gap: .2rem; } .vm-has #panel#panel .weapons li { padding: .8rem .9rem .9rem; border: 0; border-radius: 0; background: linear-gradient(180deg, rgb(255 255 255 / .1), rgb(255 255 255 / .03) 60%), var(--vc-i60); box-shadow: none; }
+.vm-has #panel#panel .weapons.guns li:not(.more) { display: block; padding: 0; } .vm-has #panel#panel .weapons.guns label { grid-template-rows: 6.2rem auto auto; padding: .7rem .9rem .9rem; }
+.vm-has #panel#panel .weapons li.on { background: var(--vv-on-bg); color: var(--vv-on-fg); } .vm-has #panel#panel .weapons li.on :is(.nm, .kind) { color: inherit; }
+.vm-has #panel#panel .weapons .pic { height: 6rem; border-radius: 0; } .vm-has #panel#panel .weapons .pic img { max-width: 12rem; height: 5.6rem; }
+.vm-has #panel#panel :is(.weapons .nm, .wd-gun-nm, .wd-wcard-nm) { font: 400 1.25rem/1.1 var(--vc-head); letter-spacing: .03em; text-transform: uppercase; }
+.vm-has #panel#panel .weapons .kind { font-size: .9rem; } .vm-has #panel#panel .weapons :is(.wtag) { display: none; }
+.vm-has #panel#panel .mg3-wtype { margin: 0; font: 400 1.35rem/1.2 var(--vc-head); letter-spacing: .04em; text-transform: uppercase; color: var(--sg-text-2); }
+.vm-has #panel#panel .plat-more-body { padding: 0; }
+.vm-full #panel#panel .mg3-carried[data-vm-open=""] > summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-full #panel#panel .mg3-who > .section-head { margin: 0 0 .75rem; }
+@media (hover: hover) and (pointer: fine) { .vm-has #panel#panel :is(.weapons li:not(.more, .on), .wd-gun-card:not(.is-on), .wd-wcard:not(.on)):hover { transform: none; background: linear-gradient(180deg, rgb(255 255 255 / .2), rgb(255 255 255 / .08) 60%), var(--vc-i60); box-shadow: 0 0 0 3px var(--vv-on-bg); } }
+.vm-has #panel#panel .wd-gun-strip { display: flex; max-height: none; margin: 0; padding: 3px 3px .6rem; overflow: auto hidden; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.vm-has #panel#panel .wd-gun-card { display: flex; flex: 0 0 10.5rem; flex-direction: column; align-items: center; justify-content: flex-start; gap: .3rem; scroll-snap-align: start; padding: .7rem .6rem; border: 0; border-radius: 0; background: linear-gradient(180deg, rgb(255 255 255 / .1), rgb(255 255 255 / .03) 60%), var(--vc-i60); box-shadow: none; }
+.vm-has #panel#panel .wd-gun-card.is-on { background: linear-gradient(180deg, rgb(255 255 255 / .24), rgb(255 255 255 / .08) 60%), var(--vc-i60); box-shadow: 0 0 0 3px var(--vv-on-bg); }
+.vm-has #panel#panel .wd-gun-pic { height: 4.4rem; } .vm-has #panel#panel .wd-gun-pic img { max-height: 4.2rem; }
+.vm-has #panel#panel .wd-gun-banner { display: flex; align-items: center; gap: 1.5rem; margin: 0; padding: 1rem 1.4rem; border: 0; border-radius: 0; background: linear-gradient(90deg, rgb(255 255 255 / .14), rgb(255 255 255 / 0) 80%); box-shadow: none; }
+.vm-has #panel#panel .wd-gun-hero { width: 15rem; height: 7rem; padding: 0; border: 0; background: none; } .vm-has #panel#panel .wd-gun-hero img { width: 100%; height: 100%; }
+.vm-has #panel#panel .wd-gun-banner-txt .nm { font: 400 var(--vc-fs-ask)/1 var(--vc-head); letter-spacing: var(--vc-track); text-transform: uppercase; }
+
+/* --- every stat: the search is the page. What it can break is said once, under it, with the rest a tap away */
+.vm-wide #panel#panel .pp3-all { display: flex; flex-direction: column; }
+.vm-wide #panel#panel .pp3-all > .finder { order: -1; margin: 0 0 .75rem; gap: .4rem 1.75rem; }
+.vm-wide #panel#panel .pp3-all > .finder > .search { flex: 1 1 24rem; } .vm-wide #panel#panel .pp3-all > .finder > .search > input { min-height: 3.4rem; font-size: 1.2rem; }
+.vm-wide #panel#panel .pp3-all .pp3-filters { flex: 0 1 auto; gap: .25rem 1.75rem; } .vm-wide #panel#panel .pp3-all .pp3-filters > .toggle.toggle { width: auto; min-height: 2.6rem; }
+.vm-wide #panel#panel .pp3-all > .pp3-adv { order: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; margin: 0 0 1.1rem; padding: 0; border: 0; background: none; box-shadow: none; }
+.vm-wide #panel#panel .pp3-all .pp3-adv-head { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.vm-wide #panel#panel .pp3-all .pp3-adv-line { flex: 0 1 auto; max-width: none; margin: 0; color: var(--sg-text-2); font-size: .95rem; } .vm-wide #panel#panel .pp3-all .pp3-adv > .pp3-more { margin: 0; } .vm-wide #panel#panel .pp3-all .pp3-adv > .pp3-more[open] { flex: 1 1 100%; }
+.vm-wide #panel#panel .pp3-all > #allrows { order: 1; }
+
+/* --- one kind of second button on every part: a flat field that turns white, with no box drawn round it */
+.vm-has #panel#panel .btn:where(:not(.primary, .danger, .pick, [aria-pressed], .ga-stu *, .vv-sn *)) { --_bd: transparent; background: color-mix(in srgb, var(--sg-text-1) 13%, transparent); }
+.vm-has #panel#panel .btn.quiet:where(:not([aria-pressed])) { --_fg: var(--sg-text-1); }
+@media (hover: hover) and (pointer: fine) { .vm-has #panel#panel .btn:where(:not(.primary, .danger, .pick, [aria-pressed], :disabled, .ga-stu *, .vv-sn *)):hover { --_fg: var(--vv-on-fg); background: var(--vv-on-bg); color: var(--vv-on-fg); } }
+.vm-has:not(.vm-full) #panel#panel .st3-fix { gap: .7rem 1.25rem; } .vm-has:not(.vm-full) #panel#panel .st3-fix > .st3-fix-text { align-self: stretch; align-content: center; justify-self: stretch; justify-items: start; text-align: start; }
+.vm-wide #panel#panel .pp3-all .pp3-edits:has(.tag:empty) { display: none; } .vm-wide #panel#panel .pp3-all .pp3-filters { margin-inline-start: auto; }
+@media (min-width: 900px) { .vm-wide #panel#panel .pp3-all .pp3-adv-line { display: none; } .vm-wide #panel#panel .pp3-all > .finder { flex-wrap: nowrap; } .vm-wide #panel#panel .pp3-all .pp3-filters { flex-wrap: wrap; justify-content: flex-end; } }
+.vm-wide #panel#panel .pp3-none { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; padding-block: .5rem; }
+.vm-wide #panel#panel .pp3-none .pp3-problem { display: block; max-width: 44rem; padding: 0; border: 0; background: none; box-shadow: none; color: var(--sg-text-2); font-size: 1.05rem; line-height: 1.45; } .vm-wide #panel#panel .pp3-none .pp3-problem > .icon { display: none; }
+.vm-wide #panel#panel .pp3-none .pp3-problem p { margin: 0; } .vm-wide #panel#panel .pp3-none .pp3-problem strong { display: block; margin-bottom: .3rem; color: var(--sg-text-1); font: 400 var(--vc-fs-ask)/1.02 var(--vc-head); letter-spacing: var(--vc-track); text-transform: uppercase; }
+.vm-wide #panel#panel .pp3-none > .btn { min-height: 3.1rem; padding-inline: 1.6rem; border: 0; background: var(--sg-coral); color: var(--vv-pop-ink); --_fg: var(--vv-pop-ink); font-size: 1.4rem; }
+
+/* --- Missions: a wall of pictures. The name stands on the picture, what happened under it */
+.vm-full #panel#panel .ms-ch-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem 1rem; margin: 0 0 .75rem; } .vm-full #panel#panel .ms-ch-head > .ms-ch-t { font: 400 var(--vc-fs-ask)/1 var(--vc-head); letter-spacing: var(--vc-track); }
+.vm-full #panel#panel .ms-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); gap: 1.4rem .6rem; }
+.vm-full #panel#panel .ms-card { display: grid; grid-template: auto / minmax(0, 1fr); align-content: start; gap: .45rem; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.vm-full #panel#panel .ms-card > .ms-band { grid-area: 1 / 1; height: auto; aspect-ratio: 16 / 9; border-radius: 0; background: linear-gradient(140deg, #4a2453, #221a30 70%); }
+.vm-full #panel#panel .ms-card .ms-pic { outline: 0; transition: opacity var(--sg-dur-medium), scale .5s var(--vc-snap); } .vm-full #panel#panel .ms-card > .ms-band::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgb(20 13 32 / .94), rgb(20 13 32 / 0) 62%); }
+.vm-full #panel#panel .ms-card .ms-band .ms-band-n { inset: .55rem auto auto; inset-inline-start: .7rem; padding: .16rem .45rem .08rem; background: rgb(20 13 32 / .72); color: #fff; -webkit-text-stroke: 0; font: 400 1.15rem/1 var(--vc-head); letter-spacing: .04em; }
+.vm-full #panel#panel .ms-card > .ms-card-b { display: contents; }
+.vm-full #panel#panel .ms-card .ms-card-t { grid-area: 1 / 1; z-index: 1; align-self: end; margin: 0; padding: 0 .85rem .7rem; color: #fff; font: 400 1.75rem/1 var(--vc-head); letter-spacing: var(--vc-track); text-transform: uppercase; text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
+.vm-full #panel#panel .ms-card .ms-pill { grid-area: 1 / 1; z-index: 1; align-self: start; justify-self: end; margin: .55rem .6rem; padding: .16rem .5rem .12rem; border: 0; border-radius: 0; background: rgb(20 13 32 / .72); font: 400 1.05rem/1 var(--vc-head); letter-spacing: .04em; text-transform: uppercase; color: #fff; }
+.vm-full #panel#panel .ms-card .ms-pill.is-done > .icon { color: #58d68d; } .vm-full #panel#panel .ms-card .ms-pill.is-next { background: var(--sg-coral); color: #221f2e; }
+.vm-full #panel#panel .ms-card :is(.ms-meta, .ms-bio, .ms-more) { margin-inline: .1rem; } .vm-full #panel#panel .ms-card .ms-bio.is-clamped { -webkit-line-clamp: 3; line-clamp: 3; }
+.vm-full #panel#panel .ms-card.is-next > .ms-band { box-shadow: 0 0 0 3px var(--sg-coral); }
+@media (hover: hover) and (pointer: fine) { .vm-full #panel#panel .ms-card:hover > .ms-band { box-shadow: 0 0 0 3px var(--vv-on-bg); } }
+
+/* --- Play as: the faces are the page. What is asked before them is three buttons in one row, each opening under it */
+.vm-full #panel#panel .ns-page.is-wall .ns-pick { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem .4rem; } .vm-full #panel#panel .ns-page.is-wall .ns-pick > * { flex: 1 1 100%; min-width: 0; margin: 0; }
+.vm-full #panel#panel .ns-page.is-wall .ns-pick > .ns-pick-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vm-full #panel#panel .ns-page.is-wall .ns-pick > .ns-folds { display: contents; }
+.vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear) { flex: 0 1 auto; margin: 0; padding: 0; border: 0; } .vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear)[open] { flex: 1 1 100%; padding-bottom: .5rem; }
+.vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear) > summary { display: inline-flex; align-items: center; gap: .6rem; min-height: 2.6rem; margin: 0; padding: .1rem .9rem 0 1rem; border: 0; background: color-mix(in srgb, var(--sg-text-1) 13%, transparent); } .vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear)[open] > summary { margin-bottom: .75rem; background: var(--vv-on-bg); color: var(--vv-on-fg); }
+.vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear) > summary > :is(b, h3) { margin: 0; color: inherit; font: 400 1.15rem/1 var(--vc-head); letter-spacing: .035em; text-transform: uppercase; }
+.vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear) > summary > :is(svg, .icon) { order: 3; position: static; flex: none; margin: 0; color: inherit; }
+.vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear) > summary > span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear)[open] > summary > .risk { position: static; width: auto; height: auto; clip-path: none; color: inherit; }
+@media (hover: hover) and (pointer: fine) { .vm-full #panel#panel .ns-page.is-wall :is(.ns-folds > details, .ns-pick > .ns-wear) > summary:hover { background: var(--vv-on-bg); color: var(--vv-on-fg); } }
+@media (min-width: 900px) {
+  .vm-full #panel#panel .ns-page.is-wall .ns-tools { display: grid; grid-template-columns: minmax(14rem, 1fr) auto; gap: .6rem 1.25rem; align-items: center; } .vm-full #panel#panel .ns-page.is-wall .ns-tools > * { margin: 0; } .vm-full #panel#panel .ns-page.is-wall .ns-tools > .ns-filters { grid-area: 2 / 1 / auto / -1; } .vm-full #panel#panel .ns-page.is-wall .ns-tools > .ns-hair { grid-area: 1 / 2; }
+}
+
+/* --- Fursuit: the figure first, the words about it at the foot */
+.vm-wide #panel#panel #wd-stage:has(.fs-root) { display: flex; flex-direction: column; } .vm-wide #panel#panel #wd-stage:has(.fs-root) > .bb-head { order: 1; margin: 1.25rem 0 .5rem; } .vm-wide #panel#panel #wd-stage:has(.fs-root) > .wd3-intro { order: 2; }
+
+/* --- a wall on a phone: who it is for and the experimental switch share a line where both fit */
+@media (max-width: 899.98px) {
+  .vm-full #panel#panel:has(> .wd3-who-row) { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 .5rem; } .vm-full #panel#panel:has(> .wd3-who-row) > * { flex: 1 1 100%; min-width: 0; }
+  .vm-full #panel#panel > .wd3-who-row { order: -2; flex: 1 1 9.5rem; margin-bottom: .75rem; } .vm-full #panel#panel > .wd3-who-row > .wd3-who { flex-wrap: nowrap; } .vm-full #panel#panel > .wd3-who-row .wd-who-card { flex: 1 1 0; min-width: 0; padding-inline: .4rem; } .vm-full #panel#panel > .wd3-who-row .wd-who-inner { gap: .4rem; }
+  .vm-full:not(.vm-exp) #panel#panel > .wd3-who-row ~ .wd-exp-top, .vm-full:not(.vm-exp) #panel#panel:has(> .wd3-who-row) > .wd-exp-top { order: -1; flex: 0 0 auto; } .vm-full.vm-exp #panel#panel:has(> .wd3-who-row) > .wd-exp-top { order: -1; }
+  .vm-full #panel#panel:has(> .wd3-who-row) > .wd-exp-top > .toggle.toggle { min-height: 2.75rem; gap: .3rem; padding-inline: .5rem 3.15rem; font-size: 1rem; letter-spacing: .01em; } .vm-full #panel#panel:has(> .wd3-who-row) > .wd-exp-top > .toggle > .track { inset-inline-end: .5rem; } .vm-full:not(.vm-exp) #panel#panel:has(> .wd3-who-row) > .wd-exp-top > .note { display: none; }
+}
+
+/* --- a notice is its sign and a line, not one more box in the card; only a danger keeps its ground */
+.vm-on #panel#panel .callout:not(.danger, .signin-first) { --tint: transparent; padding: 0; padding-inline-start: 1.6rem; border: 0; border-radius: 0; background-position: left .1rem top .22em, 0 0; }
+[dir="rtl"] .vm-on #panel#panel .callout:not(.danger, .signin-first) { background-position: right .1rem top .22em, 0 0; }
+.vm-on #panel#panel .more-help + .callout { margin-top: 1rem; }
+
+/* --- large text: names and sums stay whole; on a phone the pictures beside the two names go, and the steps stand under each other */
+:root[data-text-size] .vm-on #panel#panel :is(.btn, .wd-who-nm, .ns-who-nm, .wd-who-card, .ns-who-card, .pp3-sw, .toggle, .ga-tab, .ga-pill, .chip-btn, .stepper, .ring-lbl) { overflow-wrap: break-word; }
+@media (max-width: 899.98px) {
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-on #panel#panel .mg3-money .with-unit > .btn { flex-basis: 100%; }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-on #panel#panel :is(.pp3-sw, .wd-who-card, .ns-who-card) :is(img, .wd-who-av, .ns-who-av, .pp3-face) { display: none; }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-on #panel#panel :is(.ga-exp-top, .ns-exp, .comp-exp-top, .wd-exp-top, .cons-exp-top, .guns-exp-top) > .toggle.toggle { box-sizing: border-box; max-width: 100%; }
+}
+
+/* --- a number you can change is a figure over a line, not one more box: stats, ammo, items, skills, and the time as a clock */
+.vm-has:not(.vm-full) #panel#panel :is(.pp3-stat-vals, .mg3-ammo, .cons-ctl, .pp3-ctl > .cell.narrow:not(.pp3-slide)) input[type="number"] {
+  min-height: 0; padding: .12em .1em .02em; border: 0; border-bottom: 2px solid var(--sg-line-2); border-radius: 0; background: none; box-shadow: none; color: var(--sg-text-1);
+  font: 400 1.95rem/1.05 var(--vc-head); letter-spacing: .02em; text-align: start; -moz-appearance: textfield; appearance: textfield; }
+.vm-has:not(.vm-full) #panel#panel :is(.mg3-ammo.mg3-ammo.mg3-ammo.mg3-ammo, .cons-ctl) input[type="number"] { width: 4.4rem; text-align: center; }
+.vm-has:not(.vm-full) #panel#panel :is(.pp3-stat-vals, .mg3-ammo, .cons-ctl, .pp3-ctl > .cell.narrow:not(.pp3-slide)) input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+.vm-has:not(.vm-full) #panel#panel :is(.pp3-stat-vals, .mg3-ammo, .cons-ctl, .pp3-ctl > .cell.narrow:not(.pp3-slide)) input[type="number"]:focus { border-bottom-color: var(--sg-coral); outline: 0; background: color-mix(in srgb, var(--sg-text-1) 9%, transparent); }
+.vm-has:not(.vm-full) #panel#panel :is(.pp3-stat-vals, .mg3-ammo, .cons-ctl, .pp3-ctl > .cell.narrow:not(.pp3-slide)) input[type="number"]:disabled { border-bottom-color: transparent; color: var(--sg-text-3); -webkit-text-fill-color: currentColor; opacity: 1; }
+.vm-has:not(.vm-full) #panel#panel :is(.pp3-stat-vals, .mg3-ammo, .pp3-ctl) .cell.changed:not(.pp3-slide) input[type="number"] { color: var(--vv-pop); }
+[data-theme="light"] .vm-has:not(.vm-full) #panel#panel :is(.pp3-stat-vals, .mg3-ammo, .pp3-ctl) .cell.changed input[type="number"] { color: var(--sg-text-accent); }
+.vm-has:not(.vm-full) #panel#panel .pp3-ctl:has(> .cell [data-world="hour"]) { display: flex; flex-wrap: nowrap; gap: 0; direction: ltr; }
+.vm-has:not(.vm-full) #panel#panel .pp3-ctl:has(> .cell [data-world="hour"]) > .cell { flex: none; width: auto; }
+.vm-has:not(.vm-full) #panel#panel .pp3-ctl:has(> .cell [data-world="hour"]) .with-unit { display: flex; align-items: baseline; }
+.vm-has:not(.vm-full) #panel#panel .pp3-ctl:has(> .cell [data-world="hour"]) > .cell.narrow:not(.pp3-slide) input[type="number"] { width: 6.4rem; padding-top: 0; font-size: 5.6rem; line-height: .95; text-align: center; }
+.vm-has:not(.vm-full) #panel#panel .pp3-ctl > .cell + .cell:has([data-world="minute"]) .with-unit::before { content: ":"; content: ":" / ""; margin-inline: .7rem; color: var(--sg-text-3); font: 400 4.6rem/.95 var(--vc-head); }
+.vm-has:not(.vm-full) #panel#panel .pp3-ctl > .cell + .cell:has([data-world="minute"]) > label { padding-inline-start: 2.6rem; }
+.vm-has:not(.vm-full) #panel#panel .pp3-ctl:has(> .cell [data-world="hour"]) .pp3-range-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* the time of day, the radio, the map: nobody's own, so no Lucia or Jason to pick on a phone */
+.vm-nobody #panel#panel .pp3-switch { display: none; }
+/* items on a phone: what you came for first, the experimental switch at the foot as on the other pages */
+@media (max-width: 899.98px) { .vm-has:not(.vm-full) #panel#panel :has(> .cons-exp-top), .vm-has:not(.vm-full) #panel#panel:has(> .cons-exp-top) { display: flex; flex-direction: column; } }
+
+/* --- the changes that wait, on a computer: one line over the bottom bar, in its ink, with the yellow button at its end */
+@media (min-width: 1024px) {
+  .vv-edit .pending:not(.is-small) { gap: .5rem 1.25rem; padding: .4rem var(--vm-x); background: var(--vm-shade); box-shadow: 0 -1.5rem 2.5rem rgb(0 0 0 / .28); }
+  .vv-edit .pending:not(.is-small) > .sum { flex: 1 1 24rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .9rem; font: 400 1.65rem/1.1 var(--vc-head); letter-spacing: var(--vc-track); text-transform: uppercase; }
+  .vv-edit .pending:not(.is-small) > .sum :is(small, .slot-line) { font: 400 .95rem/1.35 var(--vc-text); letter-spacing: 0; text-transform: none; }
+  .vv-edit .pending:not(.is-small) > .row { flex: none; }
+  .vv-edit .pending:not(.is-small) > .row .btn { min-height: 2.6rem; font: 400 1.25rem/1.1 var(--vc-head); }
+  .vv-edit .pending:not(.is-small) > .bar-fold { margin-inline-end: -.6rem; }
+}
+@media (min-width: 1024px) and (max-width: 1239.98px) { .vv-edit .pending:not(.is-small) > .sum small { display: none; } }
+[data-theme="light"] .vv-edit .pending { box-shadow: 0 -1rem 2rem rgb(0 0 0 / .08); }
+.vv-edit .pending { background: var(--vm-shade); }      /* folded, and on a phone: the same ink */
+/* Light theme: a changed sum in the accent colour, yellow can't be read on white */
+[data-theme="light"] .vm-on #panel#panel .mg3-money .cell.money.changed .with-unit[data-fig]:not(:has(> input:focus))::after, [data-theme="light"] .vm-on #panel#panel .mg3-money .cell.changed .with-unit > input { color: var(--sg-text-accent); }
+/* a narrow phone: the folded bar keeps its count, Save goes without its sign */
+@media (max-width: 379.98px) { .pending.is-small > .row .btn.primary { padding-inline: .7rem; } .pending.is-small > .row .btn.primary > .icon { display: none; } }
+/* folded on a phone: a long "Save" runs over two lines, so the count and the fold button always have their place */
+@media (max-width: 600px) {
+  .pending.is-small > .bar-brief { flex: 1 0 auto; max-width: 38%; }
+  .pending.is-small > .row { flex: 0 1 auto; min-width: 0; }
+  .pending.is-small > .row .btn.primary { flex: 0 1 auto; min-width: 0; padding-block: .3rem; white-space: normal; text-align: start; text-wrap: balance; line-height: 1.08; }
+  .pending.is-small > .bar-fold { flex: none; }
+}
+/* on a computer the words keep to one line: what finds no room beside the title waits for a wider window */
+@media (min-width: 1024px) { .vv-edit .pending:not(.is-small) > .sum { height: 2rem; align-content: flex-start; overflow: hidden; } }

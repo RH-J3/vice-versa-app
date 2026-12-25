@@ -57,6 +57,14 @@
 .wdx-msg p { margin: 0 0 .5rem; color: var(--sg-text-1); }
 .wdx-msg p:last-child { margin: 0; }
 
+/* EXTRAS: the way to the tattoos in the camera panel, and the small bar while one is looked at */
+.wdx-ink { margin: 0; padding: .45rem .7rem .1rem; color: var(--sg-text-1); font: 400 var(--sg-text-label)/1.35 var(--sg-font-text); }
+.wdx-ink[hidden], .wdx-cam-ink[hidden], .wdx-cam-look .wdx-cam-b[hidden] { display: none; }
+.wdx-cam-ink { inline-size: 100%; }
+.wdx-cams .wdx-cam-pop.wdx-cam-look { gap: .15rem; padding: .25rem; inline-size: max-content; max-inline-size: 18rem; }
+.wdx-cam-look .wdx-cam-b { color: var(--sg-text-1); }
+.wdx-cam-look .icon { inline-size: 1rem; block-size: 1rem; color: var(--sg-text-2); }
+
 .wdx-perf {
   position: absolute; inset-block-start: var(--sg-space-3, .75rem); inset-inline-start: var(--sg-space-3, .75rem); margin: 0;
   padding: .35rem .5rem; border-radius: var(--sg-radius-sm); font: 11px/1.35 var(--sg-font-mono, monospace);

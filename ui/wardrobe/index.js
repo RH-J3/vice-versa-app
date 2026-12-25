@@ -1153,6 +1153,7 @@ export function update() {
   drawQuality(ctx);
   drawFooter(ctx);
   charsCard(ctx);
+  try { ctx.viewer?.tattoosChanged?.()?.catch?.(() => {}); } catch { /* the body stays as it is */ }   // EXTRAS: a tattoo picked or taken off on its own page
   // a redraw of the page moves the editor's root (app.js nw3Mount): a dialog that was open is shown as a modal again
   for (const d of ctx.root.querySelectorAll('dialog[open]')) {
     try { if (typeof d.matches === 'function' && !d.matches(':modal')) { d.close(); d.showModal(); } } catch { /* an old browser: left as it is */ }
