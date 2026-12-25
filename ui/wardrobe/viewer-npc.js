@@ -61,7 +61,7 @@ export function readIndex(doc, base) {
 // four colours, root to tip (linear). Someone the files don't have is put together from those that have the same face,
 // the same haircut and the same brows and beard (hairs: each file's place, and the kinds of strands taken from it)
 export const MORE = 'npc-more.json';
-const RAMP = /^[0-9a-f]{24}$/, CUT = /^wardrobe\/(lucia|jason)\/hair\/[0-9a-f]{8}_[0-9a-f]{16}\.glb$/, FUR = Object.freeze(['brows', 'beard', 'lashes']);
+const RAMP = /^[0-9a-f]{24}$/, CUT = /^(?:wardrobe\/(?:lucia|jason)\/hair\/[0-9a-f]{8}_[0-9a-f]{16}|characters\/(?:lucia|jason)\/base_hair)\.glb$/, FUR = Object.freeze(['brows', 'beard', 'lashes']);
 const IRIS = /^[0-9a-f]{30}$/;
 const linear = h => { const x = parseInt(h, 16) / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
 export const rampOf = s => (RAMP.test(s || '') ? [0, 6, 12, 18].map(i => [0, 2, 4].map(j => linear(s.slice(i + j, i + j + 2)))) : null);
@@ -84,6 +84,16 @@ export function placesOf(mean, s, parts = 4) {
   const b = atob(s);
   return b.length === mean.length ? Float32Array.from(mean, (m, i) => m / 10000 + ((b.charCodeAt(i) << 24) >> 24) / (1000 * parts)) : null;
 }
+// EXTRAS: where the parts of a face come from that is put on the head of another file (viewer-face.js): x, the last number of a row of
+// people in npc-more.json. id: whose; had: the list; places: theirs and those of the file's own face. null when it isn't one
+const LIB = '/api/extras/more/file?src=lp&p=', SKIN = '/api/extras/more/file?src=skin&p=', PART = /^[a-z0-9_]{1,80}$/;
+export function faceOf(x, id, had, places) {
+  if (!x || typeof x !== 'object' || !HEX16.test(x.skin || '')) return null;
+  const shape = n => ({url: LIB + encodeURIComponent(`models/ped_head/${n}.glb`), size: 0, meshopt: true}), out = {key: id, skin: {url: `${SKIN}${x.skin}.png`, size: 0}}, by = places ? {places} : {};
+  if (PART.test(x.to || '') && PART.test(x.from || '')) return {...out, to: shape(x.to), from: shape(x.from), ...by};
+  if (x.head) return had[x.head] ? {...out, head: had[x.head].base.web, ...by} : null;
+  return x.like ? (places ? {...out, ...by} : null) : out;
+}
 export function withMore(index, doc, base) {
   if (!index || doc?.format !== 'vice-versa-npc/1') return index;
   const ramps = (Array.isArray(doc.ramps) ? doc.ramps : []).map(rampOf), out = {};
@@ -98,15 +108,21 @@ export function withMore(index, doc, base) {
     for (const [id, x] of Object.entries(doc.people?.[who] || {})) {
       if (x === 0) delete all[id];                                // (a file that comes to pieces)
       if (!ID.test(id) || !Array.isArray(x)) continue;
-      const face = had[x[0]], fur = had[x[2]]?.hair?.web;
+      let face = had[x[0]], at = x[0];
+      const fur = had[x[2]]?.hair?.web;
       const cut = typeof x[1] === 'string' && CUT.test(x[1]) ? {url: new URL(x[1], base).href, size: 0, meshopt: true} : had[x[1]]?.hair?.web;
       if (!face || !fur || !cut) continue;
-      const shop = CUT.test(x[1]), whole = x[1] === x[2];
+      if (x[5]) {                                                 // (nobody's file has their head: the one of that file is made theirs)
+        const {onto: p} = onto(x[0], id), own = faceOf(x[5], id, index[who], p && {from: p.from, to: p.to}), sit = sits[id] && placesOf(sits.mean, sits[id], 8);
+        if (!own) continue;
+        face = {...face, base: {web: {...face.base.web, face: own, ...(sit ? {sit} : {})}, hd: null}}; at = id;
+      }
+      const shop = CUT.test(x[1]), whole = x[1] === x[2], mine = shop && x[1].startsWith('characters/');       // (mine: the character's own haircut, out of the file with all of their hair)
       // (4: the hair painted on that face is of another cut; 8: the hair has a bare place to fill)
       // (x[4]: what is done to that haircut to make it more like their own: viewer-recut.js)
       const full = {...(x[3] & 8 ? {full: true} : {}), ...(x[3] & 16 ? {wild: true} : {}), ...(x[4] ? {turn: x[4]} : {})};
-      all[id] = {...face, id, ...(x[3] & 4 ? {paint: true} : {}), hair: null, hairs: whole ? [{slot: 'base-hair', src: had[x[1]].hair, only: null, ...full, ...onto(x[1], x[0])}]
-        : [{slot: shop ? 'base-cut' : 'base-hair', src: {web: cut, hd: shop ? {...cut, url: new URL(`hd/${x[1]}`, base).href} : null}, only: shop ? null : ['hair'], ...full, ...onto(x[1], x[0])}, {slot: 'base-face', src: {web: fur, hd: null}, only: FUR, ...onto(x[2], x[0])}]};
+      all[id] = {...face, id, ...(x[3] & 4 ? {paint: true} : {}), hair: null, hairs: whole ? [{slot: 'base-hair', src: had[x[1]].hair, only: null, ...full, ...onto(x[1], at)}]
+        : [{slot: shop ? 'base-cut' : 'base-hair', src: {web: cut, hd: shop && !mine ? {...cut, url: new URL(`hd/${x[1]}`, base).href} : null}, only: shop && !mine ? null : ['hair'], ...full, ...onto(x[1], at)}, {slot: 'base-face', src: {web: fur, hd: null}, only: FUR, ...onto(x[2], at)}]};
     }
     for (const [id, x] of Object.entries(doc.hair?.[who] || {})) {
       if (!all[id] || !Array.isArray(x)) continue;

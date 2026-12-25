@@ -29,12 +29,13 @@ class Lists(unittest.TestCase):
         cls.people = json.loads((UI / 'wardrobe' / 'npc-more.json').read_text(encoding='utf-8'))['people']
 
     def test_what_is_done_to_a_cut_is_a_word_the_viewer_knows(self):
-        words = [x[4] for rows in self.people.values() for x in rows.values() if x and len(x) > 4]
-        self.assertGreater(len(words), 200)
-        self.assertFalse([w for w in words if not re.fullmatch(r'(?:l\d{2,3})?[wc]?', w) or not w])
+        rows = [x for rows in self.people.values() for x in rows.values() if x and len(x) > 4]
+        self.assertGreater(len([x for x in rows if x[4]]), 200)
+        self.assertFalse([x[4] for x in rows if not re.fullmatch(r'(?:l\d{2,3})?[wc]?', x[4])])
+        self.assertFalse([x for x in rows if not x[4] and len(x) < 6])                          # left empty only before a head shape (test_extras_faces3d)
 
     def test_a_changed_cut_is_still_said_to_be_like_theirs(self):
-        self.assertFalse([i for rows in self.people.values() for i, x in rows.items() if x and len(x) > 4 and not x[3] & 1])
+        self.assertFalse([i for rows in self.people.values() for i, x in rows.items() if x and len(x) > 4 and x[4] and not x[3] & 1])
 
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')

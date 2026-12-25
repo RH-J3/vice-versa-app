@@ -53,7 +53,7 @@ KEYS = [
     'the game leaves that outfit empty. To wear the NPC’s own clothes, tick the look’s clothes option in NPC swap.',
     'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it '
     'now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.',
-    'The 3D view keeps the player’s own model: there are no 3D models of the game’s other people yet.',
+    'The 3D view can’t show this look, so you see Lucia.', 'The 3D view can’t show this look, so you see Jason.',   # Extras: it can show nearly all of them
     'Wear it now with this look', 'Don’t wear it now', 'Pick or make an outfit first, then wear it now.',
     'Worn now when you save: {0} pieces, with the NPC look kept.',
     'These clothes go on over the NPC look when you save.', 'It won’t be worn now. The outfit stays in your edits.',
@@ -442,10 +442,10 @@ class NewWardrobe(unittest.TestCase):
         for k in ('Model to dress', 'Wear it now with this look', 'Don’t wear it now', KEYS[11], KEYS[12], KEYS[13]):
             self.assertIn(k, INDEX)
 
-    def test_no_npc_models_in_3d(self):
-        """The 3D assets hold Lucia's and Jason's models only, so the view keeps the player's model and says so."""
-        self.assertIn("NPC_3D", INDEX)
-        self.assertIn('manifest `characters` holds\n  lucia and jason only', CONTRACT)
+    def test_a_look_the_3d_view_has_no_model_of(self):
+        """It shows the player's own model then, and says so (Extras: once there was no model of anybody else)."""
+        for w, name in (('lucia', 'Lucia'), ('jason', 'Jason')):
+            self.assertIn(f'data-wdx-stay="{w}" hidden><span>The 3D view can’t show this look, so you see {name}.</span>', INDEX)
 
 
 class Words(unittest.TestCase):

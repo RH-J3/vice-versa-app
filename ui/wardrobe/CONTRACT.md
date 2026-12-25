@@ -738,8 +738,8 @@ breaks a caller.
   Lucia as Mandy" in the bar (`data-wdx-npc-tag`, not on tablets and phones) and at the top of Looks with the model
   picker (`data-wdx-npc`, `data-wdx-model`: the own look and NPC swap's looks; Experimental, not tested on a PS5 yet)
   and the clothing note; the Write sheet gains Wear it now for an NPC look (`data-wdx-wear-now`, `-wear-undo`). The 3D
-  view keeps the player's own model: the assets have no models of the game's other people (manifest `characters` holds
-  lucia and jason only). Words: dev_scratch/i18n/delta_160_npcdress.py.
+  view kept the player's own model then: the assets had no models of the game's other people (viewer-npc.js draws them
+  since 1.61.0). Words: dev_scratch/i18n/delta_160_npcdress.py.
 
 - Contract 1, wdxnext-160 (the default-readiness pass and the players' feedback, additions only):
   - Wearing strip (builder): one low row of chips (about 56 px: picture, name, status, way of wearing, pinned and hidden
@@ -812,6 +812,10 @@ breaks a caller.
   redo), `looks.randomise({mood})` ('calm': quiet colours that go together, few extras; 'wild': any colour, more extras;
   'colours': the same clothes in other colours; every mood keeps the locked pieces and takes only what the save takes),
   host `bodyShape(who)` and `bodyPose(viewer, who, signal, redraw)`; worn-wrap.js, the clothes over the shaped body.
+- Contract 1, Extras (additions only): viewer-face.js (a private part of viewer.js): people of the game whom no 3D file has
+  stand on the body, eyes and mouth of someone alike (`ui/wardrobe/npc-more.json`, a row's 6th part), with their own skin and head shape
+  put on at run time. Viewer `stats().asked`: the look asked for (`model`: the one drawn, '' for the player's own). For a look
+  that can't be shown (a mix, someone who isn't on the list) the footer says so (`data-wdx-stay`).
 
 ## 16. Switch-over plan (later; not done in the preview)
 

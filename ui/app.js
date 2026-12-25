@@ -13068,7 +13068,6 @@
     : `Dressing ${whoName(who)} as ${x.name}`;
   const ND_NOTE = 'The clothes here are the ones the character can buy in the game. Pieces only NPCs wear can’t go into a saved outfit: the game leaves that outfit empty. To wear the NPC’s own clothes, tick the look’s clothes option in NPC swap.';
   const ND_WEAR = 'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.';
-  const ND_3D = 'The 3D view keeps the player’s own model: there are no 3D models of the game’s other people yet.';
   // which of Character looks' actions a pick in the model picker sends, in order (the ones NPC swap's buttons send):
   // an NPC look: 'cl-use'; the own look: the pick taken back, then the own look put back when the save has another
   // (with the kept copy: 'cl-restore', else 'cl-own')

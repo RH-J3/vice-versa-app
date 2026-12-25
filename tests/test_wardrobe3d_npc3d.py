@@ -131,10 +131,19 @@ class Wiring(unittest.TestCase):
             if f.name not in ('viewer.js', 'viewer-npc.js'):
                 self.assertNotIn('viewer-npc.js', f.read_text('utf-8'), f.name)
 
+    @unittest.skipUnless(NODE, 'Node.js is not installed')
     def test_shell_note_follows_the_stage(self):
+        """A look the stage has no model of: the page says that it shows the player's own, but not while the model is on its way."""
         js = (WD / 'index.js').read_text('utf-8')
-        self.assertIn("ctx.viewer?.stats?.()?.model === sel", js)
-        self.assertIn('npc && !m3 ?', js)
+        cut = js[js.index('function drawStay(ctx) {'):js.index('function drawNpc(ctx) {')]
+        out = node('''const L = ['lucia', 'jason'].map(w => ({dataset: {wdxStay: w}, hidden: true}));
+const draw = new Function('npcLook', 'q', %s + 'return drawStay;')(ctx => ctx.x, (ctx, sel) => L.find(l => sel === `[data-wdx-stay="${l.dataset.wdxStay}"]`));
+const said = (x, stats, who = 'lucia') => { draw({x, store: {get: () => ({who})}, viewer: {stats: () => stats}}); return L.filter(l => !l.hidden).map(l => l.dataset.wdxStay).join(); };
+const s = (asked, model, more) => ({char: 'lucia', asked, model, making: false, ...more});
+console.log(JSON.stringify([said({mixed: true}, s('', '')), said({unlisted: true}, s('', '', {char: 'jason'}), 'jason'), said({id: 'fay'}, s('fay', '')),
+  said({id: 'fay'}, s('fay', 'fay')), said({id: 'fay'}, s('', '')), said({id: 'fay'}, s('fay', '', {making: true})), said({mixed: true}, s('gus', 'gus')), said({own: true}, s('', '')), said(null, s('', '')), said({mixed: true}, s('', '', {char: 'jason'}))]));''' % json.dumps(cut))
+        self.assertEqual(out, ['lucia', 'jason', 'lucia', '', '', '', '', '', '', ''])
+        self.assertIn("B.on('viewer:ready', () => setTimeout(() => { if (current === me) drawNpc(ctx); }))", js)
 
     def test_engine_names_the_index(self):
         import models3d as M

@@ -122,7 +122,7 @@ export function create(ctx = {}) {
       import(`./viewer-npc.js${v}`), import(`./viewer-idle.js${v}`), import(`./viewer-dress.js${v}`), import(`./viewer-tattoo.js${v}`),
       import(`./viewer-live.js${v}`), import(`./viewer-lamps.js${v}`), import(`./viewer-film.js${v}`), import(`./viewer-cloth.js${v}`), import(`./viewer-coat.js${v}`), import(`./viewer-fit.js${v}`), import(`./viewer-brow.js${v}`), import(`./viewer-muscle.js${v}`), import(`./viewer-style.js${v}`)]);         // EXTRAS (viewer-live.js)
     const THREE = await import('three');
-    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br, Mu, Hs, recut: () => import(`./viewer-recut.js${v}`)};
+    M = {V, THREE, S, H, L, C: Cm, St, Sl, N, I, D, Tt, Lv, La, Fi, Cl, Co, Ft, Br, Mu, Hs, recut: () => import(`./viewer-recut.js${v}`), face: () => import(`./viewer-face.js${v}`)};
     return M;
   }
   const chars = () => host.models3d?.()?.manifest || null;
@@ -644,7 +644,7 @@ export function create(ctx = {}) {
   const inflight = new Map();
   // body: the hair of one of the game's people, laid on the head of this file, which is on its way; onto: made on another's face; full: with a bare place; wild: with hairs that fly across the forehead; turn: cut, grown or waved (viewer-recut.js)
   function template(src, tier, {signal, priority = 0, kind = 'garment', item = null, onto = null, body = null, full = false, wild = false, lent = false, turn = ''} = {}) {
-    const key = `${src.url}|${quality === 'simple' ? 's' : 'f'}${onto ? '|' + onto.key : ''}${turn ? '|' + turn : ''}`;
+    const key = `${src.url}|${quality === 'simple' ? 's' : 'f'}${onto ? '|' + onto.key : ''}${turn ? '|' + turn : ''}${src.face ? '|face:' + src.face.key : ''}`;
     const hit = cache.get(key);
     if (hit) return Promise.resolve({...hit, key});
     let job = inflight.get(key);
@@ -657,6 +657,12 @@ export function create(ctx = {}) {
         if (!view?.renderer) throw abortErr();
         const v = view, obj = await v.parse(buf, {meshopt: !!src.meshopt});
         const {THREE, S, H, L, V} = M;
+        // EXTRAS: somebody in none of the files: their face goes on the head of this one (viewer-face.js)
+        if (src.face) {
+          const file = x => queue.get(x, {tier, priority, signal: ctl.signal});
+          await (await M.face()).giveFace(THREE, obj, src.face, {open: async x => v.parse(await file(x), {meshopt: !!x.meshopt}), picture: async x => createImageBitmap(new Blob([await file(x)], {type: 'image/png'})),
+            bend: M.Ft.bend, free: V.disposeTree, most: v.quality === 'simple' ? 512 : v.maxTexture, yieldFn: () => slicer.yield()});
+        }
         L.fixNormals(obj, S.greenUp(src.url));
         L.fixTangents(THREE, obj);
         // EXTRAS: two shapes of the 3D library hang on the wrong bones: they take the grip of the body's skin (regrip.js)
@@ -2890,8 +2896,8 @@ export function create(ctx = {}) {
       idle: {on: idle.on && !calm(), active: idle.active, amp: Math.round(idle.amp * 100) / 100, fps: idle.fps, gap: M ? Math.round(view ? idleGap() : 0) : 0, cost: Math.round(idle.cost * 10) / 10, holds: idle.holds,
         wanted: !!M && idleWanted(), seen: idle.seen, shown: idle.shown, clock: Math.round(idle.clock * 10) / 10,
         rig: idle.rig?.stats?.() || null},
-      // 1.61.0: the NPC look drawn ('' for the player's own model)
-      model: C?.npc || '', char: base ? who : '', making: !!charBusy,
+      // 1.61.0: the NPC look drawn ('' for the player's own model); EXTRAS asked: the one asked for
+      model: C?.npc || '', asked: npcWant, char: base ? who : '', making: !!charBusy,
       // 1.60.0: what is drawn and loading, and the camera (the QA probe checks a piece change never moves it)
       pieces: [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden, ...(want.some(p => p.id === x.id && p.plain) ? {plain: true} : {})})), dressed: !!base && !bare(), loading: [...loading.keys()], paused,
       camera: view?.camera ? {preset: cam.preset, moved: !!cam.moved, at: view.camera.position.toArray().map(x => Math.round(x * 1000) / 1000)} : null};

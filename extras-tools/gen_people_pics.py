@@ -8,12 +8,11 @@
 --cuts      the game's names of the haircuts, one a line (as gen_morepeople.py)
 --masters   everybody as the app's own 3D view draws them, 512 x 512 with nothing behind them: <who>_<id>.webp. Without it the
             list is made for the pictures that are there.
---shown     gen_morepeople.py's other list: whose picture has a haircut or a beard like theirs (ui/wardrobe/npc-more.json)
+--shown     gen_morepeople.py's other list: whose picture has a haircut or a beard like theirs, or a face (ui/wardrobe/npc-more.json)
 --view      the list or lists of people the 3D view can show: that of the 3D files (savegarage.dev/assets3d/npc/index.json), and
             npc-more.json where the 3D view uses it (0 there: it can't show them after all)
---faces     who else has a picture (extras-tools/people_faces.json): 198 people the 3D files don't have, put together for the
-            picture from the game's own head shapes, eyes and skins, as LeonidaPedia lists them. {like: {id: what is only like
-            theirs, as below}, own: [looks without a face], story: [whose picture would give away some of the story]}
+--faces     extras-tools/people_faces.json, of which this uses own: [looks without a face of their own] and story: [whose picture
+            would give away some of the story]
 
 people.json {format, tones: [[letter, name]], groups: [[letter, name]], styles: [[letter, name]], people: {id: code}}
             code: '-' when there is no picture; then the hair's colour, the kind of haircut and the cut ('.' for one nobody
@@ -168,12 +167,12 @@ def main():
         rows = {i: x for who in (rows.get('looks') or rows['people']).values() for i, x in who.items()}
         view = (view | set(rows)) - {i for i, x in rows.items() if not x}
     faces = json.loads(a.faces.read_text(encoding='utf-8'))
-    like = {**{i: x[3] & 3 for who in shown.values() for i, x in who.items() if x and len(x) > 3 and x[3] & 3}, **faces['like']}
+    like = {i: x[3] & 3 | 4 * bool(x[5:] and x[5].get('like')) for who in shown.values() for i, x in who.items() if x and len(x) > 3}
     people, n = {}, collections.Counter()
     for i, (t, k, s, b) in sorted(all_.items()):
         pic = (a.out / (i + '.webp')).is_file()
         assert not (pic and i in faces['story']), i
-        end = (str(like.get(i, '')) + 'o' * (i in faces['own']) + 'x' * (i not in view)) if pic else 's' * (i in faces['story'])
+        end = (str(like.get(i) or '') + 'o' * (i in faces['own']) + 'x' * (i not in view)) if pic else 's' * (i in faces['story'])
         people[i] = ('' if pic else '-') + t + k + s + b + end
         n['pictures'] += pic
         n[t] += 1
