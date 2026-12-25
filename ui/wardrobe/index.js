@@ -974,7 +974,8 @@ export async function mount(root, host = {}) {
     B.on('photo:close', () => setUi(ctx, {photo: false})),
     B.on('error', d => {
       try { console.warn('New Wardrobe:', d?.module || '?', d?.code || '', d?.detail || ''); } catch { /* no console */ }
-      if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
+      if (d?.quiet || (d?.code === 'load' && d?.module === 'index')) return;                       // (quiet: only the finer picture stayed away)
+      note(ctx, 'Part of the editor had a problem. The rest still works.');
     }),
   );
   const onClick = e => {

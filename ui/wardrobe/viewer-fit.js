@@ -72,7 +72,7 @@ export async function dressed(THREE, shape, meshes, {reach = FIT.reach, yieldFn 
     const a = o.geometry?.getAttribute?.('position'), b = o.geometry?.getAttribute?.('normal');
     if (!o.isSkinnedMesh || !a || !b) continue;
     for (let i = 0; i < a.count; i++) {
-      if (i % 3000 === 2999) await yieldFn();
+      if (i % 3000 === 2999) { await yieldFn(); if (!o.geometry?.getAttribute?.('skinIndex')) break; }      // (taken off meanwhile)
       moved(o, i, p.fromBufferAttribute(a, i), q.fromBufferAttribute(b, i));
       if (!(p.y > box[1])) continue;
       // (its outside only, and what lies on the body: not a lining, nor a bag on a strap)

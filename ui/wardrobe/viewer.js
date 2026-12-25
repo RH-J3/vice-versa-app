@@ -1216,7 +1216,7 @@ export function create(ctx = {}) {
   let coverRun = 0, coverBusy = false, coverTimer = 0;
   let coverMiss = 0;
   function coverSoon() { clearTimeout(coverTimer); coverTimer = setTimeout(() => { coverTimer = 0; coverAll().catch(e => { coverBusy = false; if (e instanceof TypeError && coverMiss++ < 5) coverSoon();         // a piece was let go meanwhile: compare what is worn now
-    else if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
+    else if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', quiet: true, detail: String(e?.message || e)}); }); }, 30); }
   const attrIds = new WeakMap();
   let attrNext = 0;
   const aid = a => { if (!a) return 0; let x = attrIds.get(a); if (!x) attrIds.set(a, x = ++attrNext); return x; };
@@ -1734,9 +1734,9 @@ export function create(ctx = {}) {
       if (by) r.matrix.premultiply(by);
       r.matrix.decompose(r.position, r.quaternion, r.scale);
       r.updateMatrixWorld(true);
-      if (strands) r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) { try { poseStrands(o); } catch (e) { emit('error', {module: NAME, code: 'hair-pose', detail: String(e?.message || e)}); } } });
+      if (strands) r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) { try { poseStrands(o); } catch (e) { emit('error', {module: NAME, code: 'hair-pose', quiet: true, detail: String(e?.message || e)}); } } });
     }
-    if (live) fall().catch(e => emit('error', {module: NAME, code: 'hair-fall', detail: String(e?.message || e)}));
+    if (live) fall().catch(e => emit('error', {module: NAME, code: 'hair-fall', quiet: true, detail: String(e?.message || e)}));
   }
   // EXTRAS: long hair falls over the body as it stands and what it wears (viewer-fit.js drape), a slice at a time
   let falling = 0, fallJob = 0, standing = null;
@@ -2027,7 +2027,7 @@ export function create(ctx = {}) {
       if (overBudget()) { hdJobs.delete(j.key); continue; }
       j.state = 'running'; hdRunning.add(j);
       hdOne(j, j.ctl.signal)
-        .catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'hd', detail: String(e?.message || e)}); })
+        .catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'hd', quiet: true, detail: String(e?.message || e)}); })
         .finally(() => {
           if (!hdRunning.delete(j)) return;       // cancelHd has already cleared the queue
           if (hdJobs.get(j.key) === j) j.state = 'done';

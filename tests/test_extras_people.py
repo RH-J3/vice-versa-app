@@ -42,6 +42,32 @@ async function wear(body, slots) {
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')
 class Layers(unittest.TestCase):
+    def test_a_garment_taken_off_meanwhile_is_no_problem(self):
+        """the hair is laid over the clothes in slices: one that goes in between (a finer file in its place) has no points left"""
+        with Sandbox() as d:
+            out = node('''
+const THREE = await import('three'), F = await import(%s);
+const g = new THREE.BufferGeometry(), n = 9001, v = i => [Math.sin(i) * 0.1, 1.4 + (i %% 100) / 1000, Math.cos(i) * 0.1];
+const all = f => new THREE.Float32BufferAttribute(Array.from({length: n}, (_, i) => f(i)).flat(), 3);
+g.setAttribute('position', all(v)); g.setAttribute('normal', all(i => [Math.sin(i), 0, Math.cos(i)]));
+g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({length: n}, () => [1, 0, 0, 0]).flat(), 4));
+const b = new THREE.Bone(), o = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial()); o.add(b); o.bind(new THREE.Skeleton([b])); o.updateMatrixWorld(true);
+const shape = {D: new Float32Array(8), box: [-1, 0, -1], size: [2, 2, 2], cell: 1, n: [0, 0, 1], at(x, y, z) { this.n = [Math.sin(1), 0, Math.cos(1)]; return 0.01; }};
+let waits = 0, said = '';
+try { await F.dressed(THREE, shape, [o], {yieldFn: async () => { if (++waits === 1) for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.deleteAttribute(k); }}); } catch (e) { said = String(e?.message || e); }
+console.log(JSON.stringify({waits, said}));
+''' % url('viewer-fit.js'), d)
+        self.assertGreaterEqual(out['waits'], 1)
+        self.assertEqual(out['said'], '')
+
+    def test_what_only_makes_the_picture_finer_shows_no_problem_line(self):
+        import re
+        src = (WD / 'viewer.js').read_text(encoding='utf-8')
+        said = [m for m in re.findall(r"emit\('error', \{module: NAME, code: ([^}]*)", src) if re.match(r"'(cover|hair-pose|hair-fall)'|e\?\.code \|\| 'hd'", m)]
+        self.assertEqual(len(said), 4)
+        self.assertTrue(all('quiet: true' in x for x in said), said)
+        self.assertIn('if (d?.quiet ||', (WD / 'index.js').read_text(encoding='utf-8'))
+
     def test_a_hem_hides_what_lies_under_it_and_no_more(self):
         with Sandbox() as d:
             out = node(COVER + '''
