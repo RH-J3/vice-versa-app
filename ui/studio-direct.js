@@ -44,6 +44,36 @@ const cache = new Map();
 let waiting = [], from = null;           // from: the renderer of the view that is being taken over
 
 const skip = o => !o.visible || o.userData?.sgRef || (o.userData?.mmPrint && ![].concat(o.material)[0]?.userData?.mmPr);
+// THE EYES as the character view draws them (wardrobe/viewer-coat.js EYE_COLOUR). The files have one blue-grey iris for all of the game's
+// people, and a white of the eye that glows in a dark room: the iris takes this person's own colour (hue, five places from the pupil
+// out: viewer-npc.js hueOf), is a well with a dark rim, and the white is as dull as an eye's under its lids
+const irisOf = m => m?.userData?.sgIris?.value?.map(v => [v.x, v.y, v.z]) || null;
+const irisSig = m => { const h = irisOf(m); return h ? 'eye' + h.map(v => v.map(x => x.toFixed(3)).join()).join(';') : ''; };
+const part = (x, a, b) => { const v = Math.min(1, Math.max(0, (x - a) / (b - a))); return v * v * (3 - 2 * v); }, along = (x, a, b) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+// c: a colour of the picture (linear light), r: how far from the middle of the eye (the picture is 1 wide). Changed in place
+export function eyeColour(c, r, hue) {
+  const f = Math.min(3.999, Math.max(0, (r - 0.085) / 0.028)), i = Math.floor(f), k = f - i, w = part(r, 0.198, 0.218), well = part(r, 0.09, 0.112), rim = 0.16 + 0.84 * along(0.209 - r, 0, 0.036);
+  const red = 0.55 * part(r, 0.27, 0.42), lid = 0.5 + 0.5 * along(r - 0.209, 0, 0.03), own = [0, 1, 2].map(x => c[x] * (hue[i][x] + (hue[i + 1][x] - hue[i][x]) * k)), blue = part(own[2] / Math.max(own[0], 1e-3), 0.5, 0.95);
+  for (let x = 0; x < 3; x++) {
+    const iris = own[x] * ([0.45, 0.42, 0.52][x] * (1 - blue) + [0.9, 0.93, 0.84][x] * blue) * rim, dark = [0.004, 0.003, 0.0026][x];
+    c[x] = (dark + (iris - dark) * well) * (1 - w) + ([0.4, 0.34, 0.3][x] * (1 - red) + [0.33, 0.16, 0.13][x] * red) * lid * w;
+  }
+  return c;
+}
+async function eyePicture(b, hue) {
+  const w = b.width, h = b.height, g = Object.assign(document.createElement('canvas'), {width: w, height: h}).getContext('2d', {willReadFrequently: true});
+  g.drawImage(b, 0, 0);
+  const im = g.getImageData(0, 0, w, h), px = im.data, c = [0, 0, 0];
+  const lin = Float32Array.from({length: 256}, (_, i) => (i <= 10 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4)), out = Uint8Array.from({length: 4097}, (_, i) => Math.round(255 * (i / 4096 <= 0.0031308 ? i / 4096 * 12.92 : 1.055 * (i / 4096) ** (1 / 2.4) - 0.055)));
+  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k += 4) {
+    for (let e = 0; e < 3; e++) c[e] = lin[px[k + e]];
+    eyeColour(c, Math.hypot((x + 0.5) / w - 0.499, (y + 0.5) / h - 0.499), hue);
+    for (let e = 0; e < 3; e++) px[k + e] = out[Math.min(4096, Math.round(c[e] * 4096))];
+    px[k + 3] = 255;                      // (the picture's own is how high the clear front stands)
+  }
+  b.close?.();
+  return createImageBitmap(im, {premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+}
 // strand hair (wardrobe/viewer-hair.js) is drawn by the editor from a list of short pieces of strand; hairOf makes shapes of them
 const strands = o => !!(o.isMesh && o.userData?.sgHair && o.geometry?.isInstancedBufferGeometry && o.geometry.attributes.iA);
 const drawn = o => o.isMesh && o.geometry?.attributes?.position && !o.isLineSegments2 && (strands(o) || !o.geometry.isInstancedBufferGeometry)
@@ -70,7 +100,7 @@ export function fingerprint(viewer) {
       for (const e of o.matrixWorld.elements) add(e.toFixed(4));
       for (const m of [].concat(o.material)) {
         if (!m) continue;
-        add(m.uuid); add(m.version); add(decSig(decOf(m))); add(prSig(m.userData?.mmPr));
+        add(m.uuid); add(m.version); add(decSig(decOf(m))); add(prSig(m.userData?.mmPr)); add(irisSig(m));
         for (const k of COLOURS) if (m[k]?.isColor) add(m[k].getHex());
         for (const k of NUM) if (typeof m[k] === 'number') add(m[k].toFixed(3));
         for (const k of FLAG) add(m[k] ? 1 : 0);
@@ -113,7 +143,7 @@ export function lookKey(viewer) {
       for (const e of o.matrixWorld.elements) add(e.toFixed(4));
       for (const m of [].concat(o.material)) {
         if (!m) continue;
-        add(m.type); add(m.name); add(m.userData?.mmFinPatched ? 1 : 0);
+        add(m.type); add(m.name); add(m.userData?.mmFinPatched ? 1 : 0); add(irisSig(m));
         const d = decOf(m); add(d ? (d.tex ? srcOf(d.tex) : 'look') + [d.xf.x, d.xf.y, d.xf.z, d.xf.w].join() : '');
         const P = m.userData?.mmPr; add(P ? srcOf(P.mmPrTex.value) + P.mmPrKind.value + P.mmPrXf.value.elements.join() + P.mmPrT.value.map(v => [v.x, v.y, v.z, v.w].join()).join() : '');
         for (const k of COLOURS) if (m[k]?.isColor) add(m[k].getHex());
@@ -224,16 +254,51 @@ let hairMat = null;
 const hairMaterial = () => (hairMat ||= Object.assign(new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.7, metalness: 0, envMapIntensity: 0.35, side: THREE.DoubleSide}), {name: 'hair'}));
 
 // CLOTHES OVER SKIN. The editor's view draws what lies under a piece a few millimetres further from the camera, so the skin
-// never comes through the cloth. Here the cloth itself is moved out by as much
-const PUSH_MOST = 0.007;
+// never comes through the cloth. Here the cloth itself is moved out by as much. So that trousers don't come through the shirt over
+// them either, a piece goes in again where another one lies over it, never further than where it was (in: this far, metres; near: up to
+// where that one's points count as over it, and from where on they don't)
+const PUSH_MOST = 0.007, UNDER = {in: 0.006, near: [0.02, 0.035]};
 const clothOf = o => { for (let p = o; p; p = p.parent) if (p.userData?.sgCloth) return true; return false; };
 const insetOf = o => Math.max(0, ...[].concat(o.material).map(m => m?.userData?.sgInset?.value || 0));
 function pushOf(list) {
   const cloth = list.filter(o => !strands(o) && clothOf(o)), deep = Math.max(0, ...list.filter(o => !strands(o)).map(insetOf));
   return new Map(cloth.map(o => [o, Math.min(PUSH_MOST, Math.max(0, deep - insetOf(o)))]).filter(([, d]) => d > 0));
 }
+const worldOf = (P, m) => { const e = m.elements, out = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) for (let x = 0; x < 3; x++) out[i + x] = e[x] * P[i] + e[4 + x] * P[i + 1] + e[8 + x] * P[i + 2] + e[12 + x]; return out; };
+// which pieces go in, and under what: o => {sig: what lies over it as a word, of(P): how far in each of its points goes} or null. shape(o):
+// that piece as it is made for this page
+function tucksOf(list, shape) {
+  const cloth = list.filter(o => !strands(o) && clothOf(o) && posed(o)), done = new Map();
+  return o => {
+    if (done.has(o)) return done.get(o);
+    const mine = insetOf(o), over = cloth.includes(o) ? cloth.filter(b => insetOf(b) < mine - 1e-4) : [], most = Math.min(UNDER.in, mine - Math.min(mine, ...over.map(insetOf)));
+    const made = over.map(b => [b, shape(b)]), t = made.length ? {sig: ':t' + most.toFixed(4) + made.map(([, g]) => g.uuid).join(), of: P => {
+      const all = made.map(([b, g]) => worldOf(g.attributes.position.array, b.matrixWorld)), join = new Float32Array(all.reduce((n, a) => n + a.length, 0));
+      let at = 0;
+      for (const a of all) { join.set(a, at); at += a.length; }
+      return tucked(worldOf(P, o.matrixWorld), join, most);
+    }} : null;
+    done.set(o, t);
+    return t;
+  };
+}
+// how far in each point of a piece goes that has others over it. at: its points, over: the points of those (all as they stand), most: how far
+export function tucked(at, over, most, [near, far] = UNDER.near) {
+  const out = new Float32Array(at.length / 3), box = new Map(), cell = v => Math.floor(v / far), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
+  for (let i = 0; i < over.length; i += 3) { const k = key(cell(over[i]), cell(over[i + 1]), cell(over[i + 2])), had = box.get(k); if (had) had.push(i); else box.set(k, [i]); }
+  for (let i = 0; i < at.length; i += 3) {
+    const X = cell(at[i]), Y = cell(at[i + 1]), Z = cell(at[i + 2]);
+    let d = far * far;
+    look: for (let x = X - 1; x <= X + 1; x++) for (let y = Y - 1; y <= Y + 1; y++) for (let z = Z - 1; z <= Z + 1; z++) for (const j of box.get(key(x, y, z)) || []) {
+      d = Math.min(d, (over[j] - at[i]) ** 2 + (over[j + 1] - at[i + 1]) ** 2 + (over[j + 2] - at[i + 2]) ** 2);
+      if (d < near * near) break look;
+    }
+    out[i / 3] = most * (1 - part(Math.sqrt(d), near, far));
+  }
+  return out;
+}
 
-function geometryOf(o, used, push = 0) {
+function geometryOf(o, used, push = 0, tuck = null) {
   const g = o.geometry, live = posed(o);
   let key = 'g' + g.uuid + ':' + g.attributes.position.version + ':' + (g.attributes.color?.version ?? '') + ':' + (g.index?.version ?? '') + ':' + g.groups.length + ':' + lookVer(g);
   // a posed mesh is the same as last time while its bones and shape keys stand as they stood
@@ -243,7 +308,7 @@ function geometryOf(o, used, push = 0) {
     for (const x of o.skeleton?.boneMatrices || []) mix(x);
     for (const x of o.bindMatrix?.elements || []) mix(x);
     for (const x of o.morphTargetInfluences || []) mix(x);
-    key += ':p' + (h >>> 0).toString(36) + ':' + push.toFixed(4);
+    key += ':p' + (h >>> 0).toString(36) + ':' + push.toFixed(4) + (tuck?.sig || '');
   }
   used.add(key);
   const had = cache.get(key);
@@ -255,14 +320,14 @@ function geometryOf(o, used, push = 0) {
   if (g.index) out.setIndex(attrOf(g.index));
   for (const gr of g.groups) out.addGroup(gr.start, gr.count, gr.materialIndex);
   if (Number.isFinite(g.drawRange.count)) out.setDrawRange(g.drawRange.start, g.drawRange.count);
-  if (live) bake(o, out, push);
+  if (live) bake(o, out, push, tuck);
   cache.set(key, out);
   return out;
 }
 
 // a mesh that bones or shape keys move (a character in a pose, a car's soft top): the editor's graphics card moves its
 // vertices on every frame. Here it stands still, so each vertex is moved once, by the editor's own code, and kept
-function bake(o, out, push = 0) {
+function bake(o, out, push = 0, tuck = null) {
   const src = o.geometry.attributes.position, n = src.count, V = o.position.constructor;
   const p = new V(), q = new V(), nrm = o.geometry.attributes.normal;
   const P = new Float32Array(n * 3), N = nrm ? new Float32Array(n * 3) : null;
@@ -281,17 +346,18 @@ function bake(o, out, push = 0) {
     N[i * 3] = q.x; N[i * 3 + 1] = q.y; N[i * 3 + 2] = q.z;
     if (push) { P[i * 3] += q.x * push; P[i * 3 + 1] += q.y * push; P[i * 3 + 2] += q.z * push; }
   }
+  if (tuck && N) tuck.of(P).forEach((d, i) => { if (d) for (let x = 0; x < 3; x++) P[i * 3 + x] -= N[i * 3 + x] * d; });
   out.setAttribute('position', new THREE.BufferAttribute(P, 3));
   if (N) out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
   else out.computeVertexNormals();
   out.deleteAttribute('tangent');
 }
 
-function textureOf(t, used) {
+function textureOf(t, used, hue = null, sig = '') {
   const img = t?.image;
   if (!img) return null;
   if (t.isCompressedTexture || t.isCubeTexture || t.isData3DTexture) throw new Error('a picture of a kind this page can’t take over');
-  const key = 't' + t.uuid + ':' + t.version;
+  const key = 't' + t.uuid + ':' + t.version + sig;
   used.add(key);
   const had = cache.get(key);
   if (had) return had;
@@ -303,7 +369,7 @@ function textureOf(t, used) {
   if (!raw) {
     out.flipY = false;
     waiting.push(createImageBitmap(gone(t) ? pixelsOf(from, t) : img, {premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: t.flipY ? 'flipY' : 'from-image'})
-      .then(b => { out.image = b; out.needsUpdate = true; }));
+      .then(b => (hue ? eyePicture(b, hue) : b)).then(b => { out.image = b; out.needsUpdate = true; }));
   }
   for (const k of ['offset', 'repeat', 'center']) if (t[k]) out[k].set(t[k].x, t[k].y);
   out.rotation = t.rotation || 0;
@@ -324,14 +390,14 @@ function materialOf(m, used, done) {
   for (const k of COLOURS) sig += '|' + (m[k]?.isColor ? m[k].getHexString() : '');
   for (const k of MAPS) sig += '|' + (m[k]?.image ? m[k].uuid + ':' + m[k].version : '');
   const dec = decOf(m), pr = m.userData?.mmPr || null;
-  sig += '|' + (m.normalScale ? m.normalScale.x + ',' + m.normalScale.y : '') + '|' + decSig(dec) + '|' + prSig(pr);
+  sig += '|' + (m.normalScale ? m.normalScale.x + ',' + m.normalScale.y : '') + '|' + decSig(dec) + '|' + prSig(pr) + '|' + irisSig(m);
   if (done.has(sig)) { done.set(m.uuid, done.get(sig)); return done.get(sig); }
   const p = m.isMeshPhysicalMaterial ? new THREE.MeshPhysicalMaterial() : m.isMeshBasicMaterial ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial();
   p.name = String(m.name || '');
   for (const k of NUM) if (typeof m[k] === 'number' && k in p) p[k] = m[k];
   for (const k of FLAG) if (typeof m[k] === 'boolean' && k in p) p[k] = m[k];
   for (const k of COLOURS) if (m[k]?.isColor && p[k]?.isColor) p[k].setRGB(m[k].r, m[k].g, m[k].b);
-  for (const k of MAPS) if (m[k] && k in p) p[k] = textureOf(m[k], used);
+  for (const k of MAPS) if (m[k] && k in p) p[k] = k === 'map' ? textureOf(m[k], used, irisOf(m), irisSig(m)) : textureOf(m[k], used);
   // A CHOSEN HEADLIGHT BULB. The editor shows a bulb option by making the headlight's lit surface glow in its colour at
   // six times full strength and the lens at half, lights on or off. Here the lamp keeps the file's own unlit look; the
   // bulb's
@@ -366,11 +432,11 @@ export async function take(viewer) {
     for (const c of o.children) walk(c);
   };
   walk(top);
-  const push = pushOf(list);
+  const push = pushOf(list), shape = o => geometryOf(o, used, push.get(o) || 0, tuckOf(o)), tuckOf = tucksOf(list, shape);
   let t = performance.now();
   for (const o of list) {
-    const hair = strands(o), before = cache.size, g = hair ? hairOf(o, used) : geometryOf(o, used, push.get(o) || 0);
-    if (cache.size !== before) fresh++;
+    const hair = strands(o), before = cache.size, g = hair ? hairOf(o, used) : shape(o);
+    fresh += cache.size - before;
     const mats = hair ? [hairMaterial()] : [].concat(o.material).map(m => materialOf(m, used, done));
     const x = new THREE.Mesh(g, Array.isArray(o.material) && !hair ? mats : mats[0]);
     // its own name and its parent's: the wheels are found by these

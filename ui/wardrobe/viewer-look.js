@@ -265,6 +265,9 @@ export function tintIris(THREE, root, hue) {
   } });
 }
 
+// (where Vice Studio finds that colour: ../studio-direct.js)
+export function keepIris(root, U) { root.traverse(o => { for (const m of o.isMesh ? [].concat(o.material) : []) if (/_89a1cf72$/.test(m?.name || '')) m.userData.sgIris = U.sgIrisHue; }); }
+
 // one piece's uniforms, shared by all its materials: fade (1 shown), fadeSide (0 fades in as fade goes 0 to 1, 1 fades
 // out), rim (the glow colour, black for none)
 // inset: how far under other pieces it is drawn (metres, viewer.js sets it from the game's layer masks)

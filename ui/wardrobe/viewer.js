@@ -850,6 +850,7 @@ export function create(ctx = {}) {
     L.patchTree(THREE, c, U, {base: isBase, shared: live ? {...hairShared, ...live.lamps.U} : hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE)),
       paint: live && ((o, m) => live.paint(o, m, U, {base: isBase, item, whole}))});
     if (isBase && !live) L.tintIris(THREE, c, C?.hue);
+    if (isBase) L.keepIris(c, U);
     if (isBase && !C?.npc) M.Tt.ink(THREE, c, bodyLayer, who, inked, {small: smallInk()});
     // the clothes' masks are drawn for the player's own body: on another upper body they'd cut the skin beside the clothes
     if (isBase) c.traverse(o => { if (o.isMesh && M.N.OTHER_BODY.test(o.name)) o.userData.sgNoMask = true; });
