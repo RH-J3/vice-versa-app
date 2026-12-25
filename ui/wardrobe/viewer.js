@@ -759,7 +759,7 @@ export function create(ctx = {}) {
     const p = await template(src, tier === 'web' ? 'web' : 'hd', {signal, priority: -9, kind: 'base'});
     if (e.root.userData.sgSkinned) return;
     e.root.userData.sgSkinned = true;
-    const {THREE} = M, from = {}, bones = new Map();
+    const {THREE} = M, from = {}, bones = new Map(), tone = want || N.TONES[parseInt(toneWas)];               // (a body of its own without a picture: in the colour the save says)
     p.root.traverse(o => { const l = o.isSkinnedMesh && bodyLayer(o), m = [].concat(o.material)[0]; if (l && m?.map) from[l] ||= o; });
     e.root.traverse(o => { if (o.isBone && !bones.has(o.name)) bones.set(o.name, o); });
     // the look's own shape is cut to the clothes that look wears, so the player's stands in for it: the same skeleton
@@ -767,7 +767,7 @@ export function create(ctx = {}) {
       const own = from[layer];
       if (!own || own.skeleton.bones.some(b => !bones.has(b.name))) continue;
       const s = [].concat(own.material)[0], flat = m.color.toArray(), k = s.clone();
-      const gain = want ? N.skinGain(want, p.tones?.[layer], 0.05) : e.tones?.head || N.isGrey(flat) ? N.skinGain(e.tones?.head, p.tones?.head) : N.skinGain(flat, p.tones?.[layer]);
+      const gain = tone ? N.skinGain(tone, p.tones?.[layer], 0.05) : e.tones?.head || N.isGrey(flat) ? N.skinGain(e.tones?.head, p.tones?.head) : N.skinGain(flat, p.tones?.[layer]);
       for (const x of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'specularIntensityMap', 'specularColorMap']) if (s[x]) k[x] = L.borrowMap(s[x]);
       k.color.setRGB(s.color.r * gain[0], s.color.g * gain[1], s.color.b * gain[2]);
       if (e.tones) e.tones[layer] = p.tones?.[layer]?.map((x, i) => x * gain[i]) || null;

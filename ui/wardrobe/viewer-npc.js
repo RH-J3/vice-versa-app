@@ -152,7 +152,7 @@ export function charFor(player, npc) {
 export const isGrey = c => Math.max(...c) - Math.min(...c) < 0.02;
 export function skinGain(want, from, least = 0.12) {
   if (!want || !from) return [1, 1, 1];
-  return want.map((x, i) => Math.min(2.2, Math.max(least, x / Math.max(0.004, from[i]))));
+  return want.map((x, i) => Math.min(2.6, Math.max(least, x / Math.max(0.004, from[i]))));                // (the palest skin has 2.5 times the blue of Lucia's)
 }
 // EXTRAS: the six colours of skin the game has for a body (engine/bodymatch.py TONES: porcelain, rose, sand, olive, brown, deep)
 export const TONES = Object.freeze(['c0a195', 'b58a7b', 'a98265', '9b7962', '624438', '4a362d'].map(h => [0, 2, 4].map(j => linear(h.slice(j, j + 2)))));
@@ -162,8 +162,8 @@ export const skinWord = (skin, npc) => {
   const b = skin?.body, goes = b === (skin?.face ?? (npc ? b : skin?.own));
   return !TONES[b] || (goes && !npc) ? '' : b + (goes ? '' : 'x');
 };
-// the picture of the face in this man's file is another man's, and far lighter than he is: his place in TONES
-const FACES = {maleek_rivers: 4};
+// the picture of the face in these people's files is somebody else's, and far lighter than they are: their place in TONES
+const FACES = {maleek_rivers: 4, brittney_billysgang: 4};
 const apart = (a, b) => a.some((x, i) => Math.max(x, b[i]) > 1.5 * Math.min(x, b[i]));
 // the colour a part of the body is drawn in. The files of the game's people have whichever skin their body came with, seldom their own: so it
 // is the one the word says, or the one of their neck (tones.head). null, as the file has it: the player's own, and a file with their own
