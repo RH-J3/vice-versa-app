@@ -496,6 +496,12 @@ document.addEventListener('click', e => {
   if (c && slot.contains(c)) openBig({kind: 'outfits', slot: c.dataset.slot});
   else if (h && slot.contains(h)) openBig({kind: 'hair', tab: h.dataset.cloHair});
 });
+// the wall's picture of these clothes on who as they look now, if this browser has it ('' if not): the Outfit editor's Looks
+export async function pictureOf(who, ids, bridge) {
+  host ||= bridge;
+  if (!PICS.lucia.length) await load();
+  return host && ids.length ? recall(picKey(who, ids)) : '';
+}
 // after every drawing of the page: el the placeholder in it (null: not on this page)
 export function sync(el, bridge) {
   host = bridge || host;

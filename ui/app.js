@@ -7451,6 +7451,8 @@
       // make the view again (false: it was Simple already)
       lost: q => (Q3?.peopleDown ? Q3.peopleDown(q === 'hdp' ? 'hd' : q) : m3dLost(q).again),
       outfitEditor: async (force = false) => { const f = file(); if (!f) return null; await oeLoad(f, force); return OE.data[f] || null; },
+      // EXTRAS (closet.js): the outfit wall's picture of these clothes, '' when this browser has none
+      outfitPicture: async (who, ids) => { const m = CLO.mod || await import('./closet.js' + m3dVer()); return m.pictureOf(who, ids, closetHost()); },
       editorDraft: who => { const f = file(); return f ? JSON.parse(JSON.stringify(draftOf(f).outfitEditor?.[who] || {slots: {}})) : {slots: {}}; },
       // opts: the character's two switches as the Outfit editor has them (outfiteditor.py allowUntested, acknowledgeUnverified),
       // set in the draft before the slot, so the check and Save edits see them; left as they are when not given

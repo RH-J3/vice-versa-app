@@ -2232,7 +2232,7 @@ export function create(ctx = {}) {
   // one set of uniforms dissolving in while the other dissolves out, over FADE_MS
   function crossFade(ins, outs) {
     if (!view) return Promise.resolve();
-    if (rush()) { for (const U of ins) { U.sgFade.value = 1; U.sgFadeSide.value = 0; } view.render(); return Promise.resolve(); }
+    if (rush() || stills) { for (const U of ins) { U.sgFade.value = 1; U.sgFadeSide.value = 0; } view.render(); return Promise.resolve(); }
     return new Promise(res => {
       const f = {ins, outs, t0: performance.now(), ms: FADE_MS, done: () => { for (const U of ins) { U.sgFade.value = 1; U.sgFadeSide.value = 0; } res(); }};
       fades.add(f);
@@ -2711,8 +2711,17 @@ export function create(ctx = {}) {
   // a still picture drawn off the screen: the view's drawing buffer is resized for one frame (so tone mapping and
   // smoothing are the view's own), read into a canvas, scaled down when supersampled, and the view drawn again
   async function renderTo(w, h, opts = {}) {
-    holdPose(true);
-    try { return await renderNow(w, h, opts); } finally { holdPose(false); }
+    holdPose(true); stills++;
+    try { await endFades(); return await renderNow(w, h, opts); } finally { stills--; holdPose(false); }
+  }
+  // EXTRAS: a picture never catches clothes half way on or off: what is fading is done at once, and so is what comes while
+  // the picture is drawn (crossFade)
+  let stills = 0;
+  async function endFades() {
+    for (let i = 0; i < 5 && fades.size; i++) {
+      for (const f of [...fades]) { for (const U of f.outs) { U.sgFade.value = 1; U.sgFadeSide.value = 1; } fades.delete(f); f.done(); }
+      await new Promise(r => setTimeout(r));                              // who waited for it takes the old copy off
+    }
   }
   async function renderNow(w, h, {transparent = false, scale = 1} = {}) {
     const v = view;

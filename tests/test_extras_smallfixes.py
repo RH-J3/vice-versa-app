@@ -102,3 +102,77 @@ for (const who of ['lucia', 'jason']) {
     for name, r in out.items():
         assert r['rolls'] > 60 and r['bare'] == 0 and r['clash'] == 0, (name, r)
         assert (r['jackets'] > 0) == name.endswith(('calm', 'wild')), (name, r)
+
+
+# ---- Outfit editor > Looks: a look without a picture shows its clothes, not a grey figure ----
+
+LOOKS_PAGE = '''
+// the rail in a page that is only text: what it writes is what the test reads
+const region = () => { const body = {innerHTML: '', addEventListener() {}, contains: () => false, querySelector: () => null, remove() {}};
+  return {body, insertAdjacentHTML() {}, querySelector: () => body}; };
+const rest = (ms = 30) => new Promise(r => setTimeout(r, ms));
+const PIC = {tops: 'tee.webp', bottoms: 'jeans.webp', shoes: 'boots.webp', hats: 'cap.webp'};
+const kits = who => Object.entries(PIC).map(([cat, url]) => { const x = F.items[who].find(i => i.cat === cat); x.thumb = {url: 'https://pics.test/' + url, w: 1, h: 1}; return {id: x.id, state: null}; });
+const hair = who => F.items[who].filter(x => x.cat === 'hair').slice(0, 1).map(x => ({id: x.id, state: null}));
+const looksOf = who => [{id: 'save:current', who, source: 'save', name: 'Wearing now', outfit: {pieces: kits(who)}}, {id: 'save:0000000a', who, source: 'save', name: 'Hair', outfit: {pieces: hair(who)}},
+  {id: 'save:0000000b', who, source: 'save', name: 'Boots', outfit: {pieces: [...hair(who), kits(who)[2]]}}];
+const tile = (html, id) => html.slice(html.indexOf(`data-wdx-lk-id="${id}"`)).split('</li>')[0];
+async function rail({ready = {lucia: true, jason: true}, ...more} = {}) {
+  const a = make({file: 'SAVE1'}); let wait = [];
+  a.data.saveOutfits = async w => looksOf(w);
+  a.data.ready = w => ready[w]; a.data.load = w => new Promise(r => wait.push(() => { ready[w] = true; r(); }));
+  const item = a.data.item; a.data.item = (id, w) => (ready[w] ? item(id, w) : null);
+  Object.assign(a.host, more);
+  const el = region(); a.looks.mount(el); await rest();
+  return {a, el, arrive: async () => { wait.splice(0).forEach(f => f()); await rest(); }};
+}
+'''
+
+
+def looks_page(body):
+    import test_wardrobe3d_looks as looks
+    looks.Looks.setUpClass()
+    try:
+        return looks.Looks('test_randomise').run_js(LOOKS_PAGE + body)
+    finally:
+        looks.Looks.tearDownClass()
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs node')
+def test_a_look_without_a_picture_shows_its_clothes():
+    out = looks_page('''
+const r = await rail();
+out.now = tile(r.el.body.innerHTML, 'save:current'); out.hair = tile(r.el.body.innerHTML, 'save:0000000a'); out.boots = tile(r.el.body.innerHTML, 'save:0000000b');
+// Jason's clothes list comes later than his looks
+const j = await rail({ready: {lucia: true, jason: false}});
+j.a.store.set({who: 'jason'}); j.a.bus.emit('char:change', {who: 'jason'}); await rest();
+out.early = tile(j.el.body.innerHTML, 'save:current'); await j.arrive(); out.late = tile(j.el.body.innerHTML, 'save:current');
+''')
+    for name in ('now', 'late'):
+        assert all(f'wdx-is-{k}"><img src="https://pics.test/{f}.webp"' in out[name] for k, f in (('top', 'tee'), ('bottom', 'jeans'), ('shoes', 'boots'), ('extra', 'cap'))), (name, out[name])
+        assert 'wdx-lk-sil' not in out[name], name
+    assert 'wdx-is-one"><img src="https://pics.test/boots.webp"' in out['boots'], 'one thing is shown large'
+    assert 'wdx-lk-sil' in out['hair'] and 'wdx-lk-sil' in out['early']
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs node')
+def test_a_look_takes_the_outfit_walls_picture_for_its_own_character():
+    out = looks_page('''
+const asked = [];
+const r = await rail({outfitPicture: async (who, ids) => { asked.push([who, ids.length]); return who === 'lucia' && ids.length > 1 ? 'data:image/webp;base64,AAAA' : ''; }});
+out.lucia = tile(r.el.body.innerHTML, 'save:current'); out.first = asked.length;
+r.a.bus.emit('host:update', {}); await rest(); out.again = asked.length;
+r.a.store.set({who: 'jason'}); r.a.bus.emit('char:change', {who: 'jason'}); await rest();
+out.jason = tile(r.el.body.innerHTML, 'save:current'); out.asked = asked;
+''')
+    assert 'src="data:image/webp;base64,AAAA"' in out['lucia']
+    assert out['first'] == 3 and out['again'] == 3, 'each look is asked for once'
+    assert 'base64' not in out['jason'] and 'pics.test' in out['jason'], "never Lucia's picture on Jason's look of the same slot"
+    assert [a[0] for a in out['asked']] == ['lucia'] * 3 + ['jason'] * 3
+
+
+def test_a_picture_never_catches_clothes_half_way_on():
+    v = (UI / 'wardrobe' / 'viewer.js').read_text('utf-8')
+    body = v[v.index('  async function renderTo(w, h, opts = {}) {'):][:900]
+    assert body.index('stills++;') < body.index('await endFades();') < body.index('renderNow(w, h, opts)') < body.index('stills--;')
+    assert 'if (rush() || stills) { for (const U of ins)' in v[v.index('  function crossFade(ins, outs) {'):][:300]
