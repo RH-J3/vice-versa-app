@@ -12564,5 +12564,8 @@
 "Use it from a Mac or phone": "Mac이나 휴대폰에서 사용",
 "Turn it on": "켜기",
 "Turn it off": "끄기",
-"Show a code": "코드 표시"
+"Show a code": "코드 표시",
+"Try a huge tank": "초대형 연료 탱크 시험하기",
+"Huge tank": "초대형 연료 탱크",
+"A test for one car: it writes a fuel number so big that driving may never bring it down. The game may cut it back to a full tank. Not tested on a console, so use a spare save. Fill up puts a normal full tank back.": "차량 한 대용 시험입니다. 주행해도 줄지 않을 수 있을 만큼 큰 연료 값을 기록합니다. 게임이 가득 찬 상태로 되돌릴 수 있습니다. 콘솔에서 시험하지 않았으니 예비 저장을 사용하세요. 가득 채우기를 누르면 일반적인 가득 찬 상태로 돌아갑니다."
 }

@@ -50,6 +50,10 @@ import struct
 M32 = 0xffffffff
 DIRT_DEF = 0x947ec73d                                   # joaat('default_veh_dirt_definition')
 FUEL_TAG, DIRT_TAG = 5, 6
+# THE HUGE TANK (EXPERIMENTAL, a guess no console has shown): the one fuel number over a full tank that restore() writes.
+# A 32-bit float this big (2^40) is a multiple of 131072, so taking a normal drain off it rounds back to the same number.
+# The game may just as well cut it back to a full tank as it loads the save. Putting 1.0 back undoes it.
+FUEL_HUGE = float(2 ** 40)
 DAMAGE_TAGS = (2, 3, 4, 8, 9)
 # the damage tags as the game writes them for a car it has repaired (and for a car never damaged): tag 2 the empty
 # deformation list (version 0x10, no points), the others an empty count
@@ -107,12 +111,16 @@ def _by_tag(raw, tlvs):
 
 def condition(raw, tlvs):
     """What the record holds of the car's condition: None for the garage form (a parked car: the save holds none), else
-    {'fuel': 0..1 or None, 'dirt': 0..1 or None, 'damaged': bool}. tlvs: garage.record_tlvs(raw)."""
+    {'fuel': 0..1 or None, 'dirt': 0..1 or None, 'damaged': bool}. A tank over full (FUEL_HUGE, or what is left of it)
+    reads as fuel 1.0 with the number itself in 'fuelOver', a key no other car has. tlvs: garage.record_tlvs(raw)."""
     t = _by_tag(raw, tlvs)
     if t is None:
         return None
     off, n, _ = t[FUEL_TAG]
     fuel = struct.unpack_from('<f', raw, off)[0] if n >= 4 else None
+    over = fuel if fuel is not None and 1.0 < fuel <= FUEL_HUGE else None
+    if over is not None:
+        fuel = 1.0
     if fuel is not None and not 0.0 <= fuel <= 1.0:
         fuel = None
     off, n, _ = t[DIRT_TAG]
@@ -127,8 +135,11 @@ def condition(raw, tlvs):
         data = raw[off:off + n]
         if data != REPAIRED[tag] and not (tag == 2 and data == EMPTY_DEFORM):
             damaged = True
-    return {'fuel': None if fuel is None else round(fuel, 4), 'dirt': None if dirt is None else round(dirt, 4),
-            'damaged': damaged}
+    out = {'fuel': None if fuel is None else round(fuel, 4), 'dirt': None if dirt is None else round(dirt, 4),
+           'damaged': damaged}
+    if over is not None:
+        out['fuelOver'] = over
+    return out
 
 
 def restore(raw, tlvs, repair=False, refuel=False, clean=False, fuel=None):
@@ -136,7 +147,7 @@ def restore(raw, tlvs, repair=False, refuel=False, clean=False, fuel=None):
     at offset 0 set again (the CRC is the caller's). The record as it was when there is nothing to change; None for a
     record not in the street form.
 
-    fuel (0.0 to 1.0 of the tank, clamped) sets the tag-5 fuel float to that level when the record carries fuel; it
+    fuel (0.0 to 1.0 of the tank, clamped, or FUEL_HUGE as it is) sets the tag-5 fuel float to that level when the record carries fuel; it
     wins over refuel (which, as before, sets 1.0). A record with no fuel tag (cond['fuel'] is None) is left alone
     either way: there is no way to add fuel to a car that does not already carry it."""
     t = _by_tag(raw, tlvs)
@@ -151,7 +162,7 @@ def restore(raw, tlvs, repair=False, refuel=False, clean=False, fuel=None):
         if repair and tag in DAMAGE_TAGS and cond['damaged']:
             data = bytearray(REPAIRED[tag])
         elif tag == FUEL_TAG and cond['fuel'] is not None and (fuel is not None or refuel):
-            val = 1.0 if fuel is None else max(0.0, min(1.0, float(fuel)))
+            val = 1.0 if fuel is None else FUEL_HUGE if fuel == FUEL_HUGE else max(0.0, min(1.0, float(fuel)))
             struct.pack_into('<f', data, 0, val)
         elif clean and tag == DIRT_TAG and cond['dirt'] is not None:
             struct.pack_into('<f', data, 8, 0.0)

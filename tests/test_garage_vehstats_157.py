@@ -195,6 +195,22 @@ class Condition(unittest.TestCase):
         parked = gp.record()
         self.assertIsNone(vs.restore(parked, self.tl(parked), fuel=0.5))
 
+    def test_huge_tank(self):
+        # THE HUGE TANK: 2^40 is written as it is, reads as a full tank with the number beside it, a normal drain rounds
+        # away in a 32-bit float, and 1.0 puts a normal full tank back; only the fuel float differs
+        raw = street_record(fuel=0.3, dirt=0.2)
+        out = vs.restore(raw, self.tl(raw), fuel=vs.FUEL_HUGE)
+        self.assertEqual(vs.condition(out, self.tl(out)), {'fuel': 1.0, 'dirt': 0.2, 'damaged': True, 'fuelOver': 2.0 ** 40})
+        t5 = {t: off for t, off, _, _ in self.tl(raw)}[5]
+        self.assertEqual(out[:t5] + out[t5 + 4:], raw[:t5] + raw[t5 + 4:])
+        self.assertEqual(struct.unpack('<f', struct.pack('<f', vs.FUEL_HUGE - 100.0))[0], vs.FUEL_HUGE)
+        self.assertEqual(vs.restore(out, self.tl(out), fuel=1.0), vs.restore(raw, self.tl(raw), fuel=1.0))
+        # a number past it, or one that isn't a number, is still not a fuel
+        for bad in (2.0 ** 41, float('inf'), float('nan'), -1.0):
+            odd = street_record(fuel=bad)
+            self.assertIsNone(vs.condition(odd, self.tl(odd))['fuel'], bad)
+            self.assertNotIn('fuelOver', vs.condition(odd, self.tl(odd)))
+
     def test_repair_cost(self):
         self.assertEqual(vs.repair_cost(785), 785)
         for x in (0, -1, 289560590, None, True):
@@ -278,6 +294,20 @@ class GarageCondition(unittest.TestCase):
         # an explicit fuel wins over refuel in the same entry
         o3, _ = garage.apply(self.b, {'experimental': True, 'condition': [{'key': '00003001', 'refuel': True, 'fuel': 0.25}]})
         self.assertEqual({v['key']: v for v in garage.read(o3)['vehicles']}['00003001']['condition']['fuel'], 0.25)
+
+    def test_huge_tank(self):
+        out, log = garage.apply(self.b, {'experimental': True, 'condition': [{'key': '00003001', 'fuel': 2 ** 40}]})
+        by = {v['key']: v for v in garage.read(out)['vehicles']}
+        self.assertEqual(by['00003001']['condition'], {'fuel': 1.0, 'dirt': 0.5, 'damaged': True, 'fuelOver': 2.0 ** 40})
+        self.assertEqual(by['00003003']['condition'], {'fuel': 1.0, 'dirt': 0.0, 'damaged': False})   # the other car
+        self.assertIn('huge tank', [x for x in log if x.get('step') == 'condition'][0]['label'])
+        back, _ = garage.apply(out, {'experimental': True, 'condition': [{'key': '00003001', 'fuel': 1.0}]})
+        self.assertEqual({v['key']: v for v in garage.read(back)['vehicles']}['00003001']['condition'],
+                         {'fuel': 1.0, 'dirt': 0.5, 'damaged': True})
+        for key, exp, want in (('00003001', False, 'experimental_only'), ('00003002', True, 'read_only')):
+            with self.assertRaises(fl.FeatureError) as e:
+                garage.apply(self.b, {'condition': [{'key': key, 'fuel': 2 ** 40}], **({'experimental': True} if exp else {})})
+            self.assertEqual(e.exception.args[0], want)
 
     def test_fuel_refusals(self):
         def code(ch):
@@ -408,6 +438,23 @@ html = gaCondCtl('f', {key: 'k4', condition: null, conditionWhy: 'parked', repai
 assert.ok(html.includes(GA_COND_WHY.parked) && html.includes('$410') && !html.includes('data-ga-cond') && !html.includes('data-ga-fuel'));
 assert.equal(gaCondCtl('f', {key: 'k5', condition: null, conditionWhy: 'no_record'}), '');
 assert.ok(gaCondOk({repair: true}) && gaCondOk({fuel: 0.5}) && gaCondOk({fuel: 0}) && !gaCondOk({repair: false}) && !gaCondOk({fuel: 2}) && !gaCondOk({fuel: -0.1}) && !gaCondOk(null));
+// the huge tank: its own button with Experimental on, staged as the one number over a full tank, and a car that has it
+// says so and can go back with Fill up
+assert.ok(!html.includes('ga-fuel-huge'));
+html = gaCondCtl('f', v);
+assert.ok(html.includes('data-act="ga-fuel-huge"') && html.includes('aria-pressed="false"') && !html.includes('Huge tank'));
+gaCondFuelSet('f', 'k3', GA_FUEL_HUGE);
+assert.equal(draft.condition.k3.fuel, 2 ** 40);
+html = gaCondCtl('f', v);
+assert.ok(html.includes('aria-pressed="true"') && html.includes('Huge tank') && html.includes('value="100"'));
+gaCondFuelSet('f', 'k3', 5);
+assert.equal(draft.condition.k3.fuel, 1);
+html = gaCondCtl('f', {...v, condition: {...v.condition, fuel: 1, fuelOver: 2 ** 40}});
+assert.ok(html.includes('aria-pressed="false"') && html.includes('100%'));            // Fill up staged over it
+delete draft.condition.k3;
+html = gaCondCtl('f', {...v, condition: {...v.condition, fuel: 1, fuelOver: 2 ** 40}});
+assert.ok(html.includes('aria-pressed="true"') && html.includes('Huge tank') && html.includes('data-act="ga-fuel-fill"'));
+assert.ok(gaFuelOk(2 ** 40) && !gaFuelOk(2 ** 40 + 1) && !gaFuelOk(2) && !gaFuelOk(NaN));
 console.log('ok');
 """
 
@@ -458,7 +505,11 @@ class PageWiring(unittest.TestCase):
                'you just added, and the game uses it up as you drive, so there is no unlimited fuel. Experimental, not tested on '
                'a console.',
                'Turn on Experimental to repair, set the fuel level and clean this car. Not tested on a console.',
-               'Condition and performance', 'Looking up this car’s handling…', 'As it is', 'Repaired', 'Fuel full']
+               'Condition and performance', 'Looking up this car’s handling…', 'As it is', 'Repaired', 'Fuel full',
+               'Try a huge tank', 'Huge tank',
+               'A test for one car: it writes a fuel number so big that driving may never bring it down. '
+               'The game may cut it back to a full tank. Not tested on a console, so use '
+               'a spare save. Fill up puts a normal full tank back.']
         for s in new:
             self.assertIn(s.replace('{0}', '${'), app.replace('${L.engine}', '${').replace('${L.transmission}', '${')
                           if '{0}' in s else app)
