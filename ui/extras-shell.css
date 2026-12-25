@@ -225,7 +225,7 @@ body:not(.vv-edit) .vr { display: none; }
 body[data-vv-tab="overview"] .shell-main { max-width: none; margin: 0; padding: 0; }
 body[data-vv-tab="overview"] #main { box-sizing: border-box; width: 100%; max-width: none; margin: 0; padding: 0 0 1.75rem; }
 .vv-edit .shell-main.shell-main > .foot { box-sizing: border-box; padding-bottom: calc(var(--vm-bar) + 1.25rem); }   /* the page's last lines (source, licence) end above the fixed bar */
-.foot .legal a:not(:has(.icon)) { display: inline; } .foot .legal :is(a, .support-link):has(.icon) { align-items: baseline; } .foot .legal .icon { margin-block-end: -.15em; }   /* one line of writing for all of them */
+.foot .legal a:not(:has(.icon)) { display: inline-block; max-width: 100%; } .foot .legal :is(a, .support-link):has(.icon) { align-items: baseline; } .foot .legal .icon { margin-block-end: -.15em; }   /* one line of writing for all of them */
 body[data-vv-tab="overview"] #main > :not(#panel) { margin-inline: var(--vm-x); }
 body[data-vv-tab="overview"] #main > :has(+ #panel) { margin-block: .75rem; }
 body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
@@ -242,7 +242,7 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 .vh2-go:focus-visible { outline: 4px solid var(--vv-pop); outline-offset: -8px; }
 .vh2-n { position: absolute; inset-inline-start: 50%; bottom: 6.75rem; transform: skewX(9deg) rotate(-90deg) translateY(50%); transform-origin: 0 100%; font: italic 900 4rem/.84 var(--vc-cover); font-stretch: 66%; letter-spacing: -.01em; text-transform: uppercase; white-space: nowrap; margin-inline-start: 1.9rem; }
 .vh2-p:first-child .vh2-n { margin-inline-start: 4.6rem; } .vh2-p:last-child .vh2-n { margin-inline-start: -1rem; }
-.is-open .vh2-n { inset-inline-start: 3.25rem; margin-inline-start: 0 !important; bottom: calc(var(--vm-bar) + 7.25rem); transform: skewX(9deg); font-size: clamp(3.5rem, min(10.5vw, 62vw / var(--n)), 11.5rem); animation: vh2-n .4s cubic-bezier(.2, .8, .2, 1); }
+.is-open .vh2-n { inset-inline-start: 3.25rem; margin-inline-start: 0 !important; bottom: calc(var(--vm-bar) + 7.25rem); transform: skewX(9deg); font-size: clamp(2.5rem, min(10.5vw, var(--vh2-w, 62vw) / var(--n)), 11.5rem); animation: vh2-n .4s cubic-bezier(.2, .8, .2, 1); }
 .vh2-p:first-child.is-open .vh2-n { inset-inline-start: 11.25rem; }
 @keyframes vh2-n { from { opacity: 0; transform: skewX(9deg) translateX(-2.5rem); } }
 .vh2-t { position: absolute; z-index: 3; bottom: calc(var(--vm-bar) + 1rem); inset-inline: 0; display: flex; justify-content: center; gap: .25rem; transform: skewX(9deg); pointer-events: none; }
@@ -288,6 +288,7 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
   :root { --vm-x: 1.5rem; --vm-list: 17rem; --vm-part: 29rem; }
   .vh2-lv { display: none; }
   .vh2-subs { flex-wrap: nowrap; } .vh2-subs button { padding-inline: .6rem; font-size: 1rem; }
+  .vh2 { --vh2-w: 57vw; }
 }
 @media (min-width: 1700px) { :root { --vm-x: 3.5rem; --vm-part: 38rem; } }
 
@@ -365,9 +366,12 @@ body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }
 :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) { --vm-x: 1.25rem; --vm-gap: 1rem; --vm-list: 13rem; --vm-part: calc(100vw - 2 * var(--vm-x) - var(--vm-list) - var(--vm-gap)); }
 :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vm-n span { display: none; }
 @media (min-width: 900px) {
-  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-n.vh2-n { font-size: 4.2vw; bottom: 8.6rem; } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .is-open .vh2-n.vh2-n { font-size: min(10vw, 58vw / var(--n)); bottom: calc(var(--vm-bar) + 3.25rem); } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-in.vh2-in { min-height: 0; }
-  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-l { display: none; } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-fig { font-size: 4vw; bottom: calc(100% + 9vw); }
-  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-subs { flex-wrap: nowrap; } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-subs button { font-size: 1.3vw; min-height: 1.6rem; padding-inline: .4rem; white-space: nowrap; }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-n.vh2-n { font-size: 4.2vw; bottom: 8.6rem; } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .is-open .vh2-n.vh2-n { font-size: min(10vw, 53vw / var(--n)); inset-inline-start: 52px; bottom: calc(var(--vm-bar) + var(--vh2-b, 3.25rem)); } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-in.vh2-in { min-height: 0; inset-inline-start: 42px; }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-n.vh2-n { margin-inline-start: 30px; } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-p:first-child .vh2-n.vh2-n { margin-inline-start: calc(2.75rem + 30px); } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-p:last-child .vh2-n.vh2-n { margin-inline-start: calc(28px - 2.75rem); }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-p:first-child.is-open .vh2-n.vh2-n { inset-inline-start: calc(5.5rem + 92px); } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-p:first-child .vh2-in.vh2-in { inset-inline-start: calc(5.5rem + 96px); }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-l { display: none; } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-fig { font-size: 4vw; bottom: calc(var(--vh2-b, 3.25rem) - 1rem + 8.6vw); }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-p:has(.vh2-subs button:nth-child(3)) { --vh2-b: 5rem; }
+  :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-subs { display: grid; grid-template-columns: auto auto; justify-content: start; } :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) .vh2-subs button { font-size: 1.3vw; min-height: 1.6rem; padding-inline: .4rem; white-space: nowrap; }
 }
 @media (min-width: 900px) and (max-width: 1239.98px) { :root:is([data-text-size="150"], [data-text-size="175"], [data-text-size="200"]) { --vm-list: 10.5rem; } }
 @media (max-width: 899.98px) {

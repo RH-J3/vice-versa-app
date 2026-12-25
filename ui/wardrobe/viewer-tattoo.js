@@ -126,7 +126,7 @@ function onTriangle(q, d) {
 }
 const misses = (q, w, h) => q.every(z => z[0] < 0) || q.every(z => z[0] > w) || q.every(z => z[1] < 0) || q.every(z => z[1] > h);
 function overNeck(geo, at, P, p, w, h, wide = 1) {
-  const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal'), ix = allOf(geo), n = pos.count, S = new Float32Array(n * 3), k = h / p.h, out = [];
+  const pos = geo.getAttribute('position'), nor = geo.userData.sgFace || geo.getAttribute('normal'), ix = allOf(geo), n = pos.count, S = new Float32Array(n * 3), k = h / p.h, out = [];
   for (let i = 0; i < n; i++) S.set(facing(p, [pos.getX(i), pos.getY(i), pos.getZ(i)], [nor.getX(i), nor.getY(i), nor.getZ(i)]), i * 3);
   for (let t = 0; t + 2 < ix.length; t += 3) {
     const T = [ix[t], ix[t + 1], ix[t + 2]], q = T.map(i => [S[i * 3] * k / wide + w / 2, S[i * 3 + 1] * k + h / 2]);
@@ -356,7 +356,7 @@ export function whereIs(THREE, root, layerOf, who, id) {
     const f = neck && neckFrame(who, [mark[0], x, y, ...mark.slice(3)]);
     let best = null;
     for (const o of meshes) {
-      const geo = o.geometry, pos = geo.getAttribute('position'), nor = geo.getAttribute('normal'), ix = allOf(geo), at = chartOf(geo, o.material.map), [ax, len] = P.round;
+      const geo = o.geometry, pos = geo.getAttribute('position'), nor = geo.userData.sgFace || geo.getAttribute('normal'), ix = allOf(geo), at = chartOf(geo, o.material.map), [ax, len] = P.round;
       for (let t = 0; t + 2 < ix.length; t += 3) {
         const T = [ix[t], ix[t + 1], ix[t + 2]];
         let d;

@@ -83,7 +83,7 @@ console.log(JSON.stringify({during, after, failed, left: [one.image === was[0], 
 
     def test_both_ways_into_the_showroom_use_it(self):
         direct = (UI / 'studio-direct.js').read_text(encoding='utf-8')
-        at = direct.index('function textureOf(t, used) {')
+        at = direct.index('function textureOf(t, used, hue')
         got = self.node('const {gone, pixelsOf} = P;\nconst TEX = [], cache = new Map(), mine = a => a, THREE = {Texture: class { constructor() { for (const k of ["offset", "repeat", "center"]) this[k] = {set() {}}; } }};\n'
                         + direct[direct.index('let waiting = []'):].split('\n', 1)[0] + '\n' + direct[at:direct.index('\n}\n', at) + 3] + '''
 const t = emptied(1, 2, {uuid: 'a', version: 1}), there = {uuid: 'b', version: 1, image: {width: 4, height: 4, tagName: 'IMG'}, flipY: true};

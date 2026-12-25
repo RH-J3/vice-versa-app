@@ -889,9 +889,13 @@ export class Viewer {
         // sgCover (the new Wardrobe): per vertex, 1 where another worn piece's surface lies over it; a triangle with all
         // three covered goes too (where the masks stop short), but doesn't count towards hiding the whole piece
         const cov = o.userData.sgCover instanceof Uint8Array && o.userData.sgCover.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgCover : null;
+        // EXTRAS: sgOut (wardrobe/worn-wrap.js), on a body of another shape: the skin that lies under a piece (1) and comes
+        // out of it (2) goes, the cloth is there in its place; what stands free of its rim (4, else 8) is drawn, up to
+        // where it goes under one, whatever the masks say
+        const out = o.userData.sgOut instanceof Uint8Array && o.userData.sgOut.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgOut : null;
         o.visible = o.userData.sgHidden !== true;
         whole += all.length / 3; parts.push(o); looked ||= !!show;
-        if (!masks.length && !cov) {
+        if (!masks.length && !cov && !out) {
           if (U.sgCount != null) { keep.set(all); g.index.needsUpdate = true; g.setDrawRange(0, Infinity); U.sgCount = null; }
           continue;
         }
@@ -902,8 +906,10 @@ export class Viewer {
         let k = 0, byMask = 0;
         for (let t = 0; t < all.length; t += 3) {
           const a = all[t], b = all[t + 1], c = all[t + 2];
-          if (masks.length && hide[r(a)] && hide[r(b)] && hide[r(c)]) { byMask++; if (!show || !(show[a] && show[b] && show[c])) continue; }
-          if (cov && cov[a] && cov[b] && cov[c]) continue;
+          const any = out ? out[a] | out[b] | out[c] : 0, free = (any & 7) === 4;
+          if (masks.length && hide[r(a)] && hide[r(b)] && hide[r(c)]) { byMask++; if (!free && (!show || !(show[a] && show[b] && show[c]))) continue; }
+          if (cov && !free && cov[a] && cov[b] && cov[c]) continue;
+          if (any & 2 && out[a] & 3 && out[b] & 3 && out[c] & 3) continue;
           keep[k++] = a; keep[k++] = b; keep[k++] = c;
         }
         g.index.needsUpdate = true;

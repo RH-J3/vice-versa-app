@@ -7150,8 +7150,7 @@
     }
     if (W3.viewer) { W3.ctl?.abort(); W3.ctl = null; W3.viewer.dispose(); W3.viewer = null; W3.who = ''; W3.base = ''; W3.redo = !!W3.run; }
     if (GN.viewer) { GN.ctl?.abort(); GN.viewer.dispose(); GN.viewer = null; GN.key = ''; GN.failed = ''; }   // the gun in 3D (gn3dMount loads it again)
-    if (B3.choice) delete B3.choice.plus;
-    if (B3.viewer) { B3.ctl?.abort(); B3.ctl = null; B3.viewer.dispose(); b3dIdleStop(); B3.viewer = null; B3.who = ''; B3.key = ''; B3.quality = ''; if (B3.failed === 'lost') B3.failed = ''; }   // the Body sliders' body (b3dSync loads it again on the new quality)
+    if (B3.host) b3dDrop();                                  // the Body sliders' body (b3dSync opens it again on the new quality)
     if (W3.failed === 'lost') W3.failed = '';
     if (viewFor(S.state || {}) === 'edit') { S.mainKey = ''; renderMain(); }
     if (fk) { try { main.querySelector(fk)?.focus({preventScroll: true}); } catch { /* not a selector */ } }
@@ -7446,20 +7445,13 @@
       <p class="note" id="nw3-help">An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.</p></div>`;
   const nw3Html = () => NW3.failed ? `<div class="callout warn" role="alert"><p>The new Wardrobe couldn’t load. Turn the preview off to use the Outfit editor.</p></div>`
     : '<div class="wdx-host" data-wdx-host></div>';
-  // EXTRAS: the two parts of Body sliders the Outfit editor shows (nw3Host): the card as panelBodySliders draws it, and
-  // b3dRegions' amounts through body-preview.js for a body that is on view already
+  // EXTRAS: Body sliders in the Outfit editor (nw3Host): the card as panelBodySliders draws it
   function nw3Body(who) {
     const s = slotOf(S.slot), R = s && S.items[s.file]?.charLooks, c = R?.characters?.[who];
     const pick = c && clEdit(draftOf(s.file).charLooks)[who], on = wdExp();
     if (!c || (c.problem && !(clFaceless(c) && pick))) return null;
     const html = clSliders(s, who, R, c, pick, on || !!pick, true);
     return html ? {html, on: on || !!pick} : null;
-  }
-  async function nw3BodyPose(view, who, signal, redraw) {
-    const C = w3dChar(who), [mod, preview] = await Promise.all([m3dModule(), b3dModule()]);
-    if (!C || !view?.base || signal.aborted) return null;
-    const pose = preview.bindControls(view, C, signal, redraw, mod.disposeTree);
-    return () => pose(b3dRegions(who));
   }
   function nw3Host() {
     const file = () => slotOf(S.slot)?.file || '';
@@ -7525,10 +7517,10 @@
       },
       tattoosReady: async () => { for (let i = 0; i < 30 && file() && !S.items[file()]; i++) await new Promise(r => setTimeout(r, 100)); },
       // EXTRAS (Vice Versa only): Body shape inside the Outfit editor (ui/wardrobe/worn.js): Body sliders' own card, whose
-      // sliders and buttons this page handles there too, and its amounts as a shape of the editor's 3D body
-      bodyShape: who => nw3Body(who), bodyPose: (view, who, signal, redraw) => nw3BodyPose(view, who, signal, redraw),
+      // sliders and buttons this page handles there too, and the body with what these sliders show now
+      bodyShape: who => nw3Body(who), bodyLive: who => { const x = ndBody(file(), who); return x && {...x, parts: b3dRegions(who)}; },
       npcLook: who => { const x = ndLook(file(), who); return x ? {...x, label: ndLabel(who, x), pieces: [...(oeChar(file(), who)?.current?.lookPieces || [])]} : null; },
-      skinNow: who => ndSkin(file(), who),                         // EXTRAS
+      skinNow: who => ndSkin(file(), who), bodyNow: who => ndBody(file(), who),            // EXTRAS
       matchSkin: who => (['lucia', 'jason'].includes(who) ? onCharLooks('cl-skin', {dataset: {who}}).then(() => { if (ndSkin(file(), who)?.body === ndSkin(file(), who)?.face) toast(T(CL_SKIN_SAY[who].wait), 'ok'); }) : null),
       pickModel: (who, id) => ndPick(who, id || ''),
       wearNow: (who, kits) => { const f = file(); if (!f || !['lucia', 'jason'].includes(who)) return false; const ok = ndWear(f, who, kits); if (ok) wdRender(false); return ok; },
@@ -9892,69 +9884,13 @@
 
   // Body sliders (#465). The preview is optional and display-only. Its model,
   // clothes and saved-shape comparison never enter the character or outfit edits.
-  let B3_MOD = null, B3_POSE = null, B3_WEAR = null;
-  const b3dModule = () => (B3_MOD ||= import('./body-preview.js' + m3dVer()).catch(e => { B3_MOD = null; throw Object.assign(e, {code: 'module'}); }));
-  const B3 = {host: null, viewer: null, who: '', want: null, key: '', quality: '', ctl: null, failed: '', loading: false, spin: false,
-    idle: {rig: null, clock: 0, prev: 0, drawn: 0, amp: 0, active: false, bound: null}};
-  // the preview plays the SAME idle animation the new Wardrobe shows (ui/wardrobe/viewer-idle.js, createIdle), over the
-  // same viewer3d.js Viewer the Wardrobe drives: the character stands in the game's relaxed idle pose (viewer-stances.js)
-  // and breathes / shifts a little while the sliders reshape the body on top (body3d.js bodyPose, setPose scales the
-  // bones; the idle only turns them, so the two compose). Lazy and best effort: if the idle/stances modules can't load,
-  // the preview falls back to the still posed body. Off (still, in the standing pose) with prefers-reduced-motion or on a
-  // software graphics driver, as the Wardrobe's idle is.
-  let B3_IDLE = null, B3_I = null, B3_ST = null, B3_HEELS = null, B3_THREE = null;
-  const b3dIdleModule = () => (B3_IDLE ||= Promise.all([
-    import('./wardrobe/viewer-idle.js' + m3dVer()), import('./wardrobe/viewer-stances.js' + m3dVer()), import('three')])
-    .then(([I, St, THREE]) => { B3_I = I; B3_ST = St.STANCES; B3_HEELS = St.HEELS; B3_THREE = THREE; return true; })
-    .catch(() => { B3_IDLE = null; return false; }));
-  const b3dIdleOk = () => !!B3_I && !!B3.viewer?.base && !B3.viewer.software && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function b3dStance(who, heels) {                                     // the game's relaxed standing pose, as the Wardrobe shows it
-    if (!B3.viewer?.base) return;
-    if (heels && B3_ST?.[who]?.heels) B3.viewer.setStance(B3_ST[who].heels, false);
-    else B3.viewer.setStance(B3_ST?.[who]?.idle || null, false);
-  }
-  function b3dIdleBind() {                                      // the idle rig over the body as it stands now (after setStance)
-    const v = B3.viewer, I = B3_I;
-    if (!v?.base || !I) return;
-    B3.idle.rig ||= I.createIdle(B3_THREE);
-    B3.idle.rig.forget();
-    const grafted = [];
-    for (const sl of v.slots.values()) for (const b of sl.root.userData.sgGrafted || []) grafted.push(b);
-    B3.idle.rig.bind(v.base, {grafted});
-    B3.idle.bound = v.base;
-  }
-  function b3dIdleStop() {                                      // drop the rig and settle the amount (a dispose or a reload)
-    B3.idle.rig?.forget();
-    Object.assign(B3.idle, {rig: null, clock: 0, prev: 0, drawn: 0, amp: 0, active: false, bound: null});
-  }
-  // one animation frame (viewer3d onTick, onDemand): ease the idle in or out, advance its clock and turn the bones over the
-  // standing pose. Returns whether it wants the next frame, so the view keeps drawing only while the idle is moving.
-  function b3dTick(now) {
-    const idle = B3.idle, v = B3.viewer, I = B3_I;
-    if (!v?.renderer || !I) return false;
-    const dt = idle.prev ? Math.min(I.IDLE.maxStepMs, Math.max(0, now - idle.prev)) : 0;
-    idle.prev = now;
-    const want = b3dIdleOk() && !!B3.key && !B3.loading;
-    idle.amp = want ? Math.min(1, idle.amp + dt / I.IDLE.inMs) : Math.max(0, idle.amp - dt / I.IDLE.outMs);
-    if (!want && idle.amp <= 0) {                               // settled: put the standing pose back and stop
-      if (idle.rig?.posed) { idle.rig.neutral(); v.dirty = true; }
-      idle.active = false; idle.drawn = 0;
-      return false;
-    }
-    idle.clock += dt / 1000;
-    const fps = v.software ? I.IDLE.fps.slow : B3.quality === 'simple' ? I.IDLE.fps.phone : I.IDLE.fps.desktop;
-    if (idle.drawn && now - idle.drawn < 1000 / fps - 2) return true;   // a gentle frame rate: not every frame
-    idle.drawn = now;
-    if (!idle.rig || idle.bound !== v.base) b3dIdleBind();
-    if (!idle.rig) { idle.active = false; return false; }
-    idle.rig.apply(idle.clock, I.ease(idle.amp));
-    v.dirty = true; idle.active = true;
-    return true;
-  }
+  // EXTRAS: it is the stage the Outfit editor has (body-view.js), with the person picked here on it
+  const b3dModule = () => import('./body-view.js' + m3dVer()).catch(e => { throw Object.assign(e, {code: 'module'}); });
+  const B3 = {host: null, view: null, opening: null, who: '', want: null, key: '', ctl: null, failed: '', loading: false, spin: false};
   const B3D_KEYS = 'Arrow keys turn the figure, plus and minus zoom, and 0 resets the view.';
   // the amounts the sliders show now (the save's own and any staged pick), read straight from the rendered sliders so
   // the figure matches what the player sees, live while a slider is dragged. A slider the game doesn't name, or one left
-  // alone, keeps its value; the figure maps only the named regions (body3d.js), never a guessed one
+  // alone, keeps its value; the figure maps only the named regions, never a guessed one
   function b3dRegions(who) {
     const s = slotOf(S.slot), R = s && S.items[s.file]?.charLooks, SL = R?.sliders || [], out = {};
     for (const el of $$(`input[data-cl-slider][data-who="${CSS.escape(who)}"]`, main)) {
@@ -9964,15 +9900,6 @@
       if (x && o && typeof o[0] === 'number') out[x.name] = o[0];
     }
     return out;
-  }
-  // the model the Wardrobe 3D view loads for this character's current state (w3dApply's own choice): the game outfit
-  // the character is wearing now (outfits.py 'worn'), when the assets carry its whole baked look (w3dLook, HD only). So
-  // a character wearing a look / NPC swap the assets know gets that look's own body sculpted, matching the Wardrobe
-  // preview. Otherwise b3dChoices offers separate clothing pieces on the selected model.
-  function b3dLook(who) {
-    const f = slotOf(S.slot)?.file, oc = f ? ofChar(f, who) : null;
-    const id = oc && !oc.problem ? (oc.outfits || []).find(o => o.worn)?.gameOutfit || '' : '';
-    return w3dLook(who, id) ? id : '';
   }
   // Comparison choices live only in the open preview. A new slot, character or
   // staged look follows the save again. Never write these choices into a draft.
@@ -10012,8 +9939,6 @@
         if (t?.kits?.length) fits.push(['slot-' + slot.slot, T('Outfit') + ' ' + (i + 1) + (name && name !== 'Outfit' ? ' · ' + name : ''), t.kits.map(k => k[0])]);
       });
     }
-    const worn = model === 'own' && b3dLook(who);
-    if (worn) fits.unshift(['baked', T('Wearing now') + ' · HD', []]);
     const fit = fits.find(x => x[0] === choice.fit) || fits[0];
     if (choice.fit && choice.fit !== fit[0]) choice.fit = fit[0];
     const menu = (key, list, value) => {
@@ -10024,9 +9949,11 @@
     };
     menu('model', [['', T('NPC swap') + ' · ' + label(active)], ['own', whoName(who)], ...presets.map(p => [p.id, p.name])], choice.model);
     menu('fit', fits, fit[0]);
-    B3.selection = {model, label: label(model), ids: fit[2], look: fit[0] === 'baked' ? worn : ''};
-    B3.saved = {};
-    for (const x of R.sliders) {
+    // EXTRAS: build, the body the sliders are laid on (ndBody): that of the look shown, or of one picked to compare
+    const built = ndBody(file, who, false);
+    B3.selection = {model, label: label(model), ids: fit[2], build: choice.model ? presets.find(p => p.id === model)?.build || null : built};
+    B3.saved = built ? {...built.parts} : {};
+    for (const x of built ? [] : R.sliders) {
       const opt = x.opts.find(o => o[1] === now.shape?.[x.id]);
       if (opt) B3.saved[x.name] = opt[0];
     }
@@ -10048,11 +9975,12 @@
     for (const b of grid.querySelectorAll('[data-b3d-region]')) b.setAttribute('aria-pressed', String(b.dataset.b3dRegion === region));
     for (const [key, on] of Object.entries({before, dots})) ph.querySelector('[data-act="bs-' + key + '"]').setAttribute('aria-pressed', String(on));
     ph.querySelector('.b3d-dots').hidden = !dots || !B3.key;
-    B3.viewer?.render();
+    b3dMarkers();
   }
   function b3dMarkers() {
-    if (!B3.choice?.dots || !B3.viewer?.base || !B3_THREE) return;
-    const v = B3.viewer, p = new B3_THREE.Vector3();
+    const at = B3.choice?.dots && B3.view?.three(), v = at?.viewer;
+    if (!v?.base) return;
+    const p = new at.THREE.Vector3();
     for (const b of B3.host.closest('[data-b3d-host]')?.querySelectorAll('[data-bone]') || []) {
       const bone = v.base.bones.get('SKEL_' + b.dataset.bone);
       if (!bone) { b.hidden = true; continue; }
@@ -10064,6 +9992,22 @@
       b.style.top = (1 - p.y) * 50 + '%';
     }
   }
+  // the stage's bridge: the save's own, with whoever is picked here, and the shape the sliders show
+  function b3dHost() {
+    const h = nw3Host(), pick = () => B3.choice?.model || '';
+    const look = who => {                                                                // (a model swap from Character glitches is a number)
+      const {model = ''} = B3.selection || {}, list = S.items[slotOf(S.slot)?.file]?.charLooks?.presets?.[who] || [];
+      return model.startsWith('#') ? list.find(p => p.model && joaat(p.model) === model.slice(1).toLowerCase().replace(/^0x/, ''))?.id : '';
+    };
+    return {...h, npcLook: who => { const id = pick() || look(who); return id === 'own' ? null : id ? {id} : h.npcLook(who); },
+      skinNow: who => (pick() ? null : h.skinNow(who)), bodyNow: b3dBody};
+  }
+  // the body on it: the build of the look shown, or of one picked to compare, with the sliders' amounts (Saved shape: the save's)
+  function b3dBody(who) {
+    const {build} = B3.selection || {}, on = B3.choice?.before ? B3.saved : b3dRegions(who);
+    return {...(build || {own: true}), parts: B3.choice?.model ? {...build?.parts, ...on} : on};
+  }
+  const b3dBox = () => Object.assign(document.createElement('div'), {className: 'b3d-canvas clo-stage is-out'});
   function b3dMount() {
     const ph = main.querySelector('[data-b3d-host]');
     if (!ph) { if (B3.host) b3dClose(); return; }
@@ -10071,133 +10015,92 @@
     if (!B3.host) {
       const host = B3.host = document.createElement('div');
       host.className = 'opv-3d-view b3d-view';
-      host.tabIndex = 0;
-      host.setAttribute('role', 'img');
+      host.setAttribute('role', 'group');
       host.setAttribute('aria-describedby', 'b3d-keys');
-      host.innerHTML = `<div class="b3d-canvas"></div><p class="vh" id="b3d-keys">${esc(T(B3D_KEYS))}</p>`;
-      host.addEventListener('keydown', e => {
-        const k = {ArrowLeft: ['turn', -1], ArrowRight: ['turn', 1], ArrowUp: ['tilt', 1], ArrowDown: ['tilt', -1], '+': ['zoom', -1], '=': ['zoom', -1], '-': ['zoom', 1], '_': ['zoom', 1], Home: ['reset'], 0: ['reset']}[e.key];
-        if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
+      host.innerHTML = `<p class="vh" id="b3d-keys">${esc(T(B3D_KEYS))}</p>`;
+      host.prepend(b3dBox());
+      host.addEventListener('keydown', e => {                     // (the arrows, plus and minus are the stage's own)
+        if (!['0', 'Home'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
-        const v = B3.viewer;
-        if (!v) return;
-        if (k[0] === 'turn') v.rotate(0.3 * k[1]); else if (k[0] === 'tilt') v.rotate(0, 0.2 * k[1]);
-        else if (k[0] === 'zoom') v.zoom(k[1] < 0 ? 0.85 : 1 / 0.85); else v.reset();
+        B3.view?.look();
       });
-      host.addEventListener('sg-3d-lost', e => b3dLost(e.detail?.quality));
     }
     const slot = ph.querySelector('.b3d-slot');
     if (B3.host.parentNode !== slot) slot.append(B3.host);
-    B3.host.setAttribute('aria-label', `${T('Approximate preview')}: ${whoName(who)}`);
     b3dChoices(who, ph);
     b3dSync(who);
   }
-  function b3dClose() {
-    B3.choice = B3.selection = B3.saved = B3_POSE = null;
+  function b3dDrop() {                                          // the stage and its graphics memory
     B3.ctl?.abort();
-    B3.viewer?.dispose();
-    b3dIdleStop();
-    B3.host?.remove();
-    Object.assign(B3, {host: null, viewer: null, who: '', want: null, key: '', quality: '', ctl: null, failed: '', loading: false, spin: false});
+    B3.view?.dispose();
+    B3.host?.querySelector('.b3d-canvas').replaceWith(b3dBox());
+    Object.assign(B3, {view: null, opening: null, who: '', want: null, key: '', ctl: null, failed: '', loading: false});
   }
-  // the view's WebGL context lost (out of graphics memory): Simple from now on, and the body again on it (once); on
-  // Simple already it says so and waits for the open button or a quality pick (m3dLost, as the other 3D views do)
-  function b3dLost(q) {
-    const smooth = B3.quality === 'simple' && B3.viewer?.quality !== 'simple';     // EXTRAS: this view's own smooth edges go first
-    const L = smooth ? {again: true} : m3dLostPeople(q || B3.viewer?.quality);
-    if (smooth) B3.plain = true;
-    if (B3.choice) B3.choice.plus = false;
-    B3.ctl?.abort(); B3.ctl = null;
-    B3.viewer?.dispose();
-    b3dIdleStop();
-    Object.assign(B3, {viewer: null, who: '', key: '', quality: '', loading: false, failed: L.again ? '' : 'lost'});
-    if (L.again) { S.mainKey = ''; renderMain(); } else b3dMarks();
+  function b3dClose() {
+    b3dDrop();
+    B3.host?.remove();
+    Object.assign(B3, {host: null, choice: null, selection: null, saved: null, spin: false});
   }
   function b3dMarks() {
     const host = B3.host?.closest('[data-b3d-host]'), msg = main.querySelector('.b3d-msg');
-    host?.querySelectorAll('[data-act="bs-3d-do"], [data-act="bs-3d-spin"], [data-act="bs-dots"], [data-act="bs-before"]').forEach(btn => { btn.disabled = !B3.key || !B3.viewer?.renderer; });
+    host?.querySelectorAll('[data-act="bs-3d-do"], [data-act="bs-3d-spin"], [data-act="bs-dots"], [data-act="bs-before"]').forEach(btn => { btn.disabled = !B3.key; });
     const dots = host?.querySelector('.b3d-dots');
     if (dots) dots.hidden = !B3.key || !B3.choice?.dots;
     const spinBtn = host?.querySelector('[data-act="bs-3d-spin"]');
     if (spinBtn) spinBtn.setAttribute('aria-pressed', String(!!B3.spin));
+    B3.host?.classList.toggle('is-busy', B3.loading);
     if (!msg) return;
     msg.classList.toggle('is-err', !!(B3.failed && B3.failed !== 'none'));
     msg.textContent = B3.failed ? T(M3D_ERR[B3.failed] || M3D_ERR.offline) : B3.loading ? T('Loading the 3D model…') : '';
   }
-  // the viewer made on first open (viewer3d, the Wardrobe's engine), the character's real base body loaded, then the
-  // sliders shaped onto it with setPose. A later change re-shapes it live, or swaps the body (Lucia/Jason) or the
-  // quality with one load at a time (m3dGuard keeps the unsaved edits and marks the load, as the other 3D views do).
+  // one stage, however often it is asked for while it opens
+  function b3dOpen(who) {
+    if (B3.opening) return B3.opening;
+    const mine = B3.opening = b3dModule().then(m => m.open(B3.host.querySelector('.b3d-canvas'), b3dHost(), {who, spare: w => CLO_PLAIN[w], drawn: b3dMarkers})).then(v => {
+      if (B3.opening !== mine) { v.dispose(); throw new Error('closed meanwhile'); }
+      const at = B3.host.querySelector('[data-wdx-canvas]');        // (what it is called and its keys are said by the page)
+      at?.setAttribute('aria-label', T('Approximate preview')); at?.setAttribute('aria-describedby', 'b3d-keys');
+      B3.view = v;
+      v.spin(B3.spin);
+      return v;
+    }).catch(e => { if (B3.opening === mine) B3.opening = null; throw e; });
+    return mine;
+  }
+  // the person picked, in the clothes picked, one load at a time. A later change shapes the body live, or puts another
+  // person or other clothes on the same stage; another 3D quality opens it again (m3dPick)
   function b3dSync(who) {
     if (!B3.host) return;
-    if (B3.failed === 'lost') { b3dMarks(); return; }        // out of memory on Simple: waits for the open button or a pick
     if (!S.models3d) m3dLoad();
-    const q = B3.choice.plus ? 'hd' : m3dPeople(), C = w3dChar(who);
-    if (!C) {                                                // the real body isn't here: models still coming, offline, or none
+    if (!w3dChar(who)) {                                     // the real body isn't here: models still coming, offline, or none
       const M = S.models3d;
       B3.loading = !!(M?.loading || !M);
       B3.failed = B3.loading ? '' : M?.failed ? 'offline' : 'none';
       b3dMarks();
       return;
     }
-    const {model, ids, look, label} = B3.selection;
-    const plus = q === 'hd' && !!S.models3d?.manifest?.hdplus && (B3.choice.plus ?? m3dHdPlus());
-    const detail = B3.host.closest('[data-b3d-host]').querySelector('[data-act="bs-detail"]');
-    detail.hidden = !S.models3d?.manifest?.hdplus;
-    detail.setAttribute('aria-pressed', String(plus));
-    const key = JSON.stringify([who, q, look, model, ids, plus]);
+    const {model, label} = B3.selection, h = b3dHost();
+    const ids = B3.selection.ids.filter(id => { const g = w3dItem(who, id); return g && !g.body && !g.hair; });
+    const key = JSON.stringify([who, m3dPeople(), model, ids, h.npcLook(who)?.id, h.skinNow(who)]);
     B3.host.setAttribute('aria-label', T('Approximate preview') + ' · ' + label);
-    if (B3.key === key && B3.viewer?.renderer) { b3dLive(who); b3dMarks(); return; }
+    if (B3.key === key) { b3dLive(who); b3dMarks(); return; }
     if (B3.loading && B3.ctl && B3.want === key) return;
     B3.ctl?.abort();
     const ctl = B3.ctl = new AbortController(), {signal} = ctl;
-    B3.want = key; B3.key = ''; B3.loading = true; B3.failed = '';
-    B3.host.style.visibility = 'hidden';
-    b3dIdleStop();
+    Object.assign(B3, {want: key, key: '', loading: true, failed: ''});
     b3dMarks();
     (async () => {
-      const done = await m3dGuard('people', q);
       try {
-        const [mod, preview, D] = await Promise.all([m3dModule(), b3dModule(), dressModule(), b3dIdleModule()]);
-        signal.throwIfAborted();
-        if (!B3.viewer?.renderer || B3.quality !== q) {
-          B3.viewer?.dispose();
-          class BodyViewer extends mod.Viewer {
-            mmRatio() {
-              // Supersample small HD panels on standard-density displays.
-              if (this.quality === 'hd' && !this.software) return Math.max(1.5, super.mmRatio());
-              // EXTRAS: on a phone as fine as its screen up to a million and a half points
-              const w = this.host?.clientWidth || 1, h = this.host?.clientHeight || 1;
-              return this.quality === 'web' && !this.software ? Math.min(window.devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(1.5e6 / (w * h)))) : super.mmRatio();
-            }
-            draw() { preview.turnLamps(this); return super.draw(); }        // EXTRAS: the figure turns, the lamps stay
-          }
-          // EXTRAS: one figure in a small view: smooth edges on Simple as well (the small files stay), until a phone runs out of memory
-          B3.viewer = new BodyViewer(B3.host.querySelector('.b3d-canvas'), {quality: q === 'simple' && !B3.plain ? 'web' : q, backdrop: null, view: [0.22, 0.04, 1],
-            hair: () => false, onChange: b3dMarkers, onDemand: true, onTick: b3dTick});
-          preview.lightStage(B3.viewer);
-          B3.quality = q;
-          B3.viewer.setSpin(B3.spin);
-        }
-        const v = B3.viewer;
-        const worn = ids.filter(id => { const g = w3dItem(who, id); return g && !g.body && !g.hair &&
-          ['top', 'bottom', 'full', 'outer', 'feet', 'gloves', 'neck', 'bracelet', 'watch', 'accessory'].includes(g.slot); });
-        worn.push(...D.fills(who, worn.map(id => dressPiece(id, w3dItem(who, id)))).filter(id => w3dItem(who, id)));
-        const pieces = worn.map(id => w3dItem(who, id));
-        const fitted = await preview.dress(v, C, {who, model, pieces, assets: S.models3d.assets, baked: w3dLook(who, look),
-          tier: t => (plus && (t?.hdp || t?.hd)) || m3dTier(t), signal, disposeTree: mod.disposeTree});
-        signal.throwIfAborted();
+        const v = await b3dOpen(who);
+        if (signal.aborted) return;
+        if (B3.choice.camera) v.look(B3.choice.camera, true);
+        const on = await v.show(who, ids, signal);
+        if (signal.aborted) return;
+        if (!on) throw Object.assign(new Error('not drawn'), {code: 'offline'});
         B3.who = who; B3.key = key;
-        B3_POSE = preview.bindControls(v, C, signal, () => b3dLive(who), mod.disposeTree); B3_WEAR = preview.wearShape;
-        const heels = [...(B3_HEELS?.mid || []), ...(B3_HEELS?.high || [])];
-        b3dStance(who, fitted || pieces.some(g => g.slot === 'feet' && heels.includes(g.drawable)));
         b3dLive(who);
-        preview.frameBody(v);
-        v.preset(B3.choice.camera || 'front');
-        B3.host.style.visibility = '';
-        m3dDrawn(done);
+        b3dMarkers();
       } catch (e) {
-        done();
-        if (!signal.aborted && !B3.viewer?.lost) B3.failed = M3D_ERR[e?.code] ? e.code : 'offline';
+        if (!signal.aborted) { console.error('Body in 3D:', e); B3.failed = M3D_ERR[e?.code] ? e.code : 'offline'; }
       } finally {
         if (B3.ctl === ctl) { B3.loading = false; b3dMarks(); }
       }
@@ -10212,20 +10115,13 @@
     b3dLive(el.dataset.who);
   }
   function b3dLive(who) {
-    if (!B3.key || !B3.viewer?.base || B3.who !== who) return;
-    B3_WEAR(B3.viewer, B3_POSE(B3.choice.before ? B3.saved : b3dRegions(who)));       // EXTRAS: the clothes follow the shape
-    b3dIdleBind();
+    if (B3.key && B3.who === who) B3.view?.body(b3dBody(who));
   }
   // the preview's buttons: open or close it, the view controls (turn, zoom, reset) and the turntable
   function onBody3d(a, b) {
     const who = ['lucia', 'jason'].includes(b.dataset.who) ? b.dataset.who : S.wd.who === 'jason' ? 'jason' : 'lucia';
     if (a === 'bs-3d') { S.wd.body3d = !S.wd.body3d; if (!S.wd.body3d) b3dClose(); wdRender(true); $('[data-act="bs-3d"]')?.focus({preventScroll: true}); return; }
     if (!B3.choice) return;
-    if (a === 'bs-detail') {
-      B3.choice.plus = b.getAttribute('aria-pressed') !== 'true';
-      b3dSync(who);
-      return;
-    }
     if (a === 'bs-region' || a === 'bs-before' || a === 'bs-dots') {
       if (a === 'bs-region') B3.choice.region = b.dataset.b3dRegion;
       else if (a === 'bs-before') B3.choice.before = !B3.choice.before;
@@ -10234,15 +10130,15 @@
       if (a === 'bs-before') b3dLive(who);
       return;
     }
-    const v = B3.viewer;
-    if (!v?.renderer) return;
-    if (a === 'bs-3d-spin') { B3.spin = !B3.spin; v.setSpin(B3.spin); b.setAttribute('aria-pressed', String(B3.spin)); return; }
+    const v = B3.view;
+    if (!v) return;
+    if (a === 'bs-3d-spin') { B3.spin = !B3.spin; v.spin(B3.spin); b.setAttribute('aria-pressed', String(B3.spin)); return; }
     if (a === 'bs-3d-do') {
       const d = b.dataset.do;
-      if (d === 'left') v.rotate(-0.3); else if (d === 'right') v.rotate(0.3);
-      else if (d === 'in') v.zoom(0.85); else if (d === 'out') v.zoom(1 / 0.85); else if (['front', 'leftSide', 'back', 'torso', 'legs', 'feet', 'face', 'reset'].includes(d)) {
-        B3.choice.camera = d === 'leftSide' ? 'left' : d;
-        v.preset(B3.choice.camera);
+      if (d === 'left') v.turn(-0.4); else if (d === 'right') v.turn(0.4);
+      else if (d === 'in') v.zoom(0.82); else if (d === 'out') v.zoom(1 / 0.82); else if (['front', 'leftSide', 'back', 'torso', 'legs', 'feet', 'face', 'reset'].includes(d)) {
+        B3.choice.camera = {leftSide: 'left', reset: 'front'}[d] || d;
+        v.look(B3.choice.camera);
       }
     }
   }
@@ -11685,7 +11581,7 @@
     // panel and its actions work on the effective state after a saved body/look swap (not the download's). An older
     // engine or the web demo has no 'shape': the download's, as before.
     return w && !w.problem ? {...c, problem: null, mend: w.mend, now: w.now, cacheMissing: !!w.cacheMissing,
-      shape: 'shape' in w ? (w.shape || {}) : c.shape, shapeAny: 'shapeAny' in w ? !!w.shapeAny : c.shapeAny, skin: w.skin} : c;   // (skin: EXTRAS)
+      shape: 'shape' in w ? (w.shape || {}) : c.shape, shapeAny: 'shapeAny' in w ? !!w.shapeAny : c.shapeAny, skin: w.skin, build: w.build} : c;   // (skin, build: EXTRAS)
   }
   // a pick (or put-back, or body sliders) staged but not saved yet: the draft's differs from what the save has
   const clPending = (s, who) => clSig(clEdit(draftOf(s.file).charLooks)[who] || null) !== clSig(clEdit(s?.applied?.charLooks)[who] || null);
@@ -12183,6 +12079,13 @@
     for (const k of kits) { const l = layer.get(k); if (!l || Object.hasOwn(out, l)) return null; out[l] = k; }
     return out;
   }
+  // EXTRAS: the build of a look that is picked and brings a body of its own (engine/bodybuild.py), else undefined
+  const clBuild = (R, who, v) => { const p = v?.preset && v.preset !== 'own' ? R?.presets?.[who]?.find(x => x.id === v.preset) : null; return p?.build && (v.parts || CL_PARTS).includes('body') ? p.build : undefined; };
+  // EXTRAS: a look that is picked, isn't saved yet and brings a body: its own sliders, {layer: kit}, not those of the body it takes the place of
+  function clTheirs(s, R, who, pick) {
+    const b = pick?.preset && clPending(s, who) ? clBuild(R, who, pick) : null;
+    return b ? Object.fromEntries((R.sliders || []).map(x => [x.id, x.opts?.find(o => o[0] === b.parts?.[x.name])?.[1]]).filter(x => x[1])) : null;
+  }
   // full (1.62.0, the Body sliders section): the sliders always open, and the body code's box at the top of the section
   // (bsCode) instead of in the card
   function clSliders(s, who, R, c, pick, on, full) {
@@ -12191,8 +12094,8 @@
     // shapesync-164 (GitHub #506): the shape the save holds now is the save as last written (clNowOf), not the
     // download, so after a saved body/look swap the sliders, Copy code and the per-row / clear-all controls reflect
     // the body the save actually has. Putting the own look back wipes the shape, so its rows read neutral, not stuck.
-    const cw = clNowOf(s, R, who), restoring = !!pick?.restore;
-    const has = restoring ? {} : ((cw ? cw.shape : c.shape) || {}), shapeAnyNow = restoring ? false : (cw ? cw.shapeAny : c.shapeAny);
+    const cw = clNowOf(s, R, who), restoring = !!pick?.restore, theirs = clTheirs(s, R, who, pick);     // (theirs: EXTRAS)
+    const has = restoring ? {} : theirs || (cw ? cw.shape : c.shape) || {}, shapeAnyNow = restoring ? false : (cw ? cw.shapeAny : c.shapeAny);
     const sh = pick?.shape || {}, n = Object.keys(sh).length, open = !!full || !!S.wd.clSl?.[who] || n > 0;
     // resetpreview-160: a staged shape reset (Reset to default) renders every slider at its neutral base, not at the
     // body the save holds now, so the sliders and the 3D preview (b3dRegions reads these live DOM values) show the
@@ -12205,7 +12108,7 @@
       const [g, part] = x.name.split(': '), tn = T(x.name), [tg, tp] = tn !== x.name && tn.split(': ').length === 2 ? tn.split(': ').map(y => y.trim()) : [T(g), part];
       const head = g !== grp ? `<div class="cl-sl-g" data-no-i18n>${esc(tg)}</div>` : '';
       grp = g;
-      const val = i >= 0 ? clAmt(x.opts[i][0]) : staged ? T('taken out') : '·', note = staged ? '' : i >= 0 ? T('in the save') : '';
+      const val = i >= 0 ? clAmt(x.opts[i][0]) : staged ? T('taken out') : '·', note = staged || theirs ? '' : i >= 0 ? T('in the save') : '';
       const nm = /^control [0-9a-f]{8}$/.test(part || '') ? `${esc(T('Control'))} ${esc(part.slice(8))}` : esc(tp || tg);   // a control the game doesn't name: its code
       const en = clSlHelp(x), help = en ? esc(T(en)) : '', hid = `cl-sl-d-${who}-${x.id}`;   // what it changes (slidehelp)
       return `${head}<div class="cl-sl${staged ? ' is-on' : ''}"><label for="cl-sl-${who}-${x.id}" data-no-i18n${help ? ` title="${help}"` : ''}>${nm}</label>
@@ -12383,7 +12286,7 @@
     // not the download, so Copy code, per-row remove, clear-all and apply act on the effective state after a saved
     // body/look swap. clNowOf is null while that is read: the download's, as before. The kept own-look copy and the
     // "own look now" guards below stay on the download (c), as the edits themselves are applied to the download.
-    const cwNow = clNowOf(s, R, who), eff = (cwNow ? cwNow.shape : c.shape) || {};
+    const cwNow = clNowOf(s, R, who), eff = clTheirs(s, R, who, clEdit(draftOf(s.file).charLooks)[who]) || (cwNow ? cwNow.shape : c.shape) || {};       // (clTheirs: EXTRAS)
     // 1.62.0 (anyhash-162): custom hashes stay staged with a look picked or its pick removed (not with a way back), and
     // every look and custom pick carries the ones written before ('hashes', ahHashes)
     const {custom: customNow, bare: bareNow} = clEdit(d.charLooks)[who] || {};
@@ -13062,6 +12965,20 @@
     const brings = parts.includes('body') && (Number.isInteger(p.bodyTone) || clWhole(p) || p.rawworn);
     return {face, body: v?.bodySkin === 'face' ? face : v?.ownSkin ? ND_OWN_SKIN[who] : num(brings ? p.bodyTone : c.skin.body), own: ND_OWN_SKIN[who]};
   }
+  // the body as the game draws it, a pick and sliders that aren't saved yet counted in: {own: true} for the player's own build or
+  // {whole: ['Weight' or 'Muscle', amount]}, and parts, {a slider's name: its amount} (wardrobe/viewer-body.js). null: not read yet.
+  // moved: false for the body without the sliders that were moved
+  function ndBody(f, who, moved = true) {
+    const R = f && S.items[f]?.charLooks, s = f && slotOf(f), c = s && R?.characters ? clNowOf(s, R, who) : null;
+    if (!c?.build) return null;
+    const v = clPending(s, who) ? clEdit(draftOf(f).charLooks)[who] : null, own = v?.restore || v?.preset === 'own' || v?.repair === 'own';
+    const {parts, ...from} = own ? {own: true} : clBuild(R, who, v) || c.build, now = moved && v?.resetShape ? {} : {...parts};
+    for (const [id, kit] of moved ? Object.entries(v?.shape || {}) : []) {
+      const x = R.sliders?.find(y => y.id === id), o = x?.opts.find(y => y[1] === kit);
+      if (o) now[x.name] = o[0]; else if (x) delete now[x.name];
+    }
+    return {...from, parts: now};
+  }
   const ndNpc = x => !!x && !x.own;
   // the label both wardrobes show (the look's name is the game's, kept as it is)
   const ndLabel = (who, x) => !ndNpc(x) ? '' : x.unlisted ? (who === 'jason' ? 'Dressing Jason as someone who isn’t on the list' : 'Dressing Lucia as someone who isn’t on the list') : x.mixed ? (who === 'jason' ? 'Dressing Jason with a mix of looks' : 'Dressing Lucia with a mix of looks')
@@ -13577,7 +13494,7 @@
         <button type="button" class="btn small" data-act="cl-sl-paste" data-who="${who}" ${on ? '' : 'disabled'}>${esc('Use this code')}</button><button type="button" class="btn small quiet" data-act="cl-sl-copy" data-who="${who}">${ic('copy')}<span>${esc('Copy my body code')}</span></button></div>
       <p class="note" id="bs-code-d">${esc('A body code starts with SGBODY1. It sets the sliders to the code’s amounts, for Lucia or Jason. Nothing changes in your save until you save your edits.')}</p></div>`;
   // the approximate 3D preview's entry and host (GitHub #465; the real body is loaded and shaped by b3dSync through
-  // viewer3d.js and ui/body3d.js, mounted by b3dMount). Kept next to panelBodySliders so the section's own render path
+  // ui/body-view.js, mounted by b3dMount). Kept next to panelBodySliders so the section's own render path
   // has them. The button opens or closes the preview; the host is only drawn once opened (S.wd.body3d), so nothing of
   // the viewer or the model loads until a player asks for it
   const b3dButton = who => `<button type="button" class="btn small${S.wd.body3d ? '' : ' quiet'} b3d-btn" data-act="bs-3d" data-who="${who}" aria-pressed="${!!S.wd.body3d}"${S.wd.body3d ? ' aria-controls="b3d-box"' : ''}>${ic(S.wd.body3d ? 'x' : 'eye')}${S.wd.body3d ? 'Close the 3D preview' : 'View in 3D (approximate)'}</button>`;
@@ -13594,7 +13511,6 @@
           `<button type="button" data-act="bs-region" data-b3d-region="${r}" data-bone="${bone}" aria-label="${esc(T(r))}" title="${esc(T(r))}"></button>`).join('')}</div>
       </div>
       <div class="b3d-overlay">
-        <button type="button" class="btn small" data-act="bs-detail" hidden aria-pressed="false">HD+</button>
         <button type="button" class="btn small" data-act="bs-before" aria-pressed="false">${esc(T('Saved shape'))}</button>
         <button type="button" class="btn small" data-act="bs-dots" aria-pressed="false">${esc(T('Dots'))}</button>
       </div>

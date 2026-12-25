@@ -52,7 +52,7 @@ const fs = require('node:fs'), vm = require('node:vm');
 const app = fs.readFileSync(process.argv[1], 'utf8');
 const R = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const src = app.slice(app.indexOf("  // ---- EXPCODES' FORK: CHARACTER GLITCHES"), app.indexOf('  // ---- salon safety'));
-const b3 = app.slice(app.indexOf('  function b3dRegions(who) {'), app.indexOf('  // the model the Wardrobe 3D view loads'));
+const b3 = app.slice(app.indexOf('  function b3dRegions(who) {'), app.indexOf('  // Comparison choices live only in the open preview.'));
 const D = {};
 let rows = [];
 const ctx = {

@@ -90,7 +90,7 @@ console.log(JSON.stringify(said));
         with Sandbox() as d:
             out = node(BODY + '''
 const src = fs.readFileSync(new URL(%s), 'utf8'), a0 = src.indexOf('  const ARM = Object.freeze'), a2 = src.indexOf('\\n  }\\n', src.indexOf('  function underCuff(')) + 5;
-const {cuffOf, underCuff} = new Function('M', `${src.slice(a0, a2)}; return {cuffOf, underCuff};`)({THREE});
+const {cuffOf, underCuff} = new Function('M', 'flat', `${src.slice(a0, a2)}; return {cuffOf, underCuff};`)({THREE}, g => g.getAttribute('position'));
 const B = body(), W = watch(), v = viewer(B), arm = [[0.1, 1.3, 0], [0.35, 1.3, 0], [0.6, 1.3, 0]];
 B.root.add(W.root); v.bindToBase(W.root);
 // a sleeve down to `to` (metres past the wrist's joint), as the clothes are measured (viewer.js shellOf)

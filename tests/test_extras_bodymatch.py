@@ -317,7 +317,7 @@ class View(unittest.TestCase):
 import('data:text/javascript;base64,' + Buffer.from(src('wardrobe/viewer-npc.js')).toString('base64')).then(N => {
   const word = (face, body, own, npc) => N.skinWord({face, body, own}, npc), of = (C, w) => { const x = N.skinOf(C, w, {head: 'neck'}); return x === 'neck' ? x : x && N.TONES.indexOf(x); };
   const npc = {npc: 'a', skin: []}, whole = {npc: 'b', skin: ['lower', 'upper']}, me = {};
-  const cl = src('closet.js'), i = cl.indexOf('const bodyOf = '), pic = (id, s) => new Function('host', cl.slice(i, cl.indexOf('\\n', i)) + ' return bodyOf("lucia");')({base: {npcLook: () => ({id}), skinNow: () => s}});
+  const cl = src('closet.js'), i = cl.indexOf('const buildOf = '), pic = (id, s) => new Function('host', cl.slice(i, cl.indexOf('\\n', cl.indexOf('const bodyOf = '))) + ' return bodyOf("lucia");')({base: {npcLook: () => ({id}), skinNow: () => s}});
   console.log(JSON.stringify({
     light: N.TONES.map(c => c[0] * .2126 + c[1] * .7152 + c[2] * .0722),
     words: [word(4, 4, 3, true), word(4, 3, 3, true), word(null, 3, 3, true), word(null, 3, 3, false), word(4, 4, 3, false), word(4, 3, 3, false), word(null, 4, 3, false), word(4, null, 3, true), word(4, -1, 3, true), N.skinWord(null, true)],

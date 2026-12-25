@@ -162,18 +162,15 @@ class PreviewSwitch(unittest.TestCase):
         self.assertIn('    nw3Mount();', cut(APP, '  function renderMain() {', '\n  }\n'))
         self.assertIn('if (el.dataset.wdxPreview !== undefined) {', APP)
         self.assertIn('Try the new Wardrobe (preview)', APP)
-        # One shell hook mounts the new Wardrobe: only index.js. Since 1.64.0 (slideranim-164) the editor's Body sliders
-        # 3D preview also shares lane A's two pure animation leaves - the idle (viewer-idle.js) and the standing poses
-        # (viewer-stances.js), both THREE-injected, no DOM, Node-tested - so the preview breathes like the Wardrobe over
-        # the same viewer3d Viewer. Since 1.66.0 (npcclothesoe-166) the classic Outfit editor also lazily imports lane
-        # D's NPC-clothes catalogue (browse-other.js) to mount the same "NPC clothes" grid inside the classic picker;
-        # it is the same module the new Wardrobe uses, driven through a small adapter. Nothing else of the wardrobe is
-        # reached from app.js.
+        # One shell hook mounts the new Wardrobe: only index.js. Since 1.66.0 (npcclothesoe-166) the classic Outfit
+        # editor also lazily imports lane D's NPC-clothes catalogue (browse-other.js) to mount the same "NPC clothes"
+        # grid inside the classic picker; it is the same module the new Wardrobe uses, driven through a small adapter.
+        # Nothing else of the wardrobe is reached from app.js.
         self.assertEqual(APP.count("import('./wardrobe/index.js'"), 1, 'one shell hook (index.js)')
         self.assertEqual(APP.count("import('./wardrobe/browse-other.js'"), 1, 'one classic-editor hook (browse-other.js)')
         self.assertEqual(sorted(set(re.findall(r"import\('\./wardrobe/([\w.-]+?)'", APP))),
-                         ['browse-other.js', 'index.js', 'viewer-dress.js', 'viewer-idle.js', 'viewer-stances.js'],
-                         'app.js reaches the wardrobe through the shell hook, the classic NPC-clothes hook and the shared leaves (animation, plain clothes)')
+                         ['browse-other.js', 'index.js', 'viewer-dress.js'],      # EXTRAS: the Body sliders' 3D view is a stage of its own (../body-view.js)
+                         'app.js reaches the wardrobe through the shell hook, the classic NPC-clothes hook and the shared leaf (plain clothes)')
 
     def test_host_bridge_has_the_contract_members(self):
         body = cut(APP, '  function nw3Host() {', '\n  }\n')

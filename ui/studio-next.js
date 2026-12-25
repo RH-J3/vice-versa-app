@@ -3174,9 +3174,12 @@ function viewOf(name) {
   }
   if (per && (name === 'face' || name === 'portrait' || name === 'body' || !car)) {
     const h = per.size.y, at = per.root.position, f = V3(Math.sin(per.root.rotation.y), 0, Math.cos(per.root.rotation.y));
-    const [ty, d] = name === 'face' ? [h * 0.93, h * 0.42] : name === 'portrait' ? [h * 0.8, h * 0.95] : [h * 0.53, fit(per.size.x, h * 1.08)];
+    const [ty, d] = name === 'face' ? [h * 0.93, Math.max(h * 0.42, fit(0.23, 0))] : name === 'portrait' ? [h * 0.8, Math.max(h * 0.95, fit(0.46, 0))] : [h * 0.53, fit(per.size.x, h * 1.08)];
     const dir = f.clone().applyAxisAngle(V3(0, 1, 0), name === 'body' ? 0.3 : 0.22).setY(name === 'body' ? 0.1 : 0.03).normalize();
-    return {t: V3(at.x, ty, at.z), p: V3(at.x, ty, at.z).addScaledVector(dir, d)};
+    // (whoever stands at ease has their head beside the middle of the body: on a phone's narrow picture half the face was cut off)
+    const m = per.root.children[0], k = name === 'face' ? 1 : name === 'portrait' ? 0.6 : 0, head = k && m?.userData.snHead && V3(...m.userData.snHead).applyMatrix4(m.matrixWorld), to = V3(at.x, ty, at.z);
+    if (head) to.lerp(V3(head.x, name === 'face' ? head.y + 0.06 : ty, head.z), k);
+    return {t: to, p: to.clone().addScaledVector(dir, d)};
   }
   if (!car) return null;
   const s = car.size, extra = per ? 0.9 : 0, ty = s.y * 0.42;

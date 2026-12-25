@@ -81,8 +81,9 @@ function hairOf(who, sel = {}) {
   return {ids, dye};
 }
 const lookOf = who => hairOf(who);              // as it will be saved
-// EXTRAS: whose model the pictures show, and the skin on its body (app.js npcLook and skinNow)
-const bodyOf = who => { const id = host.base.npcLook?.(who)?.id || '', s = host.base.skinNow?.(who); return id + (s && (id || s.body !== (s.face ?? s.own)) ? ':' + s.body : ''); };
+// EXTRAS: whose model the pictures show, the skin on its body, and its build where that isn't the player's own (app.js npcLook, skinNow and bodyNow)
+const buildOf = b => { const p = Object.entries(b?.parts || {}).sort(); let h = 7; if (!b || (b.own && !p.length)) return ''; for (const c of JSON.stringify([b.own, b.whole, p])) h = (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0; return ',' + h.toString(36); };
+const bodyOf = who => { const id = host.base.npcLook?.(who)?.id || '', s = host.base.skinNow?.(who); return id + (s && (id || s.body !== (s.face ?? s.own)) ? ':' + s.body : '') + buildOf(host.base.bodyNow?.(who)); };
 const picKey = (who, ids) => { const p = lookOf(who); return [PIC_V, who, [...ids].sort().join('.'), p.ids.join('.'), p.dye.hair || '', p.dye.beard || '', bodyOf(who)].join('|'); };
 
 // ---- the 3D stage: one, in a small box behind the page while it makes pictures, or in the open screen

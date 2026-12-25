@@ -4637,8 +4637,8 @@ def slot_looks_now(slot):
     swap's and Character looks' "Lucia now: ..." line and its warning: {'written': read from the edited copy,
     'characters': {who: {'now', 'cacheMissing', 'problem', 'shape', 'shapeAny'}}} (charlooks.read's fields;
     'shape'/'shapeAny' added by shapesync-164 so the Body sliders panel reflects the save as last written; Extras: and
-    'mend', what lookmend.py can put right, and 'was', whose face is missing, when there is something, and 'skin' of
-    another person's face, bodymatch.py). Until 1.60.0 the line read the
+    'mend', what lookmend.py can put right, and 'was', whose face is missing, when there is something, 'skin' of
+    another person's face, bodymatch.py, and 'build', bodybuild.py). Until 1.60.0 the line read the
     save as downloaded, so after Save edits it still said "her own look" and players took the write as failed. Nothing
     is written. Cached per session, file, and the edited copy's size and time, so a new Save edits reads it again."""
     path, written = written_path(slot)
@@ -4656,7 +4656,8 @@ def slot_looks_now(slot):
                                                        'problem': c.get('problem'), 'shape': c.get('shape') or {},
                                                        'shapeAny': bool(c.get('shapeAny')),
                                                        **{k: c[k] for k in ('mend', 'was') if c.get(k)},      # Extras (lookmend.py)
-                                                       **({'skin': c['skin']} if (c.get('skin') or {}).get('face') is not None else {})}
+                                                       **({'skin': c['skin']} if (c.get('skin') or {}).get('face') is not None else {}),
+                                                       **({'build': c['build']} if c.get('build') is not None else {})}
                                                    for w, c in (r.get('characters') or {}).items()}}
     return cached(('looksnow', slot['file'], str(path), st.st_size, st.st_mtime_ns), build)
 
@@ -11232,6 +11233,12 @@ class H(BaseHTTPRequestHandler):
             try:
                 import npctattoos
                 return self._send(200, npctattoos.read())
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': self._why(e)})
+        if path == '/api/charlooks/npc-tattoos-all':  # EXTRAS: every tattoo no parlour sells, by place on the body (npctattoolist.py): no save read
+            try:
+                import npctattoolist
+                return self._send(200, npctattoolist.read())
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
         if path == '/api/charlooks/hash':             # 1.62.0 (anyhash-162): what a typed custom hash is (charlookshash.check): no save read

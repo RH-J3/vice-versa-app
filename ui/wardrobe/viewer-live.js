@@ -124,7 +124,7 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
   // ---- a frame of the view
   let glance = false;
   const was = new THREE.Matrix4(), LIVE = [1, 1, 0.8, 0.6, 0.45];
-  let seen = -1, hot = 0, movedAt = 0, slow = 0, sparse = false, fine = kind === 'hd', swap = 0;
+  let jump = false, seen = -1, hot = 0, movedAt = 0, slow = 0, sparse = false, fine = kind === 'hd', swap = 0;
   const before = (i, w, h) => { shared.sgRes.value.set(w, h); shared.sgTick.value = frac(i * GOLD); shared.sgTurn.value = frac(i * 0.7548776662); };
   // the part of the canvas inside the window: [left, right], 0 to 1, or null for all of it
   let part = null, askedAt = -1e9;
@@ -144,7 +144,8 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
     stage()?.ready?.(r, camera);                        // the room for this camera, and its lamps turned with it
     glance = gaze(camera, now);
     const turned = !camera.matrixWorld.elements.every((x, i) => Math.abs(x - was.elements[i]) < 1e-6);
-    if (turned) { was.copy(camera.matrixWorld); movedAt = now; }
+    if (turned) { was.copy(camera.matrixWorld); movedAt = now; if (jump) film.restart(); }
+    jump = false;
     if (fading || (v.changedAt !== seen && !turned)) hot = 3; else if (hot) hot--;
     seen = v.changedAt;
     const S = stage()?.film?.() || {}, ms = film.watch.ms, quick = ms > 0 && ms < want * 0.6, still = !turned && !posed && !hot && !glance, lv = film.plan(still), all = still && film.count >= 5;
@@ -158,6 +159,8 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
     return film.frame(scene, camera, {passes: quick && still && film.count < 24 ? 2 : 1, changed: hot > 0 || glance, segments: () => trail.step(v.base, film.uniforms), before, want, part: inWindow(now), ...S,
       first: () => lamps.frame([v.root], camera, see(camera, now), {budget, moved: posed || hot > 0})});
   }
+  // the camera stands somewhere else at once: nothing of the picture before it is taken along (a pale second outline)
+  const cut = () => { jump = true; };
   // whether another frame would still make the picture better
   const better = () => !film.done || lamps.waiting > 0 || glance;
 
@@ -213,7 +216,7 @@ export function createLive(THREE, v, {La, Fi, Cl, Co, H, L}, {phone = false, sha
     return {texture: kindly(() => mine.spill(S.exposure)), dispose: () => over(mine)};
   }
 
-  return {lamps, film, tiles, draw, better, picture, spill, kind, see, body: bodyTone.value,
+  return {lamps, film, tiles, draw, cut, better, picture, spill, kind, see, body: bodyTone.value,
     paint: (o, m, U, how) => coat.coat(o, m, U, {...how, redraw}),
     // the shaders of a model made ready before it is shown, as this view draws them. how: as paint
     async ready(obj, camera, scene, how = {}) {

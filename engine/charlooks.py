@@ -571,6 +571,12 @@ def BM():
     return bodymatch
 
 
+def BO():
+    """bodybuild (Extras: the build of a body in numbers, for the 3D view), the same way."""
+    import bodybuild
+    return bodybuild
+
+
 # The look the game gives each character, for 'own' (no copy kept): the role kits of the base look 3db5f65a that 21 of
 # the 27 game-written saves of research_scratch/player-model/saves.txt hold (Lucia: the same 17 face and 4 body kits in
 # all 21; Jason: the same 17 face and 2 body kits, hairstyle cce8414e and five colour kits in 21). Lucia's hairstyle in
@@ -3153,17 +3159,27 @@ def plan(t, who, choice, mine=None):
             if new != was:
                 out.append((slot, span, was, new))
             continue
-        if kind == 'preset' and 'body' in parts and _stranger(kits):     # the tattoos of someone no look here holds go
-            kits = [(k, st) for k, st in kits if not LK.mark(k)]         # with the rest of them (lookkits.py)
-        if kind == 'preset' and preset.get('kept'):    # PUT IT BACK ANYWAY: the copy's groups of this record, or its base
-            pp = {**preset, **by[slot]} if slot in by else preset
-            new = body_shape(who, reskin(who, kits, pp, parts if slot in by else [g for g in parts if preset[g]]), pick)
-        else:
-            new = body_shape(who, reskin(who, kits, preset, parts) if kind == 'preset' else kits, pick)
-        if kind == 'preset' and preset.get('hashes'):  # 1.62.0 (anyhash-162): the custom hashes of these parts come out
-            new = hashes_out(who, new, preset, parts)
-        if kind == 'preset' and preset.get('skins'):   # Extras (bodymatch.py): the skin of the body for this face
-            new = BM().put(who, new, preset, parts)
+
+        def picked(kits):
+            if kind == 'preset' and 'body' in parts and _stranger(kits):     # the tattoos of someone no look here holds go
+                kits = [(k, st) for k, st in kits if not LK.mark(k)]         # with the rest of them (lookkits.py)
+            if kind == 'preset' and preset.get('kept'):    # PUT IT BACK ANYWAY: the copy's groups of this record, or its base
+                pp = {**preset, **by[slot]} if slot in by else preset
+                new = body_shape(who, reskin(who, kits, pp, parts if slot in by else [g for g in parts if preset[g]]), pick)
+            else:
+                new = body_shape(who, reskin(who, kits, preset, parts) if kind == 'preset' else kits, pick)
+            if kind == 'preset' and preset.get('hashes'):  # 1.62.0 (anyhash-162): the custom hashes of these parts come out
+                new = hashes_out(who, new, preset, parts)
+            if kind == 'preset' and preset.get('skins'):   # Extras (bodymatch.py): the skin of the body for this face
+                new = BM().put(who, new, preset, parts)
+            return new
+        new = picked(kits)
+        # Extras: a look's body stands where the player's own did, after the hair in many a save, and a slider before the
+        # hair (body_shape). The same pick again took the slider for the body and moved the rest of it there, so a look
+        # with a slider on top was refused (apply's read-back). It goes there at once
+        if kind == 'preset' and pick:
+            again = picked(new)
+            new = again if again != new and picked(again) == again else new
         if new != was:
             out.append((slot, span, was, new))
     for slot, (span, was) in _slots(t, who).items() if gone else ():     # Extras: and what is left of the lost person in
@@ -3227,7 +3243,7 @@ def _short(p):
             'outfit': {'kits': ' '.join(k if s == BASE else '%s.%s' % (k, s) for k, s in kits), 'label': 'cbe62f7c',
                        'flag': 0, 'allowUnwritten': True} if kits else None,
             'left': sum(1 for k in p['outfit'] if k[1] not in OUTFIT_STATES),
-            'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p), **wears_entry(p), **BM().entry(p),
+            'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p), **wears_entry(p), **BM().entry(p), **BO().entry(p),
             **({'more': p['more']} if p.get('more') else {}), **pieces_entry(p), **look_note(p)}
 
 
@@ -3372,7 +3388,7 @@ def read(b, lazy=False):
                                     'kits': {g: len(p[g]) for g in GROUPS},
                                     'outfit': {'kits': kits, 'label': 'cbe62f7c', 'flag': 0, 'allowUnwritten': True} if kits else None,
                                     'left': [k for k in p['outfit'] if k[1] not in OUTFIT_STATES],
-                                    'npcOnly': npc_only(who, kits), **wears_entry(p), **BM().entry(p),
+                                    'npcOnly': npc_only(who, kits), **wears_entry(p), **BM().entry(p), **BO().entry(p),
                                     'confirmed': bool(p.get('confirmed')), 'tested': proven(p), 'note': p.get('note'),
                                     'parts': [g for g in PARTS if p.get(g)],
                                     'gen': bool(p.get('gen')), 'kind': p.get('kind') or 'cast',
@@ -3410,7 +3426,7 @@ def read(b, lazy=False):
                     if was:
                         c['was'] = was
                     c['shape'], c['lookTattoos'] = shape_now(who, lost), look_tattoos(who, lost)
-                    c['skin'] = BM().now(who, lost)
+                    c['skin'], c['build'] = BM().now(who, lost), BO().now(who, lost)
                     c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in lost for k, _ in kits)
                 else:
                     c['problem'] = 'no_look'
@@ -3431,6 +3447,7 @@ def read(b, lazy=False):
                 c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in recs if kits for k, _ in kits)
                 c['lookTattoos'] = look_tattoos(who, recs)
                 c['skin'] = BM().now(who, recs)    # Extras (bodymatch.py): the colour of the face and of the body
+                c['build'] = BO().now(who, recs)   # Extras (bodybuild.py): its build
                 c['now'] = now(who, recs) or ('unlisted' if unlisted(who, recs) else
                                               'own' if not any(_PRESET_KITS.get(k) and k not in C.OWN[who]
                                                                for _, _, kits in recs for k, _ in kits) else 'mixed')

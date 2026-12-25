@@ -14,9 +14,10 @@
 .vv-room .vm-tabs button:not([aria-current]) { background: rgb(20 16 25 / .62); }
 .vv-room .vm-cash { color: #fff; text-shadow: 0 0 1px #000, 0 2px 0 rgb(0 0 0 / .45); }
 /* the Light theme's green, yellow, red and accent words, made light enough for the night picture (whatever the colour vision set) */
-:root[data-theme="light"] :is(.vv-room, .wdx) { --room-ok: var(--sg-sign-green-text); --room-wait: var(--sg-sign-yellow-text); --room-bad: var(--sg-sign-red-text); }
+:root[data-theme="light"] :is(.vv-room, body:not(.vv-room) .wdx) { --room-ok: var(--sg-sign-green-text); --room-wait: var(--sg-sign-yellow-text); --room-bad: var(--sg-sign-red-text); }
+:root[data-theme="light"] .vv-room .vm-bar { --vm-shade: #221f2e; --vc-i0: rgb(34 31 46 / 0); --vc-i95: rgb(34 31 46 / .95); }   /* the bottom line, whose words are white here */
 :root[data-theme="light"] .vv-room :is(.vm-top, .vm-tabs, .vm-bar, .wdx), :root[data-theme="light"] .wdx-shell[data-wdx-full="true"] {
-  color-scheme: dark; --sg-text-accent: #ff93bc; --sg-flamingo: #ff93bc; --sg-text-projected: #fbd26b;
+  color-scheme: dark; --sg-text-accent: #ff93bc; --sg-flamingo: #ff93bc; --sg-text-projected: #fbd26b; --sg-tube-lucia: #cda4ff; --sg-tube-jason: #6fdfe0;
   --sg-sign-green-text: color-mix(in oklab, var(--room-ok) 34%, #fff); --sg-sign-yellow-text: color-mix(in oklab, var(--room-wait) 34%, #fff6c9); --sg-sign-red-text: color-mix(in oklab, var(--room-bad) 40%, #fff);
 }
 

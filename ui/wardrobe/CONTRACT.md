@@ -345,12 +345,18 @@ places: the dock at the side of the dressing room (desktop and compact with `.vv
 (`data-wdx-strip="true"`), and elsewhere builder's own strip with the new buttons in its details. `[data-wdx-wn]` buttons: colour, step, put-back, undo, restore, roll (`data-wdx-mood`), rolls,
 tab, body. A surprise the engine refuses a piece of is put right within its own undo step (`store.amend`).
 "Body shape" shows the page's own Body sliders card (`host.bodyShape(who)` -> `{html, on}` or null) with its own handlers
-and edits, and lays the amounts on the editor's body (`host.bodyPose(viewer, who, signal, redraw)` -> a function that
-answers a pose for `Viewer.setPose`): nothing is written here.
+and edits, and shows its amounts on the editor's body (`host.bodyLive(who)` -> a body for the viewer's `tryBody`):
+nothing is written here.
+Whoever stands on the stage has their own build: `host.bodyNow(who)` -> `{own, whole: ['Weight' or 'Muscle', amount],
+parts: {a slider's name: its amount}}` (engine/bodybuild.py; `own`: the player's own build; null: the file's body as it
+is). **viewer-body.js** (no DOM, no three.js) makes a pose for `Viewer.setPose` of it: `amounts`, `wordOf`, `filesOf`,
+`poseOf`. Viewer `tryBody(body)` shows another one until it is given null; `readyBody()` looks what is worn over before
+the first slider moves.
 What is worn is laid over the shaped body by **worn-wrap.js** (a dynamic import; no DOM, three.js as an argument):
-`createWrap(THREE, view)` -> `{lay(pose), clear(), ms}`. A garment seldom hangs on the bones the sliders move, so
-each of its points goes where the ten skin points nearest to it go (`nearSkin`, `moves`, `laid`); on a smaller body it
-hangs looser. It swaps the `position` attribute of a garment's geometry and puts the file's own back with `clear()`.
+`createWrap(THREE, view)` -> `{lay(pose, word), prepare(root, yieldFn), room(), way(points), clear(), ms}`. A garment
+seldom hangs on the bones that shape a body, so each of its points goes where the ten skin points nearest to it go
+(`nearSkin`, `moves`, `laid`); on a smaller body it hangs looser. It swaps the `position` and `normal` attributes of a
+geometry and puts the file's own back with `clear()`. Skin that would still come out isn't drawn (`covers`, `comesOut`).
 `sane(pose, rest)` keeps the pose that is shown (never what is written) within what a body can be.
 
 ### looks.js (lane F)
@@ -620,7 +626,7 @@ breaks a caller.
   "host": ["contract", "version", "demo", "file", "who", "api", "T", "esc", "lang", "experimental", "platform", "models3d", "loadModels3d",
            "viewerModule", "quality", "setQuality", "guard", "toast", "outfitEditor", "editorDraft", "stageSlot", "lastCheck", "outfitSlots", "lost",
            "charLooks", "useCharLook", "goTo", "close", "npcLook", "pickModel", "wearNow", "wornNow", "skinNow", "matchSkin",
-           "bodyShape", "bodyPose", "takeEdit"],
+           "bodyShape", "bodyLive", "bodyNow", "takeEdit"],
   "strings": ["Try the new Wardrobe (preview)",
               "An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.",
               "The new Wardrobe couldn’t load. Turn the preview off to use the Outfit editor.",
@@ -811,7 +817,8 @@ breaks a caller.
   `store.amend(next, {who})` (the last step put right without a step of its own; false with nothing to undo or something to
   redo), `looks.randomise({mood})` ('calm': quiet colours that go together, few extras; 'wild': any colour, more extras;
   'colours': the same clothes in other colours; every mood keeps the locked pieces and takes only what the save takes),
-  host `bodyShape(who)` and `bodyPose(viewer, who, signal, redraw)`; worn-wrap.js, the clothes over the shaped body.
+  host `bodyShape(who)`, `bodyLive(who)` and `bodyNow(who)`; viewer `tryBody(body)` and `readyBody()`; viewer-body.js, the
+  build of a body; worn-wrap.js, the clothes over it.
 - Contract 1, Extras (additions only): viewer-face.js (a private part of viewer.js): people of the game whom no 3D file has
   stand on the body, eyes and mouth of someone alike (`ui/wardrobe/npc-more.json`, a row's 6th part), with their own skin and head shape
   put on at run time. Viewer `stats().asked`: the look asked for (`model`: the one drawn, '' for the player's own). For a look

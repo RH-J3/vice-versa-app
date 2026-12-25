@@ -259,7 +259,7 @@ export function create(root, host) {
     const m = await import('./wardrobe/viewer.js' + host.ver);
     const bus = {on: () => () => {}, emit(n, d) { if (n === 'error') console.error('Fursuit 3D:', d); }};
     host.css('viewer.css');
-    return m.create({bus, host: {...host.models, npcLook: () => null}, t: (s, ...a) => T(s).replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m), css: host.css, prefs: {get: (k, d) => (k === 'armsOut' ? false : d), set() {}}, paint,
+    return m.create({bus, host: {...host.models, npcLook: () => null, skinNow: () => null, bodyNow: () => null}, t: (s, ...a) => T(s).replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m), css: host.css, prefs: {get: (k, d) => (k === 'armsOut' ? false : d), set() {}}, paint,
         // the three-colour head is the Mascot's model in another texture
         data: {item: id => { const g = host.models.models3d()?.manifest?.items?.jason?.[id === CHASE ? id : KIT[partAt[id]]];
           return g && partAt[id] ? {part: g.slot || '', m3d: {web: g.src?.web || null, hd: g.src?.hd || null, hdp: g.src?.hdp || null, tint: null, layer: g.layer || '', hides: g.hides || []}} : null; }}});

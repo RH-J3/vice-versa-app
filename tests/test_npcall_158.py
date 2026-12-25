@@ -291,7 +291,7 @@ class Api(unittest.TestCase):
         # (the confirmed looks too, so the opt-in box is offered), a few hundred bytes more; budget raised to match.
         # 1.65.0 (cachecover): every look now carries a compact 'coverage' summary ({'full', 'parts'}, coverage_brief),
         # a few KB over the hand-made looks here; budget raised to match.
-        self.assertLess(len(json.dumps(lazy)), 52_000)      # 1.69.0: with the outfits of the looks sent here (npcoutfits)
+        self.assertLess(len(json.dumps(lazy)), 62_000)      # 1.69.0: with the outfits of the looks sent here (npcoutfits); EXTRAS: and their builds (bodybuild.py), 8 KB
         g = L.generated()
         for w in L.WHO:
             self.assertEqual([p for p in full['presets'][w] if p.get('gen')], g[w])
@@ -299,6 +299,7 @@ class Api(unittest.TestCase):
         self.assertEqual(set(x), {'id', 'name', 'model', 'src', 'gen', 'kind', 'faceOnly', 'tested', 'kits', 'parts', 'outfit', 'left',
                                   'npcOnly',                     # 1.60.0 (npcslot): pieces only NPCs can wear, a count
                                   'tone', 'bodyTone',            # EXTRAS (bodymatch.py): the skin of its face and of its body
+                                  'build',                       # EXTRAS (bodybuild.py): the build of its body, for the 3D view
                                   'wears',                       # 1.69.0 (npcoutfits): the clothes made for it
                                   'skinUnsure',                  # 1.60.0 (npcskin): its skin may not match (Ali's has skin kits)
                                   'ownSkin',                     # 1.63.0 (lucskintoggle): the Keep own skin box is offered

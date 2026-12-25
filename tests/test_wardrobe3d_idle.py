@@ -236,7 +236,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("idleTick(now, cam.active || tween || (damped && !cam.turntable))", v)
         # off with reduced motion, Arms out, Quick mode, a whole look, Photo mode
         wanted = v[v.index('function idleWanted('):v.index('function idleFps(')]
-        for k in ('calm()', 'armsOut', 'paused', 'lk', "ui?.photo", 'idle.holds === 0'):
+        for k in ('calm()', 'armsOut', 'paused', 'lk', "ui?.photo", 'idle.holds === 0', "!live && view?.quality === 'simple'"):
             self.assertIn(k, wanted)
         self.assertIn("matchMedia('(prefers-reduced-motion: reduce)')", v)
         # the still pose for photos and pictures

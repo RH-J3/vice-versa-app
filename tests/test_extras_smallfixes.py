@@ -1,6 +1,7 @@
 # Extras layer of this unofficial version (not in official Save Garage). GNU GPL v3, as the rest of Save Garage.
 """A garment's picture that is a key and not a colour (ui/wardrobe/viewer-look.js unkey): only its light and dark are kept."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -300,3 +301,25 @@ def test_the_name_of_the_look_has_a_line_of_its_own():
     page = (UI / 'wardrobe' / 'index.js').read_text('utf-8')
     bar = page[page.index('<header class="wdx-bar"'):page.index('</header>')]
     assert bar.index('class="wdx-who"') < bar.index('class="wdx-npc-tag"') < bar.index('class="wdx-bar-end"')
+
+
+def test_the_room_is_a_night_in_the_light_theme_too():
+    """There Back, Find and Menu were white on white, and the words about what is safe had lost their color."""
+    css, theme = (UI / 'extras-wardrobe.css').read_text('utf-8'), (UI / 'extras-vc.css').read_text('utf-8') + (UI / 'extras-theme.css').read_text('utf-8')
+    night = {k: re.search(rf'--sg-{k}: (#[0-9a-f]{{6}})', theme).group(1) for k in ('night-900', 'orchid', 'lagoon')}
+    bar = css[css.index(':root[data-theme="light"] .vv-room .vm-bar {'):].split('}')[0]
+    rgb = ' '.join(str(int(night['night-900'][i:i + 2], 16)) for i in (1, 3, 5))
+    assert f"--vm-shade: {night['night-900']};" in bar and f'--vc-i0: rgb({rgb} / 0);' in bar and f'--vc-i95: rgb({rgb} / .95);' in bar
+    light = css[css.index(':root[data-theme="light"] .vv-room :is(.vm-top, .vm-tabs, .vm-bar, .wdx)'):].split('}')[0]
+    assert f"--sg-tube-lucia: {night['orchid']}; --sg-tube-jason: {night['lagoon']};" in light
+    # --room-ok comes from the green that the block above changes: set on one and the same element, both would be empty
+    first = next(x for x in css.split('\n') if '--room-ok: var(--sg-sign-green-text)' in x)
+    assert first.startswith(':root[data-theme="light"] :is(.vv-room, body:not(.vv-room) .wdx) {')
+
+
+def test_words_on_the_page_itself_follow_the_light_theme():
+    """The list beside Lucia's hair was white on white there, and "Surprise me" white on pink."""
+    hair, outfits = (UI / 'closet.css').read_text('utf-8'), (UI / 'extras-outfits.css').read_text('utf-8')
+    assert ':root[data-theme="light"] .clo-hrows{--clo-dim:var(--sg-text-2);color:var(--sg-text-1)}' in hair
+    luck = outfits[outfits.index('.wv .wv-luck {'):].split('}')[0]
+    assert 'background: var(--sg-coral, #ff94c4); color: var(--vv-pop-ink, #221f2e);' in luck
