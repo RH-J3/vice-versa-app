@@ -103,7 +103,8 @@ export function withMore(index, doc, base) {
       if (!face || !fur || !cut) continue;
       const shop = CUT.test(x[1]), whole = x[1] === x[2];
       // (4: the hair painted on that face is of another cut; 8: the hair has a bare place to fill)
-      const full = {...(x[3] & 8 ? {full: true} : {}), ...(x[3] & 16 ? {wild: true} : {})};
+      // (x[4]: what is done to that haircut to make it more like their own: viewer-recut.js)
+      const full = {...(x[3] & 8 ? {full: true} : {}), ...(x[3] & 16 ? {wild: true} : {}), ...(x[4] ? {turn: x[4]} : {})};
       all[id] = {...face, id, ...(x[3] & 4 ? {paint: true} : {}), hair: null, hairs: whole ? [{slot: 'base-hair', src: had[x[1]].hair, only: null, ...full, ...onto(x[1], x[0])}]
         : [{slot: shop ? 'base-cut' : 'base-hair', src: {web: cut, hd: shop ? {...cut, url: new URL(`hd/${x[1]}`, base).href} : null}, only: shop ? null : ['hair'], ...full, ...onto(x[1], x[0])}, {slot: 'base-face', src: {web: fur, hd: null}, only: FUR, ...onto(x[2], x[0])}]};
     }
