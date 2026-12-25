@@ -136,9 +136,11 @@ export function create(ctx = {}) {
   // rim, so its masks don't count for the body (what lies under it is found by coverAll)
   const CORSET = 'f272ee21';                     // the layer the corsets are on
   const hidesOf = m => { const h = m.hides || []; return m.layer === CORSET && C?.layers ? h.filter(x => !Object.values(C.layers).includes(x?.[0])) : h; };
+  // EXTRAS: the list's own file for Lucia's cat-eye lashes holds a bush of hair that stands over her head: her open ones stand in
+  const STAND_IN = {da4d2c04: '6fc9c623'};
   // an Item's 3D entry (data.js), else the page's parsed manifest entry
   function itemOf(id) {
-    const it = ctx.data?.item?.(id, who), g = chars()?.items?.[who]?.[id];
+    const file = STAND_IN[id] || id, it = ctx.data?.item?.(file, who), g = chars()?.items?.[who]?.[file];
     if (it?.m3d) return {id, part: it.part || g?.slot || '', slot: it.slot || null, m3d: {...it.m3d, hdp: it.m3d.hdp || g?.src?.hdp || null, rgb: it.m3d.rgb || g?.rgb || null, lent: g?.lent || null}, name: it.name};
     return g ? {id, part: g.slot || '', slot: null, m3d: {web: g.src?.web || null, hd: g.src?.hd || null, hdp: g.src?.hdp || null, tint: g.tint ?? null, rgb: g.rgb ?? null,
       layer: g.layer || '', hides: g.hides || [], hair: !!g.hair, lent: g.lent || null}, name: null} : null;
@@ -2363,10 +2365,20 @@ export function create(ctx = {}) {
 
   // ---- selection and visibility
   function setRim(U, rgb) { if (U) U.sgRim.value.setRGB(...(rgb || [0, 0, 0])); }
+  // EXTRAS: the rim says which piece is meant for a moment, then the clothes look as they are
+  let rimT = 0;
+  function dimRim(k) {
+    const on = k > 0.05;
+    for (const s of slots.values()) if (s.id === lit) setRim(s.uniforms, on ? ACCENT.map(x => x * k) : null);
+    if (on) rimT = setTimeout(dimRim, 60, k * 0.6); else lit = null;
+    view?.render();
+  }
   function highlight(id) {
     const next = id && [...slots.values()].some(s => s.id === id) ? id : null;
+    clearTimeout(rimT);
     for (const s of slots.values()) setRim(s.uniforms, s.id === next ? ACCENT : null);
     lit = next;
+    if (next) rimT = setTimeout(dimRim, 1500, 0.7);
     view?.render();
     return !!next;
   }
@@ -2805,7 +2817,7 @@ export function create(ctx = {}) {
   function redraw() { still.go = false; view?.render(); }
 
   function dispose() {
-    disposed = true;
+    disposed = true; clearTimeout(rimT);
     for (const f of offs.splice(0)) { try { f(); } catch { /* gone */ } }
     teardown();
     queue?.dispose(); queue = null;

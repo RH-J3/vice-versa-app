@@ -316,6 +316,22 @@
     if (over > 1) el.style.fontSize = Math.max(least, parseFloat(getComputedStyle(el).fontSize) / over * .98).toFixed(1) + 'px';
     sizes.set(el, key);
   }
+  // on a phone a long name, or the sign beside the way back, may need the room of the words before the sums: those go, the sums stay.
+  // A sign too long for that too is only its mark there (the page says it in full)
+  let headKey = '', tight = '';
+  function fitHead() {
+    const t = $('.vm-t', ui.ti), risk = $('.risk', ui.ti), top = ui.ti.parentElement, root = document.documentElement;
+    const at = [innerWidth, root.lang, root.dataset.textSize, document.fonts?.status].join('|'), key = [at, ui.ti.textContent, ui.cash.textContent.length].join('|');
+    if (!t?.clientWidth || (key === headKey && sizes.has(t))) return;
+    headKey = key;
+    const long = () => !!risk && risk.scrollWidth > risk.clientWidth + 1;
+    const set = on => { top.classList.toggle('is-tight', on); sizes.delete(t); fit(t, 17); };
+    risk?.classList.remove('is-sign');
+    set(NARROW.matches && tight === at);
+    const name = t.scrollWidth > t.clientWidth + 1;
+    if (NARROW.matches && tight !== at && (name || long())) { set(true); if (name || !long()) tight = at; else set(false); }
+    if (NARROW.matches && long()) risk.classList.add('is-sign');
+  }
   function draw() {
     const h = H(), {esc, ic, nf, S} = h, tab = tabNow(), g = groups().find(x => x.tabs.includes(tab)) || groups()[0], own = subs(tab), s = h.slotOf(S.slot);
     // the name, and the way back
@@ -325,7 +341,7 @@
     put(ui.ti, `<button type="button" class="vm-crumb" data-vm="back">${ic('chevron-right')}<span>${esc(title === tr(g.name) ? tr('Home') : tr(g.name))}</span></button><p class="vm-t" style="--n: ${wide(title)}">${esc(title)}</p>${risk}`);
     const d = h.draftOf(s.file), it = k => (s.items || []).find(x => x.kind === k), val = x => { const e = d.money[`${x.inv}:${x.idx}`]; return e ? e.newValue : x.value; };
     put(ui.cash, [['bank', 'Bank'], ['savings', 'Savings']].map(([k, n]) => [it(k), n]).filter(x => x[0]).map(([x, n]) => `<div><small>${esc(tr(n))}</small> <b data-no-i18n>$${nf.format(val(x))}</b></div>`).join(''));
-    fit($('.vm-t', ui.ti), 17);
+    fitHead();
     // the slanted tabs: a section's own, else the sections of this group
     const tabs = own.length ? own.map((b, n) => `<button type="button" data-vm="sub" data-n="${n}"${b === here ? ' aria-current="true"' : ''}><span>${esc(words($('.ga-tab-lbl', b) || b))}</span></button>`)
       : g.tabs.length > 1 ? g.tabs.map(t => `<button type="button" data-act="tab" data-tab="${esc(t)}"${t === tab ? ' aria-current="page"' : ''}><span>${esc(nameOf(t))}</span><span class="tag" data-count="${esc(t)}"></span></button>`) : [];

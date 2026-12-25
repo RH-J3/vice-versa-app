@@ -45,3 +45,60 @@ def test_the_outfit_wall_stays_off_the_barbers_page():
     c = (UI / 'closet.js').read_text('utf-8')
     calls = [ln.strip() for ln in c.splitlines() if ' wall();' in ln and not ln.startswith('function')]
     assert len(calls) == 3 and all("kind === 'outfits'" in ln for ln in calls), calls
+
+
+def test_the_cat_eye_lashes_are_lashes():
+    """The public file of that pair holds a bush of hair over her head: another pair of hers is drawn for it."""
+    v = (UI / 'wardrobe' / 'viewer.js').read_text('utf-8')
+    assert "const STAND_IN = {da4d2c04: '6fc9c623'};" in v
+    body = v[v.index('  function itemOf(id) {'):][:900]
+    assert 'const file = STAND_IN[id] || id, it = ctx.data?.item?.(file, who), g = chars()?.items?.[who]?.[file];' in body
+    assert body.count('{id, part:') == 2, 'the piece keeps its own number'
+
+
+def test_a_long_name_takes_the_room_of_the_words_before_the_sums():
+    """On a phone the page's name ran into the savings in some languages: the words go, the sums and what is read out stay."""
+    css = (UI / 'extras-shell.css').read_text('utf-8')
+    rule = css[css.index('.is-tight .vm-cash small {'):].split('}')[0]
+    assert 'clip-path: inset(50%)' in rule and 'display' not in rule
+    nav = (UI / 'extras-nav.js').read_text('utf-8')
+    assert "top.classList.toggle('is-tight', on)" in nav and nav.count('fitHead();') == 1
+
+
+def test_the_rim_of_a_picked_piece_goes_again():
+    v = (UI / 'wardrobe' / 'viewer.js').read_text('utf-8')
+    body = v[v.index('  function highlight(id) {'):][:500]
+    assert 'clearTimeout(rimT);' in body and 'if (next) rimT = setTimeout(dimRim, 1500, 0.7);' in body
+    assert 'disposed = true; clearTimeout(rimT);' in v
+
+
+def test_photos_carry_this_apps_name():
+    assert ".replace(/^save-garage/, 'vice-versa')" in (UI / 'wardrobe' / 'lighting.js').read_text('utf-8')
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs node')
+def test_a_random_look_has_a_top_under_every_jacket():
+    import test_wardrobe3d_looks as looks
+    looks.Looks.setUpClass()
+    try:
+        out = looks.Looks('test_randomise').run_js('''
+let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+for (const who of ['lucia', 'jason']) {
+  // every third top is made a jacket: some on a layer of their own, some on the tops' own
+  F.items[who].filter(x => x.cat === 'tops').forEach((x, i) => { x.part = i % 3 ? 'top' : 'outer'; if (i % 6 === 3) x.slot = 'f0f0f0f0'; });
+  for (const mood of ['calm', 'wild', '']) {
+    const a = make({who}), r = out[who + mood] = {rolls: 0, jackets: 0, bare: 0, clash: 0};
+    for (let i = 0; i < 80; i++) {
+      if (!a.looks.randomise(mood ? {random: rnd, mood} : {random: rnd})) continue;
+      const on = a.store.outfit(who).pieces.map(p => a.data.item(p.id, who)), slots = on.map(x => x.slot).filter(Boolean);
+      r.rolls++; const j = on.some(x => x.part === 'outer');
+      r.jackets += j; r.bare += j && !on.some(x => x.part === 'top'); r.clash += new Set(slots).size !== slots.length;
+    }
+  }
+}
+''')
+    finally:
+        looks.Looks.tearDownClass()
+    for name, r in out.items():
+        assert r['rolls'] > 60 and r['bare'] == 0 and r['clash'] == 0, (name, r)
+        assert (r['jackets'] > 0) == name.endswith(('calm', 'wild')), (name, r)

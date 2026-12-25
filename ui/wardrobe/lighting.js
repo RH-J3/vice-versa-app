@@ -700,7 +700,7 @@ export function create(ctx = {}) {
   function download(url) {
     const a = document.createElement('a');
     const who = store?.get?.().who || ctx.host?.who?.() || 'lucia';
-    a.href = url; a.download = photoMod.fileName(who, P.aspect, new Date());
+    a.href = url; a.download = photoMod.fileName(who, P.aspect, new Date()).replace(/^save-garage/, 'vice-versa');      // EXTRAS
     document.body.append(a); a.click(); a.remove();
   }
   async function copyLast() {

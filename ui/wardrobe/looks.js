@@ -408,8 +408,8 @@ export function create(ctx = {}) {
     // never gave this character); experimental ones only when asked, else when nothing calmer is left
     const st = id => { try { return ctx.builder?.status?.(id, w) || 'unknown'; } catch { return 'unknown'; } };
     if (mood === 'colours') return recolour(w, o, rnd, st);
-    const choose = (g, family) => {
-      let c = groups[g].filter(it => (!owned || it.owned === true) && (exp || tierOf(it) < 2) && !(it.slot && taken.has(it.slot)) && st(it.id) !== 'refused');
+    const choose = (g, family, fits = () => true) => {
+      let c = groups[g].filter(it => fits(it) && (!owned || it.owned === true) && (exp || tierOf(it) < 2) && !(it.slot && taken.has(it.slot)) && st(it.id) !== 'refused');
       // pieces the save is known to take first (safe, or added to the wardrobe), then the rest
       const sure = c.filter(it => ['safe', 'added'].includes(st(it.id)));
       if (sure.length || (mood && ODDS[g] !== undefined)) c = sure;          // EXTRAS: a mood goes without an extra rather than take one nobody knows
@@ -437,8 +437,13 @@ export function create(ctx = {}) {
     for (const g of ROLL_KEYS) {
       if (!roll.has(g)) continue;
       if (all && ODDS[g] !== undefined && rnd() >= ODDS[g] * (MOOD_ODDS[mood] || 1)) continue;    // this time without one
-      const it = choose(g, family);
+      let it = choose(g, family);
       if (!it) continue;
+      // EXTRAS: a jacket or a vest goes over a top, never on bare skin: a mood takes both, a plain roll the top alone
+      if (g === 'tops' && it.part === 'outer') {
+        const top = mood && choose(g, family, x => x.part !== 'outer' && !(it.slot && x.slot === it.slot));
+        if (top) { picked.push(piece(top.id)); if (top.slot) taken.add(top.slot); } else it = choose(g, family, x => x.part !== 'outer') || it;
+      }
       picked.push(piece(it.id));
       if (it.slot) taken.add(it.slot);
     }

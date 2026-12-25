@@ -9,7 +9,7 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const PIC = {w: 620, h: 1140};                  // a wall picture, in pixels
 const HERO = {w: 1120, h: 1050};                // the hair card's picture
-const PIC_V = 8;                                // raised when the pictures should be made again
+const PIC_V = 9;                                // raised when the pictures should be made again
 const KEEP = 80;                                // pictures kept
 const HEIGHTS = [1.62, 1.84, 1.84, 1.62, 1.5, 1.6];   // the cards' heights, as a share of their width
 
