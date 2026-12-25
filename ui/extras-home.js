@@ -64,9 +64,23 @@
     return {img: 'art/scenes/workshop.webp', at: '55% 50%', more: line(esc(T('Only in Vice Versa')))};
   }
 
+  // a name is as big as its place allows. How wide it is depends on its letters (one of Japanese is as wide as two of ours), so it is
+  // measured once it is there, and again when its font has come
+  let soon = 0;
+  const fit = () => {
+    soon = 0;
+    for (const n of document.querySelectorAll('.vh2-n')) {
+      const w = n.offsetWidth / parseFloat(getComputedStyle(n).fontSize);
+      if (w) n.style.setProperty('--n', Math.max(6, w / .52).toFixed(2));
+    }
+  };
+  const fitSoon = () => { soon ||= requestAnimationFrame(fit); };
+  document.fonts?.addEventListener?.('loadingdone', fitSoon);
+
   let last = 'crew';      // the panel that is open; the one touched last stays open
   function panel(s) {
     const h = H(), {esc, T} = h, Sh = window.SGShell, W = h.S.world[s.file];
+    fitSoon();
     return `<ul class="vh2" role="list">${Sh.groups().map(g => {
       const f = face(g.id, s), many = g.tabs.length > 1;
       return `<li class="vh2-p is-${g.id}${g.id === last ? ' is-open' : ''}" data-g="${g.id}">
