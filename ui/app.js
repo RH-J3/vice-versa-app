@@ -7451,6 +7451,8 @@
       // make the view again (false: it was Simple already)
       lost: q => (Q3?.peopleDown ? Q3.peopleDown(q === 'hdp' ? 'hd' : q) : m3dLost(q).again),
       outfitEditor: async (force = false) => { const f = file(); if (!f) return null; await oeLoad(f, force); return OE.data[f] || null; },
+      // EXTRAS (closet.js): the outfit wall's picture of these clothes, '' when this browser has none
+      outfitPicture: async (who, ids) => { const m = CLO.mod || await import('./closet.js' + m3dVer()); return m.pictureOf(who, ids, closetHost()); },
       editorDraft: who => { const f = file(); return f ? JSON.parse(JSON.stringify(draftOf(f).outfitEditor?.[who] || {slots: {}})) : {slots: {}}; },
       // opts: the character's two switches as the Outfit editor has them (outfiteditor.py allowUntested, acknowledgeUnverified),
       // set in the draft before the slot, so the check and Save edits see them; left as they are when not given
@@ -21025,6 +21027,7 @@
   // EXTRAS: the 3D files one part is made of (its own car's, or the car a shop rim is borrowed from) and their bytes, for
   // the pictures on the tiles of the car editor (ui/extras-studio.js bridge.partFiles)
   globalThis.SGExtrasPartFiles = {
+    everyCar: () => mmHqIndex(),          // the list of every vehicle's parts is on this computer: the search looks through all of them
     of(model, slot, part) {
       const v = pmGarage()[model], G = G3D_MOD_SYNC;
       if (!v || !G) return null;
@@ -23230,9 +23233,29 @@
     for (const x of t) { x.of = per.get(x.ci); x.k = (at.get(x.ci) || 0) + 1; at.set(x.ci, x.k); }
     return g.t = t;
   }
+  // EXTRAS (Vice Versa only): the list of every vehicle's parts comes with the big pack of car files. Without it the words
+  // are looked for in this car's own lists, by the name of the list and of what is in it: a row for each, and it opens the list
+  function stSearchBack() { if (ST.gIn) { Object.assign(ST, ST.gIn, {slot: '', ch: 0}); ST.gIn = null; } }
+  function stSearchOwn(s, car, CH) {
+    const toks = pmNorm(ST.gq).split(' ').filter(Boolean), has = t => { const n = pmNorm(t); return toks.every(k => n.includes(k)); }, info = stInfoHq(s, car), secs = new Map(), best = new Map();
+    const lists = CH ? CH.cats.filter(x => !x.hid).map(x => ({sec: x.sec, label: x.label, now: x.name(x.cur), ch: x.changed, names: x.opts.map(x.name), open: `data-act="st-chopen" data-cat="${x.id}"`}))
+      : info.slots.map(sl => { const on = info.cur(sl); return {sec: stCatOfHq(stSlotGroupHq(sl)), label: T(geSlotLabel(sl)), now: info.name(sl, on), ch: info.changed(sl),
+        names: geOptions(s.file, sl, on).map(o => o.name || mmHqLabel(car.model, o.p) || ''), open: `data-act="st-open" data-slot="${esc(sl.slot)}"`}; });
+    for (const x of lists) {
+      const hits = x.names.filter(n => n && (has(n) || has(`${x.label} ${n}`)));
+      if (!has(x.label) && !hits.length) continue;
+      best.set(x.sec, Math.min(best.get(x.sec) ?? 9, pmNorm(x.label) === toks.join(' ') ? 0 : has(x.label) ? 1 : 2));       // the section that holds what was asked for comes first
+      const said = has(x.label) ? x.now : hits[0] + (hits.length > 1 ? ` +${nf.format(hits.length - 1)}` : '');
+      (secs.get(x.sec) || secs.set(x.sec, []).get(x.sec)).push(`<button type="button" class="st-row${x.ch ? ' is-changed' : ''}" ${x.open} data-sec="${x.sec}"><span class="st-row-n" data-no-i18n>${esc(x.label)}</span><span class="st-row-v" data-no-i18n>${esc(said)}</span>${ic('chevron-right')}</button>`);
+    }
+    const rows = ST_CATS_HQ.filter(([k]) => secs.has(k)).sort((a, b) => best.get(a[0]) - best.get(b[0])).map(([k, label]) => `<h4 class="st-gh">${esc(T(label))}</h4>${secs.get(k).join('')}`).join('');
+    return `<div class="st-ph"><button type="button" class="st-back" data-act="st-gclose" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T('Search: this car'))}</h3></div>
+      <div class="st-list" aria-label="${esc(T('Parts found'))}">${rows || `<p class="st-note">${esc(T('No part matches.'))}</p>`}</div>`;
+  }
   function stSearch(s, car, hq, CH, X) {
     const head = n => `<div class="st-ph"><button type="button" class="st-back" data-act="st-gclose" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T(ST.gOwn && STS.cars?.includes(car.model) ? 'Search: this car' : 'Search: every vehicle'))}</h3>${n == null ? '' : `<span class="st-ph-n">${nf.format(n)}</span>`}</div>`;
-    if (!stsLoad()) return `${head()}<div class="st-list st-wide"><p class="st-note">${esc(T(STS.state === 'none' ? 'The list of every vehicle’s parts isn’t on this PC yet. Import 3D models, at the top, makes it from the high-quality car files.' : 'Loading the part names…'))}</p></div>`;
+    if (!stsLoad() && STS.state === 'none') return stSearchOwn(s, car, CH);   // EXTRAS (Vice Versa only)
+    if (STS.state !== 'ok') return `${head()}<div class="st-list st-wide"><p class="st-note">${esc(T(STS.state === 'none' ? 'The list of every vehicle’s parts isn’t on this PC yet. Import 3D models, at the top, makes it from the high-quality car files.' : 'Loading the part names…'))}</p></div>`;
     const res = stsFind(pmNorm(ST.gq), ST.gNo3d), cur = STS.cars.indexOf(car.model), mine = cur >= 0 ? stsMine(cur) : new Set();
     const can = !!CH, hex = w => (w >>> 0).toString(16).padStart(8, '0');
     const nm = STS.nm ||= STS.cars.map(h => stCarNameHq(X, h));
@@ -23344,7 +23367,7 @@
         <span class="st-row-n" data-no-i18n>${esc(chShort(x))}${x.changed ? '<span class="st-mark" aria-label="Changed"></span>' : ''}${x.draws ? '' : `<small class="st-no3d">${esc(T('not shown in 3D'))}</small>`}</span>
         <span class="st-row-v" data-no-i18n>${dot(x.cur != null && x.sw(x.cur))}${esc(x.name(x.cur))}</span>${ic('chevron-right')}</button>`;
     // EXPCODES' FORK: SEARCH EVERY VEHICLE
-    if (ST.g) panel = stSearch(s, car, hq, CH, X);
+    if (ST.g && !ST.gIn) panel = stSearch(s, car, hq, CH, X);   // EXTRAS (Vice Versa only): gIn
     else if (ST.all) panel = stAllCarsHq(X);                        // EXPCODES' FORK: every vehicle of the game
     else if (ST.cat === 'view') panel = stViewPanel();               // EXPCODES' FORK: 3D VIEWER SETTINGS
     else if (ST.cat === 'discover') panel = stDiscover(s, car, hq, CH, X);   // EXPCODES' FORK: FAVOURITES AND RANDOMIZER
@@ -24949,8 +24972,12 @@
     const a = b.dataset.act, s = slotOf(S.slot);
     if (!s) return;
     const keepY = () => { const l = main.querySelector('.st .st-list'); ST.y = l ? l.scrollTop : 0; };
+    // EXTRAS (Vice Versa only): a list opened from the search on this car (stSearchOwn) stands over the results, in its own section; closed, they are back
+    if (ST.g && !ST.gIn && b.dataset.sec) { ST.gIn = {cat: ST.cat, all: ST.all, hand: ST.hand, dec: ST.dec, light: ST.light}; Object.assign(ST, {cat: b.dataset.sec, all: false, hand: '', dec: false, light: '', slot: '', ch: 0}); }
+    else if (ST.gIn && (a === 'st-close-list' || a === 'st-chclose')) stSearchBack();
     if (a === 'st-enter') { ST.on = true; ST.slot = ''; ST.q = ''; S.ga.ge.want = true; if (b.dataset.car) S.ga.ge.sel = b.dataset.car; S.ga.sub = 'merge'; gaRender(); return; }
     if (a === 'st-exit') { ST.on = false; ST.slot = ''; if (b.dataset.to === 'workbench') MMT.tab = 'donor'; else S.ga.sub = 'mine'; document.body.classList.remove('st-open'); gaRender(); return; }
+    if (/^st-(cat|car|gclose|enter)$/.test(a)) ST.gIn = null;   // EXTRAS (Vice Versa only)
     if (a === 'st-cat') { ST.g = false; ST.find = null; ST.all = false; ST.hand = ''; ST.dec = false; ST.light = ''; ST.cat = b.dataset.cat; ST.slot = ''; ST.ch = 0; ST.q = ''; ST.y = 0; geRefresh(); return; }
     if (a === 'st-chopen') { keepY(); ST.back = ST.y; ST.ch = Number(b.dataset.cat) >>> 0; ST.q = ''; ST.y = 0; geRefresh(); main.querySelector('.st-opt.is-on, .st-swo.is-on')?.scrollIntoView({block: 'center'}); return; }
     if (a === 'st-chclose') { ST.ch = 0; ST.find = null; ST.q = ''; ST.y = ST.back || 0; geRefresh(); return; }
@@ -25267,6 +25294,7 @@
     if (all) {
       // EXPCODES' FORK: SEARCH EVERY VEHICLE: two letters or more show the results in place of the section
       const was = ST.g, l = main.querySelector('.st .st-list');
+      stSearchBack();   // EXTRAS (Vice Versa only)
       ST.gq = el.value; ST.g = pmNorm(ST.gq).length >= 2; ST.gOpen = ''; ST.gAll = false;
       if (ST.g && !was) ST.gBack = l ? l.scrollTop : 0;
       ST.y = ST.g ? 0 : ST.gBack || 0;

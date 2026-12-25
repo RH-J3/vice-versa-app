@@ -264,16 +264,20 @@ export function create(ctx = {}) {
 
   // ---------------------------------------------------------------- the share card
   // the 3D picture: Photo mode's capture (lighting, lane B), else the viewer's own off-screen render (lane A), framed
-  // full length and put back as it was
+  // full length and put back as it was. EXTRAS: capture frames the whole person itself (whole), and it waits a moment for
+  // the best clothes and hair while they still come in
   async function shot() {
+    const hd = () => { try { return ctx.viewer?.stats?.().hd; } catch { return null; } };
+    for (let i = 0, at = 0, done = -1, h; i < 48 && (h = hd()) && h.total > h.done && i - at < 16; i++) {
+      if (h.done !== done) { done = h.done; at = i; }
+      await new Promise(r => setTimeout(r, 250));
+    }
+    try { const b = await ctx.lighting?.capture?.({aspect: '4:5', long: CARD.shotH * 1.5, transparent: false, whole: true}); if (b) return b; } catch { /* the viewer's own then */ }
     const cam = ctx.store?.get().camera?.preset;
     let moved = false;
     try {
       if (cam && cam !== 'full' && ctx.viewer?.camera) { await ctx.viewer.camera('full', {instant: true}); moved = true; }
-      let b = null;
-      try { b = await ctx.lighting?.capture?.({aspect: '4:5', long: CARD.shotH, transparent: false}); } catch { b = null; }
-      if (!b) { try { b = await ctx.viewer?.renderTo?.(CARD.shotW, CARD.shotH, {transparent: false, scale: 1}); } catch { b = null; } }
-      return b || null;
+      try { return await ctx.viewer?.renderTo?.(CARD.shotW, CARD.shotH, {transparent: false, scale: 1}) || null; } catch { return null; }
     } finally {
       if (moved) { try { await ctx.viewer.camera(cam, {instant: true}); } catch { /* the user moves it */ } }
     }
@@ -341,11 +345,12 @@ export function create(ctx = {}) {
     g.fillText(ids.length === 1 ? t(W.piece1) : t(W.pieces, ids.length), tx, 214);
     // the pieces: name and kind, in fewer lines when there are many
     const cats = catLabels(who), many = ids.length > 7, rowH = many ? 46 : 70, top = 268, bottom = 790;
-    const rows = Math.floor((bottom - top) / rowH), show = ids.length > rows ? rows - 1 : ids.length;
+    // EXTRAS: the pieces nobody has a name for are only counted, at the end
+    const list = ids.filter(id => pieceName(id, who)), rows = Math.floor((bottom - top) / rowH), show = ids.length > Math.min(rows, list.length) ? Math.min(rows - 1, list.length) : ids.length;
     g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 2;
     for (let i = 0; i < show; i++) {
-      const id = ids[i], y = top + i * rowH, it = (() => { try { return ctx.data?.item?.(id, who); } catch { return null; } })();
-      const nm = pieceName(id, who) || `0x${id.toUpperCase()}`, kind = it?.cat ? t(cats.get(it.cat) || '') : '';
+      const id = list[i], y = top + i * rowH, it = (() => { try { return ctx.data?.item?.(id, who); } catch { return null; } })();
+      const nm = pieceName(id, who), kind = it?.cat ? t(cats.get(it.cat) || '') : '';
       g.fillStyle = accent; g.beginPath(); g.arc(rtl ? x1 - 6 : x0 + 6, y + (many ? 18 : 22), 5, 0, Math.PI * 2); g.fill();
       const nx = rtl ? x1 - 26 : x0 + 26;
       g.fillStyle = '#f6f3ff'; g.font = `600 ${many ? 26 : 30}px ${fText}`;
@@ -369,8 +374,9 @@ export function create(ctx = {}) {
       g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = 'start';
     }
     // the maker's line
-    g.fillStyle = '#f6f3ff'; g.font = `800 28px ${fDisp}`; g.fillText('Save Garage', tx, 944);
-    g.fillStyle = '#8e88b0'; g.font = `500 20px ${fText}`; g.textAlign = 'end'; g.fillText('savegarage.dev', rtl ? x0 : x1, 944);
+    // (EXTRAS: this copy's own name, and what it is based on)
+    g.fillStyle = '#f6f3ff'; g.font = `800 28px ${fDisp}`; g.fillText('Vice Versa', tx, 944);
+    g.fillStyle = '#8e88b0'; g.font = `500 20px ${fText}`; g.textAlign = 'end'; g.fillText('Based on Save Garage by NotHGM', rtl ? x0 : x1, 944);
     return new Promise(res => { try { cv.toBlob(b => res(b || null), 'image/png'); } catch { res(null); } });
   }
   async function toImage(blob) {
@@ -413,7 +419,7 @@ export function create(ctx = {}) {
         </section>
         <section class="wdx-share-way" aria-labelledby="wdx-share-link-h">
           <h3 id="wdx-share-link-h">${esc(W.linkH)}</h3>
-          <p class="wdx-share-note">${esc(W.linkNote)}</p>
+          <p class="wdx-share-note" data-vv-keep>${esc(W.linkNote)}</p>
           <div class="wdx-share-field"><input class="wdx-share-val" type="text" readonly data-wdx-share-sel aria-labelledby="wdx-share-link-h" value="${esc(url(w))}" dir="ltr" data-no-i18n>
             <button type="button" class="btn small" data-wdx-share-act="copy-link">${ic('copy')}<span>${esc(W.copyLink)}</span></button></div>
         </section>

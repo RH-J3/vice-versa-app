@@ -712,9 +712,19 @@ export function create(ctx = {}) {
   }
   // a photo: {aspect, long, transparent, hq} -> Promise<Blob | null>. Off-screen: the view on screen never changes size
   // (1.62.0) the character holds the still pose while the photo is drawn: the viewer's idle animation waits (holdPose)
+  // EXTRAS: of someone dressed, with nothing half way on or off (viewer.settled). whole: from head to toe, wherever the view
+  // is turned or zoomed to (the share card)
   async function capture(opts = {}) {
-    try { ctx.viewer?.holdPose?.(true); } catch { /* an older viewer */ }
-    try { return await captureNow(opts); } finally { try { ctx.viewer?.holdPose?.(false); } catch { /* gone */ } }
+    const V = ctx.viewer, go = () => captureNow(opts);
+    if (V?.settled) return V.settled(async () => (opts.whole && V.headToToe ? V.headToToe(await part(opts.aspect), go) : go()));
+    try { V?.holdPose?.(true); } catch { /* an older viewer */ }
+    try { return await go(); } finally { try { V?.holdPose?.(false); } catch { /* gone */ } }
+  }
+  // how much of the view's height a photo of this shape takes
+  async function part(aspect) {
+    const a = ASPECTS.find(x => x[0] === aspect) || ASPECTS[1], t = three(), el = t?.renderer?.domElement;
+    if (!el?.clientHeight) return 1;
+    return (await loadPhoto()).frameRect(el.clientWidth, el.clientHeight, a[1] / a[2]).h / el.clientHeight;
   }
   async function captureNow({aspect = P.aspect, long = P.long, transparent = false, hq = P.hq, onProgress} = {}) {
     const a = ASPECTS.find(x => x[0] === aspect) || ASPECTS[1];

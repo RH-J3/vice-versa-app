@@ -41,7 +41,7 @@
 .wdx .wdx-lt-note { grid-row: 2; margin: 0; padding: var(--sg-space-1) var(--sg-space-3); border-radius: var(--sg-radius-md); background: color-mix(in srgb, var(--sg-surface-sunken) 78%, transparent); color: var(--sg-text-2); font-size: var(--sg-text-label); max-inline-size: 24rem; }
 .wdx .wdx-lt-note[hidden] { display: none; }
 .wdx .wdx-lt-muted { margin: 0; color: var(--sg-text-2); font-size: var(--sg-text-label); }
-.wdx .wdx-lt-select { min-block-size: 44px; padding-inline: .9rem; border-radius: var(--sg-radius-md); border: 1px solid var(--sg-line-control); background: var(--sg-surface-sunken); color: var(--sg-text-1); font: inherit; font-size: var(--sg-text-small); }
+.wdx .wdx-lt-select { min-block-size: 44px; padding-inline: .9rem 2.2rem; border-radius: var(--sg-radius-md); border: 1px solid var(--sg-line-control); background-color: var(--sg-surface-sunken); color: var(--sg-text-1); font: inherit; font-size: var(--sg-text-small); }
 .wdx input[type="color"][data-wdx-lt-colour], .wdx .wdx-lt-light input[type="color"] { inline-size: 36px; block-size: 36px; padding: 0; border: 2px solid rgb(255 255 255 / .7); border-radius: 50%; background: none; cursor: pointer; justify-self: start; }
 .wdx input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 .wdx input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }

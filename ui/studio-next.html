@@ -48,7 +48,7 @@
       <div class="vd-list" id="vd-list">
         <header class="vd-head">
           <h1 class="vd-h" id="vd-h">Paint</h1>
-          <button type="button" class="vd-ib" id="vd-find" aria-pressed="false" title="Search every part of every car (F)" aria-label="Search every part"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
+          <button type="button" class="vd-ib" id="vd-find" aria-pressed="false" title="Search the parts (F)" aria-label="Search the parts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
           <button type="button" class="vd-ib" id="sn-edit-close" title="Close the lists (E)" aria-label="Close the lists"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </header>
         <nav class="vd-subs" id="vd-subs" hidden></nav>
@@ -125,14 +125,14 @@
           <span class="sn-small" id="sn-ba-note">Change a part in Vice Versa, press Vice Studio again, then compare here.</span>
         </div>
         <div id="sn-standbox" hidden>
-          <label class="sn-range">Stand <input autocomplete="off" type="range" id="sn-stand" min="-180" max="180" value="20" aria-label="Where the character stands around the car"></label>
-          <label class="sn-range">Turn <input autocomplete="off" type="range" id="sn-turn" min="-180" max="180" value="0" aria-label="Which way the character faces"></label>
+          <label class="sn-range"><span>Stand</span> <input autocomplete="off" type="range" id="sn-stand" min="-180" max="180" value="20" aria-label="Where the character stands around the car"></label>
+          <label class="sn-range"><span>Turn</span> <input autocomplete="off" type="range" id="sn-turn" min="-180" max="180" value="0" aria-label="Which way the character faces"></label>
         </div>
       </section>
       <section id="sn-more">
         <h3>More models</h3>
         <p class="sn-small">Creatures, the story cast, people, animals, and the game’s own moves to pose them.</p>
-        <label class="sn-range">Show <select autocomplete="off" id="sn-more-group" aria-label="Which list"></select></label>
+        <label class="sn-range"><span>Show</span> <select autocomplete="off" id="sn-more-group" aria-label="Which list"></select></label>
         <input autocomplete="off" type="search" id="sn-more-q" class="sn-more-q" placeholder="Search (dog, alien, Raul, lean, selfie…)" aria-label="Search the list">
         <p class="sn-small"><span id="sn-more-group-note"></span> <b id="sn-more-count"></b></p>
         <div class="sn-more-pose" id="sn-more-pose" hidden>
@@ -141,7 +141,7 @@
             <button type="button" class="sn-chip" id="sn-more-play" aria-pressed="true" title="Play or hold the move">Play</button>
             <button type="button" class="sn-chip" id="sn-more-stop" title="Back to the model’s own stance">Stand normal</button>
           </div>
-          <label class="sn-range">Frame <input autocomplete="off" type="range" id="sn-more-time" min="0" max="100" value="0" aria-label="Where in the move"></label>
+          <label class="sn-range"><span>Frame</span> <input autocomplete="off" type="range" id="sn-more-time" min="0" max="100" value="0" aria-label="Where in the move"></label>
         </div>
         <div class="sn-more-list" id="sn-more-list"></div>
         <button type="button" class="sn-chip" id="sn-more-moreb" hidden>Show more</button>
@@ -180,7 +180,7 @@
           <button type="button" class="sn-chip" data-view="face" data-for="person both">Face</button>
         </div>
         <div class="sn-row">
-          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-spin"> Turntable</label>
+          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-spin"> <span>Turntable</span></label>
           <button type="button" class="sn-chip" id="sn-reset">Reset view</button>
         </div>
       </section>
@@ -188,21 +188,21 @@
         <h3>Light</h3>
         <div class="sn-row">
           <button type="button" class="sn-go" id="sn-sweep-go" aria-pressed="false">▶ Light sweep</button>
-          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-sweep-on"> Keep the sweep light</label>
         </div>
-        <label class="sn-range">Slide it <input autocomplete="off" type="range" id="sn-sweep" min="0" max="100" value="24" aria-label="Sweep light position, nose to tail"></label>
-        <label class="sn-range">Light above <input autocomplete="off" type="range" id="sn-top" min="0" max="200" value="100" aria-label="Brightness of the light above the car, and of the roof lamp in the Interior view"></label>
-        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-lamps"> Headlights and tail lights</label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-sweep-on"> <span>Keep the sweep light</span></label>
+        <label class="sn-range"><span>Move it along</span> <input autocomplete="off" type="range" id="sn-sweep" min="0" max="100" value="24" aria-label="Sweep light position, nose to tail"></label>
+        <label class="sn-range"><span>Light above</span> <input autocomplete="off" type="range" id="sn-top" min="0" max="200" value="100" aria-label="Brightness of the light above the car, and of the roof lamp in the Interior view"></label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-lamps"> <span>Headlights and tail lights</span></label>
         <div class="sn-row" id="sn-flames-row" hidden title="The car's Exhaust flames, as the game shows them when it backfires">
-          <button type="button" class="sn-go" id="sn-rev">🔥 Rev</button>
-          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-flames-hold"> Hold flames (for photos)</label>
+          <button type="button" class="sn-go" id="sn-rev">Rev</button>
+          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-flames-hold"> <span>Hold the flames<small>For a picture</small></span></label>
         </div>
       </section>
       <section id="sn-paintbox">
         <h3>Paint</h3>
         <div class="sn-row">
           <input autocomplete="off" type="color" id="sn-colour" value="#b0101a" aria-label="Paint colour">
-          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-recolour"> Use this colour</label>
+          <label class="sn-tog"><input autocomplete="off" type="checkbox" id="sn-recolour"> <span>Use this colour</span></label>
         </div>
         <div class="sn-row" role="group" aria-label="Paint finish">
           <button type="button" class="sn-chip" data-finish="metallic" aria-pressed="true">Metallic flake</button>
@@ -225,28 +225,28 @@
       <section>
         <h3>Photo mode</h3>
         <div class="sn-row">
-          <button type="button" class="sn-go" id="sn-photo">📸 Photo</button>
+          <button type="button" class="sn-go" id="sn-photo">Photo</button>
           <button type="button" class="sn-chip" id="sn-save-picture" disabled>Save picture</button>
         </div>
-        <p class="sn-small" id="sn-photo-note">Path traced, like a film render: real soft shadows and reflections. Hold still and it sharpens. Needs WebGPU (switch under Effects).</p>
+        <p class="sn-small" id="sn-photo-note">Path traced, like a film render: real soft shadows and reflections. Hold still and it sharpens. Needs the newer 3D engine (WebGPU, under Effects).</p>
       </section>
       <section data-ed>
         <h3>Effects</h3>
-        <label class="sn-range">Quality <select autocomplete="off" id="fx-level" title="Auto picks a level for this graphics card and steps down if it runs slow"><option value="auto" selected>Auto</option><option value="lite">Lite (any computer)</option><option value="balanced">Balanced</option><option value="full">Full (gaming card)</option></select></label>
+        <label class="sn-range"><span>Quality</span> <select autocomplete="off" id="fx-level" title="Auto picks a level for this graphics card and steps down if it runs slow"><option value="auto" selected>Auto</option><option value="lite">Lite (any computer)</option><option value="balanced">Balanced</option><option value="full">Full (gaming card)</option></select></label>
         <p class="sn-small" id="fx-level-note"></p>
         <p class="sn-small sn-warn" id="fx-gpu-warn" hidden></p>
         <div class="sn-row"><button type="button" class="sn-chip" id="fx-bench" title="Times this computer: turning, lights, places. Copy the result to share it">Speed test</button><button type="button" class="sn-chip" id="fx-bench-copy" hidden>Copy result</button></div>
         <pre class="sn-small sn-bench" id="fx-bench-out" hidden></pre>
-        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-gi"> Bounce light + soft shading (experimental: can look worse)</label>
-        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-ssr"> Reflections in the paint (SSR; experimental: can look worse)</label>
-        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-bloom" checked> Glow on lights (bloom)</label>
-        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-aa" checked> Smooth edges (TRAA)</label>
-        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-gpu"> Use WebGPU (cars appear faster; needed for Photo mode). Goes back by itself if it can’t draw</label>
-        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-auto" checked> Keep it smooth (lowers sharpness while moving if needed)</label>
-        <label class="sn-range" title="Photo: the room's lamps as bright as a real studio's, so the paint shows them as crisp bright shapes">Studio light <select autocomplete="off" id="fx-light"><option value="classic" selected>Classic</option><option value="photo">Photo</option></select></label>
-        <label class="sn-range" title="How colours are turned into the picture">Colour <select autocomplete="off" id="fx-tone"><option value="aces" selected>Punchy (film)</option><option value="neutral">True colour</option><option value="agx">Soft</option></select></label>
-        <label class="sn-range">Sharpness <select autocomplete="off" id="fx-res"><option value="0.75">Fast</option><option value="1" selected>Normal</option><option value="1.5">Ultra</option></select></label>
-        <label class="sn-range">Now vs New <input autocomplete="off" type="range" id="sn-cmp" min="0" max="100" value="0" aria-label="Split: left side with effects off"></label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-gi"> <span>Bounced light and soft shade<small>Heavy. Can look worse on some cars</small></span></label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-ssr"> <span>Reflections in the paint<small>Heavy. Can look worse on some cars</small></span></label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-bloom" checked> <span>Glow around lights</span></label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-aa" checked> <span>Smooth edges</span></label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-gpu"> <span>Newer 3D engine (WebGPU)<small>Cars appear faster. Goes back by itself if it can’t draw</small></span></label>
+        <label class="sn-tog"><input autocomplete="off" type="checkbox" id="fx-auto" checked> <span>Keep it smooth<small>Less sharp while the car turns, only if needed</small></span></label>
+        <label class="sn-range" title="Photo: the room's lamps as bright as a real studio's, so the paint shows them as crisp bright shapes"><span>Studio light</span> <select autocomplete="off" id="fx-light"><option value="classic" selected>Classic</option><option value="photo">Photo</option></select></label>
+        <label class="sn-range" title="How colours are turned into the picture"><span>Colours</span> <select autocomplete="off" id="fx-tone"><option value="aces" selected>Strong, like film</option><option value="neutral">True colour</option><option value="agx">Soft</option></select></label>
+        <label class="sn-range"><span>Sharpness</span> <select autocomplete="off" id="fx-res"><option value="0.75">Fast</option><option value="1" selected>Normal</option><option value="1.5">Ultra</option></select></label>
+        <label class="sn-range"><span>Without effects</span> <input autocomplete="off" type="range" id="sn-cmp" min="0" max="100" value="0" aria-label="Split: left side with effects off"></label>
         <p class="sn-small"><span id="sn-edit-foot">Picks go into Vice Versa’s unsaved changes. Save or send to Xbox there, as always.</span> <button type="button" class="sn-link" id="sn-edit-plain" hidden title="The simple 3D view, without this workshop">Plain editor</button></p>
       </section>
       <footer class="sn-small">Keys: 1 to 7 camera views, H hides this panel. three.js r187 · three-gpu-pathtracer · Poly Haven HDRIs (CC0) · <a href="./">Back to Vice Versa</a></footer>

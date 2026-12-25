@@ -193,7 +193,7 @@ def test_bounce_light_is_smoothed_so_it_does_not_dot_while_moving():
     assert 'gDepth, gN, camera), 0.5))' in gi and 'gi.useTemporalFiltering = false' in gi and 'const soft = Fn(' in gi and 'dot(face(t), nc)' in gi and 'soft.rgb' in gi
     # on at Full (the look it opens with), off on Lite and Balanced; a switch for each
     html = (UI / 'studio-next.html').read_text('utf-8')
-    assert "full: {name: 'Full', fx: {gi: true, ssr: true" in js and "balanced: {name: 'Balanced', fx: {gi: false, ssr: false" in js and 'id="fx-gi"> Bounce light' in html
+    assert "full: {name: 'Full', fx: {gi: true, ssr: true" in js and "balanced: {name: 'Balanced', fx: {gi: false, ssr: false" in js and 'id="fx-gi"> <span>Bounced light' in html
     # the ticks say what is really on, also after a reload; and a big screen keeps a fair share of its pixels while moving
     assert "addEventListener('pageshow', soon)" in js and 'autocomplete="off" type="checkbox" id="fx-gi"' in html
     assert 'Math.max(STUDIO ? Math.min(L.low, 0.6) : L.low, Math.sqrt(px / (w * h)))' in js and 'px = STUDIO ? Math.min(L.px, 1.6e6) : L.px' in js

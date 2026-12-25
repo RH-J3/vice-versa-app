@@ -313,7 +313,7 @@ export function initDock(ctx) {
     $('vd-wait').hidden = true;
     if (!root) return;
     const q = root.querySelector('#st-gq');
-    if (q) q.placeholder = 'Search every part of every car';
+    if (q) q.placeholder = ctx.op()?.SGExtrasPartFiles?.everyCar?.() ? 'Search every part of every car' : 'Search this car’s parts';
     if (q?.value) finding = true;
     doc.body.classList.toggle('vv-find', finding);
     const list = root.querySelector(':scope > .st-list:not([role])');

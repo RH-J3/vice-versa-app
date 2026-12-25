@@ -22,7 +22,8 @@ export const FAVS_MAX = 500;                       // favourite pieces kept in t
 export const KEYS = Object.freeze({looks: 'sg-wdx-looks', favs: 'sg-wdx-favs', recent: 'sg-wdx-recent'});   // localStorage
 // lane F's own (not in the contract's block, read by nobody else)
 export const LOOKS_MAX = 200;                       // My looks kept in this browser
-export const THUMB = Object.freeze({w: 120, h: 160});   // a look's picture (3:4), rendered at twice this
+export const THUMB = Object.freeze({w: 120, h: 160});   // a look's picture (3:4), rendered at twice this, kept at one and a half
+export const CMP = Object.freeze({w: 480, h: 640});     // Compare's pictures (3:4), kept at one and a half
 export const PAGE = 40;                             // looks drawn at once in a section ("Show more" adds as many)
 export const PICTURES_AT_ONCE = 12;                 // "Make pictures" dresses and renders at most this many in one go
 // what Randomise rolls, one piece each at most: [key (a data.CATEGORIES key), English label]
@@ -144,7 +145,8 @@ export function create(ctx = {}) {
   const offs = [];
   let el = null, body = null;
   const cache = {story: {}, save: {}};                  // who -> Promise<[Look]>
-  const thumbs = new Map();                             // look id -> data URL (story and save looks, this session)
+  const thumbs = new Map();                             // who|look id -> data URL (story and save looks, this session)
+  const pk = l => `${l.who}|${l.id}`;                   // EXTRAS: Lucia's and Jason's slots have the same ids
   // hdLook: the story look shown whole in high detail on the stage (viewer.showLook), until anything is put on
   const view = {open: null, q: '', shown: PAGE, tag: '', panel: null, removed: null, rename: null, more: null, busy: '', cmp: null, hdLook: null, backup: false};
   let pool = null;                                      // Randomise's pieces by group: {who, n, groups: {key: [Item]}}
@@ -187,17 +189,17 @@ export function create(ctx = {}) {
         try { got = await (source === 'story' ? ctx.data?.storyLooks?.(w) : ctx.data?.saveOutfits?.(w)) || []; } catch (e) { emit('error', {module: NAME, code: source, detail: String(e?.message || e)}); }
         let out = got.map(l => toLook(l, source, w)).filter(Boolean);
         if (!out.length) out = source === 'story' ? await fallbackStory(host, w, ctx.signal) : await fallbackSave(host, w);
-        return out.map(l => (thumbs.has(l.id) && !l.thumb ? {...l, thumb: {url: thumbs.get(l.id)}} : l));
+        return out.map(l => (thumbs.has(pk(l)) && !l.thumb ? {...l, thumb: {url: thumbs.get(pk(l))}} : l));
       })();
       const out = await cache[source][w];
-      return out.map(l => (!l.thumb && thumbs.has(l.id) ? {...l, thumb: {url: thumbs.get(l.id)}} : l));
+      return out.map(l => (!l.thumb && thumbs.has(pk(l)) ? {...l, thumb: {url: thumbs.get(pk(l))}} : l));
     }
     if (source === 'mine') return mine().filter(l => l.who === w);
     if (source === 'favs') return favsOf().looks.map(l => toLook(l, l?.source || 'mine', l?.who)).filter(l => l && l.who === w).map(withThumb);
     if (source === 'recent') return recentOf().looks.map(l => toLook(l, l?.source || 'mine', l?.who)).filter(l => l && l.who === w).map(withThumb);
     return [];
   }
-  const withThumb = l => (!l.thumb && thumbs.has(l.id) ? {...l, thumb: {url: thumbs.get(l.id)}} : l);
+  const withThumb = l => (!l.thumb && thumbs.has(pk(l)) ? {...l, thumb: {url: thumbs.get(pk(l))}} : l);
   // a Look by id among what this rail knows (for wear(id), Compare, favourites)
   async function find(id, w = who()) {
     for (const s of ['mine', 'save', 'story', 'favs', 'recent']) {
@@ -214,7 +216,7 @@ export function create(ctx = {}) {
     if (!l) return;
     emit('look:wear', {look: l, source: l.source});
     remember('look', l);
-    if (!l.thumb && !thumbs.has(l.id)) afterDress(l);
+    if (!l.thumb && !thumbs.has(pk(l))) afterDress(l);
   }
 
   // ---- My looks
@@ -460,18 +462,66 @@ export function create(ctx = {}) {
 
   // ---- pictures (viewer.renderTo)
   const sameAsDraft = (o, w) => { const d = store?.outfit(w); return !!d && d.pieces.map(p => p.id).sort().join() === o.pieces.map(p => p.id).sort().join(); };
-  // a PNG blob -> a small WebP (else PNG) data URL, cover-fitted
+  // EXTRAS: where the person stands in a picture without a background, in the picture's dots, or null for a picture that is
+  // full to its edges. The stage of a computer is wide: its picture holds a small figure with a lot of nothing around
+  function personIn(bmp) {
+    const h = 128, k = h / bmp.height, w = Math.max(1, Math.round(bmp.width * k)), c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    const rows = [];                                        // [y, left, right, sum, count] of the rows with something in them
+    for (let y = 0; y < h; y++) {
+      const r = [y, w, 0, 0, 0];
+      for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 60) { r[1] = Math.min(r[1], x); r[2] = x + 1; r[3] += x + 0.5; r[4]++; }
+      if (r[4]) rows.push(r);
+    }
+    const all = rows.reduce((n, r) => n + r[4], 0);
+    if (all < 40 || all > w * h * 0.9) return null;
+    const top = rows[0][0], end = rows[rows.length - 1][0] + 1;
+    const up = rows.filter(r => r[0] < top + (end - top) * 0.7), n = up.reduce((m, r) => m + r[4], 0);      // (not the shadow on the floor)
+    return {top: top / k, end: end / k, cut: end === h, left: Math.min(...up.map(r => r[1])) / k, right: Math.max(...up.map(r => r[2])) / k, mid: up.reduce((m, r) => m + r[3], 0) / n / k};
+  }
+  // the part of a picture that fills a tile (3:4): from the head to the knees
+  function tileOf(p) {
+    const tall = p.end - p.top, h = Math.min(tall * 1.04, Math.max(tall * 0.64, (p.right - p.left) * 1.08 * THUMB.h / THUMB.w)), w = h * THUMB.w / THUMB.h;
+    return [p.mid - w / 2, p.top - h * 0.035, w, h];
+  }
+  // and what Compare shows: both people whole, cut at the same place, so Wipe lines them up
+  function pairOf(a, b) {
+    const top = Math.min(a.top, b.top), end = Math.max(a.end, b.end), left = Math.min(a.left, b.left), right = Math.max(a.right, b.right);
+    const h = Math.max((end - top) * 1.08, (right - left) * 1.1 * THUMB.h / THUMB.w), w = h * THUMB.w / THUMB.h;
+    return [(a.mid + b.mid - w) / 2, a.cut || b.cut ? end - h : (top + end - h) / 2, w, h];
+  }
+  // a PNG blob -> a small WebP (else PNG) data URL
   async function shrink(blob) {
     if (!blob || typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
     try {
       const bmp = await createImageBitmap(blob), c = document.createElement('canvas');
-      c.width = THUMB.w; c.height = THUMB.h;
-      const g = c.getContext('2d'), s = Math.max(THUMB.w / bmp.width, THUMB.h / bmp.height);
-      g.drawImage(bmp, (THUMB.w - bmp.width * s) / 2, (THUMB.h - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
+      c.width = THUMB.w * 1.5; c.height = THUMB.h * 1.5;
+      const g = c.getContext('2d'), s = Math.max(c.width / bmp.width, c.height / bmp.height), p = personIn(bmp);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(bmp, ...(p ? tileOf(p) : [(bmp.width - c.width / s) / 2, (bmp.height - c.height / s) / 2, c.width / s, c.height / s]), 0, 0, c.width, c.height);
       bmp.close?.();
       const url = c.toDataURL('image/webp', 0.82);
       return url.startsWith('data:image/webp') ? url : c.toDataURL('image/png');
     } catch { return null; }
+  }
+  // Compare's two pictures cut to the people in them, or as they are
+  async function cutPair(a, b) {
+    if (!a || !b || typeof createImageBitmap !== 'function') return [a, b];
+    try {
+      const pics = await Promise.all([a, b].map(x => createImageBitmap(x))), at = pics.map(personIn);
+      if (at[0] && at[1]) {
+        const box = pairOf(...at);
+        return await Promise.all(pics.map(x => new Promise(res => {
+          const c = document.createElement('canvas'); c.width = CMP.w * 1.5; c.height = CMP.h * 1.5;
+          const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(x, ...box, 0, 0, c.width, c.height);
+          x.close?.(); c.toBlob(res, 'image/png');
+        })));
+      }
+    } catch { /* as they are */ }
+    return [a, b];
   }
   // viewer work, one job at a time (a job that fails gives null)
   const job = fn => (queue = queue.then(() => (alive ? fn() : null)).catch(() => null));
@@ -480,7 +530,9 @@ export function create(ctx = {}) {
     const v = ctx.viewer;
     if (!v?.renderTo) return null;
     if (pcs) await v.dress(pcs);
-    return v.renderTo(w, h, {transparent: true, scale: 1});
+    // EXTRAS: a wide stage's picture is cut down to the person, so it is taken larger
+    const k = Math.min(2.4, Math.max(1, (v.three?.()?.camera?.aspect || 1) * h / w));
+    return v.renderTo(Math.round(w * k), Math.round(h * k), {transparent: true, scale: 1});
   }
   const snap = pcs => job(async () => shrink(await render(pcs)));
   const putBack = () => ctx.viewer?.dress?.(store?.outfit(who()).pieces || []);
@@ -494,14 +546,14 @@ export function create(ctx = {}) {
       if (!(d && d.loaded >= d.total)) return;
       done();
       if (!sameAsDraft(l.outfit, l.who)) return;
-      snap(null).then(url => { if (url) { thumbs.set(l.id, url); draw(); } });
+      snap(null).then(url => { if (url) { thumbs.set(pk(l), url); draw(); } });
     });
     timer = setTimeout(done, 8000);
     offs.push(done);
   }
   // "Make pictures": the section's shown looks without one, dressed and rendered in turn, then the draft back on
   async function makePictures(looks) {
-    const todo = looks.filter(l => !l.thumb && !thumbs.has(l.id)).slice(0, PICTURES_AT_ONCE);
+    const todo = looks.filter(l => !l.thumb && !thumbs.has(pk(l))).slice(0, PICTURES_AT_ONCE);
     if (!todo.length || view.busy) return 0;
     let n = 0;
     view.busy = 'pictures';
@@ -510,7 +562,7 @@ export function create(ctx = {}) {
       if (!alive || view.busy !== 'pictures') break;
       setStatus(`Making pictures: ${n + 1} of ${todo.length}`);
       const url = await job(async () => shrink(await render(l.outfit.pieces)));
-      if (url) { thumbs.set(l.id, url); n++; }
+      if (url) { thumbs.set(pk(l), url); n++; }
       else if (n === 0) break;                          // no picture at all: the 3D view isn't there
     }
     await job(async () => putBack());
@@ -563,9 +615,50 @@ export function create(ctx = {}) {
   const countText = n => (n === 1 ? '1 piece' : `${n} pieces`);
   const mb = b => `${(b / 1048576).toFixed(1)} MB`;
 
+  // a piece's own photo ('' where it has none)
+  const photo = th => (th?.url && SAFE_URL.test(th.url) ? `<img src="${esc(th.url)}" alt="" decoding="async" loading="lazy">`
+    : th?.sheet && SAFE_URL.test(th.sheet) && th.sw > 0 && th.sh > 0 && th.w > 0 && th.h > 0
+      ? `<span class="wdx-lk-sprite" style="background-image:url('${esc(th.sheet)}');background-size:${(th.sw / th.w) * 100}% ${(th.sh / th.h) * 100}%;background-position:${th.sw > th.w ? (th.x / (th.sw - th.w)) * 100 : 0}% ${th.sh > th.h ? (th.y / (th.sh - th.h)) * 100 : 0}%"></span>` : '');
+  // EXTRAS: a look nobody has taken a picture of is laid out from its pieces' photos, as clothes on a bed
+  const LAY = {full: 'full', tops: 'top', bottoms: 'bottom', shoes: 'shoes', hats: 'extra', glasses: 'extra'};
+  function layHtml(l) {
+    const at = {};
+    for (const p of l.outfit.pieces) {
+      const it = ctx.data?.item?.(p.id, l.who), pic = it && it.cat !== 'hair' && photo(it.thumb);
+      if (pic) at[it.part === 'outer' ? 'outer' : LAY[it.cat] || 'other'] ||= pic;
+    }
+    if (at.outer && !at.top && !at.full) { at.top = at.outer; delete at.outer; }
+    if (!at.full && !at.top && !at.bottom) {               // a hat, boots, boxers: the one thing it has, large
+      const one = at.shoes || at.extra || at.other;
+      return one ? `<span class="wdx-lk-lay"><i class="wdx-is-one">${one}</i></span>` : '';
+    }
+    return `<span class="wdx-lk-lay">${['outer', 'full', 'bottom', 'top', 'shoes', 'extra'].map(k => (at[k] ? `<i class="wdx-is-${k}">${at[k]}</i>` : '')).join('')}</span>`;
+  }
   function picHtml(l) {
-    const url = l.thumb?.url || thumbs.get(l.id);
-    return `<span class="wdx-lk-pic">${url && SAFE_URL.test(url) ? `<img src="${esc(url)}" alt="" decoding="async" loading="lazy">` : SILHOUETTE}</span>`;
+    const url = l.thumb?.url || thumbs.get(pk(l));
+    return `<span class="wdx-lk-pic">${url && SAFE_URL.test(url) ? `<img src="${esc(url)}" alt="" decoding="async" loading="lazy">` : layHtml(l) || SILHOUETTE}</span>`;
+  }
+  // EXTRAS: pictures that cost nothing: the outfit wall's (Saved outfits took them already), and what is worn now, which the
+  // stage shows
+  const askedFor = new Set();
+  let still = null;
+  async function freePictures(looks) {
+    clearTimeout(still);
+    const none = looks.filter(l => l.source === 'save' && !l.thumb && !thumbs.has(pk(l)));
+    let n = 0;
+    for (const l of none) {
+      if (askedFor.has(pk(l)) || typeof host.outfitPicture !== 'function') continue;
+      askedFor.add(pk(l));
+      const url = await Promise.resolve(host.outfitPicture(l.who, l.outfit.pieces.map(p => p.id))).catch(() => '');
+      if (alive && url && SAFE_URL.test(url)) { thumbs.set(pk(l), url); n++; }
+    }
+    const now = none.find(l => /^save:(current|\w+:now)$/.test(l.id) && !thumbs.has(pk(l))), s = now && ctx.viewer?.stats?.();
+    if (s && alive && view.open === 'save' && !view.busy && sameAsDraft(now.outfit, now.who)) {
+      const ready = s.dressed && s.char === now.who && !s.making && !s.covering && !s.paused && !s.loading?.length;
+      if (!ready) still = setTimeout(() => { if (alive && view.open === 'save') freePictures(looks); }, 1500);
+      else await snap(null).then(url => { if (url && sameAsDraft(now.outfit, now.who)) { thumbs.set(pk(now), url); n++; } });
+    }
+    if (n && alive) draw();
   }
   function cardHtml(l, sec) {
     const fav = isFavourite('look', l.id), isMine = l.source === 'mine' && sec === 'mine';
@@ -603,11 +696,7 @@ export function create(ctx = {}) {
     draw();
   }
   function itemHtml(id) {
-    const fav = isFavourite('item', id), th = ctx.data?.thumb?.(id, who());
-    const pic = th?.url && SAFE_URL.test(th.url) ? `<img src="${esc(th.url)}" alt="" decoding="async" loading="lazy">`
-      : th?.sheet && SAFE_URL.test(th.sheet) && th.sw > 0 && th.sh > 0 && th.w > 0 && th.h > 0
-        ? `<span class="wdx-lk-sprite" style="background-image:url('${esc(th.sheet)}');background-size:${(th.sw / th.w) * 100}% ${(th.sh / th.h) * 100}%;background-position:${th.sw > th.w ? (th.x / (th.sw - th.w)) * 100 : 0}% ${th.sh > th.h ? (th.y / (th.sh - th.h)) * 100 : 0}%"></span>`
-        : ICON('hanger');
+    const fav = isFavourite('item', id), pic = photo(ctx.data?.thumb?.(id, who())) || ICON('hanger');
     return `<li class="wdx-lk-item" data-wdx-lk-item="${esc(id)}"><button type="button" class="wdx-lk-try" data-wdx-lk-act="try" title="Put it on"><span class="wdx-lk-ipic">${pic}</span><span class="wdx-lk-iname" data-no-i18n dir="auto">${pieceName(id)}</span></button>
       <button type="button" class="wdx-lk-tool" data-wdx-lk-act="ifav" aria-pressed="${fav}" title="${fav ? 'Remove from favourites' : 'Add to favourites'}">${ICON('heart')}<span class="vh">Favourite</span></button></li>`;
   }
@@ -680,7 +769,7 @@ export function create(ctx = {}) {
     }
     if (sec === 'mine' && view.removed) top += `<p class="wdx-lk-undo" role="status"><span>Look deleted.</span> <button type="button" class="btn small quiet" data-wdx-lk-act="undo-delete">Undo</button></p>`;
     if ((sec === 'story' || sec === 'save') && looks.length && ctx.viewer?.renderTo) {
-      const need = looks.slice(0, view.shown).some(l => !l.thumb && !thumbs.has(l.id));
+      const need = looks.slice(0, view.shown).some(l => !l.thumb && !thumbs.has(pk(l)));
       if (need || view.busy === 'pictures') top += `<button type="button" class="btn small quiet wdx-lk-pics" data-wdx-lk-act="${view.busy === 'pictures' ? 'stop-pictures' : 'pictures'}">${ICON('image')}<span>${view.busy === 'pictures' ? 'Stop making pictures' : 'Make pictures'}</span></button>`;
     }
     let items = '';
@@ -749,6 +838,10 @@ export function create(ctx = {}) {
         <h3 class="wdx-lk-h"><button type="button" class="wdx-lk-head" data-wdx-lk-act="open" aria-expanded="${sec === k}" aria-controls="wdx-lk-${k}">${ICON(sec === k ? 'chevron-down' : 'chevron-right')}<span class="wdx-lk-si">${ICON(SOURCE_ICONS[k] || 'list')}</span><span>${esc(lb)}</span>${counts[k] ? `<span class="wdx-lk-count">${counts[k]}</span>` : ''}</button></h3>
         <div class="wdx-lk-list" id="wdx-lk-${k}" ${sec === k ? '' : 'hidden'}>${sec === k ? inner : ''}</div>
       </section>`).join('')}`;
+    if (sec === 'save') list('save').then(freePictures);
+    // EXTRAS: the clothes on the tiles come with this character's list, which may still be on its way
+    const w = who();
+    if (sec && ctx.data?.load && ctx.data.ready && !ctx.data.ready(w)) Promise.resolve(ctx.data.load(w)).then(() => { if (alive && w === who() && ctx.data.ready(w)) draw(); }, () => {});
     if (keep) { const x = body.querySelector(keep); if (x) { x.focus({preventScroll: true}); if (x.matches('input[type="search"], input[type="text"]')) { const v = x.value.length; try { x.setSelectionRange(v, v); } catch { /* not a text box */ } } } }
   }
   function focusKey(x) {
@@ -940,12 +1033,12 @@ export function create(ctx = {}) {
     const A = c.opts.find(o => o.key === c.a), B = c.opts.find(o => o.key === c.b);
     if (!ctx.viewer?.renderTo || !A || !B) return;
     c.msg = t('Making the pictures…'); drawCompare();
-    const out = {};
-    for (const [k, o] of [['a', A], ['b', B]]) {
-      const blob = await job(() => render(o.outfit?.pieces || [], 480, 640));
+    const out = {}, shots = [];
+    for (const o of [A, B]) {
+      shots.push(await job(() => render(o.outfit?.pieces || [], CMP.w, CMP.h)));
       if (run !== cmpRun) return;
-      out[k] = blob && typeof URL !== 'undefined' ? URL.createObjectURL(blob) : null;
     }
+    (await cutPair(...shots)).forEach((x, i) => { out['ab'[i]] = x && typeof URL !== 'undefined' ? URL.createObjectURL(x) : null; });
     await job(async () => putBack());
     if (run !== cmpRun || view.cmp !== c) { Object.values(out).forEach(u => u && URL.revokeObjectURL(u)); return; }
     Object.values(c.pics || {}).forEach(u => u && URL.revokeObjectURL(u));
@@ -987,7 +1080,7 @@ export function create(ctx = {}) {
     if (bus && !listening) {
       listening = true;
       offs.push(bus.on('char:change', () => { view.q = ''; view.tag = ''; view.shown = PAGE; view.rename = null; view.hdLook = null; pool = null; closeCompare(); draw(); }));
-      offs.push(bus.on('host:update', () => { const f = host.file?.() || ''; if (f !== lastFile) { lastFile = f; cache.save = {}; cache.story = {}; thumbs.clear(); } pool = null; draw(); }));
+      offs.push(bus.on('host:update', () => { const f = host.file?.() || ''; if (f !== lastFile) { lastFile = f; cache.save = {}; cache.story = {}; thumbs.clear(); askedFor.clear(); } pool = null; draw(); }));
       offs.push(bus.on('item:fav', d => { if (d?.id && d.from !== NAME) favourite('item', d.id, d.on !== false, WHO.includes(d.who) ? d.who : who()); }));
       offs.push(bus.on('item:try', d => { if (d?.id) remember('item', d.id); }));
       offs.push(bus.on('outfit:change', () => {
@@ -1018,7 +1111,7 @@ export function create(ctx = {}) {
     alive = false;
     cmpRun++;
     for (const f of offs.splice(0)) { try { f(); } catch { /* gone */ } }
-    clearTimeout(typing);
+    clearTimeout(typing); clearTimeout(still);
     if (dlg) { Object.values(view.cmp?.pics || {}).forEach(u => u && URL.revokeObjectURL(u)); if (dlg.open) dlg.close?.(); dlg.remove?.(); dlg = null; }
     body?.remove?.();
     body = null; el = null;

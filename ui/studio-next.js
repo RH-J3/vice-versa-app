@@ -3762,7 +3762,7 @@ function traceDrop() {
   if (hit.size) scene.traverse(o => { if (hit.has(o.geometry)) for (const m of [].concat(o.material)) if (m) m.needsUpdate = true; });
 }
 async function photoOn() {
-  if (!renderer.backend?.isWebGPUBackend) { $('sn-photo-note').textContent = 'Photo mode needs WebGPU: tick “Use WebGPU” under Effects (a recent Chrome or Edge). Wallpaper works everywhere.'; return; }
+  if (!renderer.backend?.isWebGPUBackend) { $('sn-photo-note').textContent = 'Photo mode needs the newer 3D engine: switch it on under Effects (a recent Chrome or Edge has it). Wallpaper works everywhere.'; return; }
   if (!S.car && !S.person) { $('sn-photo-note').textContent = 'Load a model first.'; return; }
   // pressed again while it waits for a model being built: called off (pressed once more: on again)
   if (S.photoWait) {

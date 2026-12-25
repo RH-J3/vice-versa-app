@@ -902,7 +902,7 @@ export function create(ctx = {}) {
     if (sub) { focusIdx = 0; scroller.scrollTop = 0; setB({sub: sub.dataset.wdxSub}); return; }
     const kind = t.closest('[data-wdx-fine]');
     if (kind) { focusIdx = 0; scroller.scrollTop = 0; fine.id = kind.dataset.wdxFine; apply(); return; }
-    if (t.closest('[data-wdx-filters-b]')) { filtersOpen = !filtersOpen; drawHead(); return; }
+    if (t.closest('[data-wdx-filters-b]')) { filtersOpen = !filtersOpen; drawHead(); if (filtersOpen) toTop('.wdx-br-fbtn', 8); return; }   // EXTRAS (Vice Versa only): on a phone they open below what the panel shows
     if (t.closest('[data-wdx-favonly]')) { focusIdx = 0; if (scroller) scroller.scrollTop = 0; setB({fav: !B().fav}); return; }
     if (t.closest('[data-wdx-favoff]')) { setB({fav: false}); box.querySelector('[data-wdx-favonly]')?.focus(); return; }
     if (t.closest('[data-wdx-fdone]')) { closeFilters(true); return; }
@@ -1032,10 +1032,11 @@ export function create(ctx = {}) {
 
   // narrow Browse (a phone, the tablet's drawer): a category tapped scrolls the categories away, so its kinds and pieces
   // fill the panel (browse.css: the panel's body scrolls there; beside the list on a wide panel nothing moves)
-  function toPieces() {
-    const body = box?.querySelector('.wdx-br-body'), main = box?.querySelector('.wdx-br-main');
+  function toPieces() { toTop('.wdx-br-main'); }
+  function toTop(sel, gap = 0) {
+    const body = box?.querySelector('.wdx-br-body'), main = box?.querySelector(sel);
     if (!body || !main || typeof getComputedStyle !== 'function' || getComputedStyle(body).overflowY !== 'auto') return;
-    const top = body.scrollTop + main.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    const top = body.scrollTop + main.getBoundingClientRect().top - body.getBoundingClientRect().top - gap;
     body.scrollTo?.({top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   }
 

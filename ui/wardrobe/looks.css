@@ -26,8 +26,9 @@
 .wdx-lk-field { display: flex; flex-direction: column; min-inline-size: 0; }
 .wdx-lk-field input, .wdx-lk-field select {
   min-block-size: 40px; padding-inline: .6rem; border: 1px solid var(--sg-line-control); border-radius: var(--sg-radius-sm);
-  background: var(--sg-surface-sunken); color: var(--sg-text-1); font: inherit; min-inline-size: 0; inline-size: 100%;
+  background-color: var(--sg-surface-sunken); color: var(--sg-text-1); font: inherit; min-inline-size: 0; inline-size: 100%;
 }
+.wdx-lk-field select { padding-inline-end: 2.2rem; }     /* EXTRAS: with the page's own arrow (the background colour alone, so it stays) */
 .wdx-lk-row { display: flex; flex-wrap: wrap; gap: .375rem; align-items: center; }
 .wdx-lk-check { display: flex; gap: .5rem; align-items: center; min-block-size: 36px; cursor: pointer; }
 .wdx-lk-check input { inline-size: 1.1rem; block-size: 1.1rem; accent-color: var(--sg-accent-solid); flex: none; }
@@ -86,6 +87,17 @@
 }
 .wdx-lk-pic img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
 .wdx-lk-sil { inline-size: 60%; fill: var(--sg-night-700); }
+/* EXTRAS: a look without a picture, laid out from its pieces' photos */
+.wdx-lk-lay { position: relative; display: block; inline-size: 100%; block-size: 100%; }
+.wdx-lk-lay i { position: absolute; display: block; filter: drop-shadow(0 2px 3px rgb(3 2 14 / .55)); }
+.wdx-lk-pic .wdx-lk-lay img { object-fit: contain; }
+.wdx-lk-lay .wdx-is-top { inset: 2% 12% 46%; }
+.wdx-lk-lay .wdx-is-outer { inset: 0 0 44%; opacity: .92; }
+.wdx-lk-lay .wdx-is-bottom { inset: 42% 18% 14%; }
+.wdx-lk-lay .wdx-is-full { inset: 3% 6% 20%; }
+.wdx-lk-lay .wdx-is-shoes { inset: 78% 30% 2%; }
+.wdx-lk-lay .wdx-is-extra { inset: 3% 3% 76% 72%; }
+.wdx-lk-lay .wdx-is-one { inset: 16% 12%; }
 .wdx-lk-txt { display: flex; flex-direction: column; gap: .15rem; min-inline-size: 0; }
 .wdx-lk-name { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wdx-lk-meta { display: flex; flex-wrap: wrap; gap: 0 .5rem; font-size: var(--sg-text-small, .85rem); color: var(--sg-text-3); }
@@ -190,6 +202,8 @@
 .wdx-cmp-wipe { position: relative; aspect-ratio: 3 / 4; max-block-size: 60dvh; margin-inline: auto; inline-size: min(100%, calc(60dvh * .75)); }
 .wdx-cmp-wipe .wdx-cmp-pic { position: absolute; inset: 0; max-block-size: none; }
 .wdx-cmp-over { clip-path: inset(0 0 0 var(--wdx-wipe, 50%)); background: none; }
+/* EXTRAS: and the first look only up to the slider, or its wider clothes stand out behind the second */
+.wdx-cmp-wipe .wdx-cmp-pic:not(.wdx-cmp-over) img { clip-path: inset(0 calc(100% - var(--wdx-wipe, 50%)) 0 0); }
 .wdx-cmp-wipe::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: var(--wdx-wipe, 50%); inline-size: 2px; margin-inline-start: -1px; background: var(--sg-text-accent); pointer-events: none; }
 .wdx-cmp-slider { display: block; inline-size: min(100%, calc(60dvh * .75)); margin-inline: auto; }
 .wdx-cmp-slider input { inline-size: 100%; accent-color: var(--sg-accent-solid); min-block-size: 32px; }
@@ -201,6 +215,7 @@
 .wdx-cmp-same { margin: 0; color: var(--sg-text-2); }
 .wdx-cmp-foot { justify-content: flex-end; }
 @media (max-width: 600px) {
+  .wdx-cmp-modes { order: 1; flex: 1 1 100%; }           /* EXTRAS: Close stays beside the title */
   .wdx-cmp-pick { grid-template-columns: 1fr; }
   .wdx-cmp-split { gap: .4rem; }
 }

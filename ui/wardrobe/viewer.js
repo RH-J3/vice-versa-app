@@ -2232,7 +2232,7 @@ export function create(ctx = {}) {
   // one set of uniforms dissolving in while the other dissolves out, over FADE_MS
   function crossFade(ins, outs) {
     if (!view) return Promise.resolve();
-    if (rush()) { for (const U of ins) { U.sgFade.value = 1; U.sgFadeSide.value = 0; } view.render(); return Promise.resolve(); }
+    if (rush() || stills) { for (const U of ins) { U.sgFade.value = 1; U.sgFadeSide.value = 0; } view.render(); return Promise.resolve(); }
     return new Promise(res => {
       const f = {ins, outs, t0: performance.now(), ms: FADE_MS, done: () => { for (const U of ins) { U.sgFade.value = 1; U.sgFadeSide.value = 0; } res(); }};
       fades.add(f);
@@ -2710,15 +2710,44 @@ export function create(ctx = {}) {
   function three() { return view?.renderer && M ? {THREE: M.THREE, scene: view.scene, camera: view.camera, renderer: view.renderer, viewer: view} : null; }
   // a still picture drawn off the screen: the view's drawing buffer is resized for one frame (so tone mapping and
   // smoothing are the view's own), read into a canvas, scaled down when supersampled, and the view drawn again
-  async function renderTo(w, h, opts = {}) {
-    holdPose(true);
-    try { return await renderNow(w, h, opts); } finally { holdPose(false); }
+  async function renderTo(w, h, opts = {}) { return settled(() => renderNow(w, h, opts)); }
+  // EXTRAS: fn draws a picture (here, or Photo mode and the share card in lighting.js): of someone dressed, in the still
+  // pose, with nothing half way on or off, neither now nor while it is drawn (crossFade). null without anybody to draw
+  let stills = 0;
+  async function settled(fn) {
+    holdPose(true); stills++;
+    try { return await steady() ? await fn() : null; } finally { stills--; holdPose(false); }
+  }
+  async function steady(ms = 9000) {
+    const v = view, t0 = performance.now(), wait = () => !base || !!charBusy || bare() || loading.size > 0 || culling || coverBusy || !!coverTimer || !!falling;
+    while (v?.renderer && v === view && !paused && wait() && performance.now() - t0 < ms) await new Promise(r => setTimeout(r, 60));
+    if (!v?.renderer || v !== view || !base || bare()) return false;
+    for (let i = 0; i < 5 && fades.size; i++) {
+      for (const f of [...fades]) { for (const U of f.outs) { U.sgFade.value = 1; U.sgFadeSide.value = 1; } fades.delete(f); f.done(); }
+      await new Promise(r => setTimeout(r));                              // who waited for it takes the old copy off
+    }
+    return true;
+  }
+  // EXTRAS: fn with the whole person, from head to toe, in a picture that takes this part of the view's height, then the view
+  // as it was. The person is as tall on a wide stage as on a narrow one
+  async function headToToe(part, fn) {
+    const v = view, c = v?.camera, t = v?.controls?.target;
+    if (!v?.renderer || !base || !t) return fn();
+    const was = {own, preset: cam.preset, moved: cam.moved, at: c.position.clone(), to: t.clone(), fov: c.fov, off: c.filmOffset};
+    cam.tween = null;
+    frame({on: 'body', fit: bodyBox().getSize(new M.THREE.Vector3()).y * 1.16 / part, fov: 24, az: -24, el: 3}, {instant: true});
+    try { return await fn(); } finally {
+      own = was.own;
+      if (v === view && base) {
+        camera(was.preset, {instant: true});
+        c.fov = was.fov; c.filmOffset = was.off; c.updateProjectionMatrix();
+        c.position.copy(was.at); t.copy(was.to); v.controls.update(); cam.moved = was.moved; v.render();
+      }
+    }
   }
   async function renderNow(w, h, {transparent = false, scale = 1} = {}) {
     const v = view;
     if (!v?.renderer || !base || typeof document === 'undefined') return null;
-    for (const t0 = performance.now(); bare() && performance.now() - t0 < 8000;) await new Promise(r => setTimeout(r, 60));   // dressed first
-    if (v !== view || !v.renderer || bare()) return null;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
     const r = v.renderer, gl = r.getContext(), dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) || [4096, 4096];
     const max = Math.min(8192, r.capabilities.maxTextureSize || 4096, dims[0], dims[1]);
@@ -2824,5 +2853,5 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {get live() { return live; }, mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, tattoo, tattoosChanged: () => (who ? reInk(who) : null), renderTo, stats, three, showLook, on, wear, dye, lend, prefetch, files, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
+  return {get live() { return live; }, mount, setCharacter, dress, preview, endPreview, camera, frame, highlight, setHidden, setQuality, setStage, tattoo, tattoosChanged: () => (who ? reInk(who) : null), renderTo, settled, headToToe, stats, three, showLook, on, wear, dye, lend, prefetch, files, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
 }

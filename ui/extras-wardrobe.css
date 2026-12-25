@@ -168,10 +168,18 @@
 .wdx .wdx-shell[data-wdx-full="true"] .wdx-tab.wdx-tab-write:not([aria-disabled="true"], .wdx-is-demo) { color: #221f2e; }
 .wdx .wdx-shell[data-wdx-full="true"] .wdx-tab-n:not(:empty) { border-radius: 2px; background: var(--sg-coral, #ff94c4); color: #221f2e; font: 700 .78rem/1.15rem var(--sg-font-text); letter-spacing: 0; }
 
-/* Photo mode: the room and its frame alone */
-.vv-room .wdx .wdx-shell[data-wdx-photo="true"] { --room-shift: 0px; grid-template: "bar" auto "." minmax(0, 1fr) / minmax(0, 1fr); }
+/* Photo mode: the room and its frame alone, without the page's own head */
+.vv-room:has(.wdx-shell[data-wdx-photo="true"]) :is(.vm-top, .vm-tabs) { visibility: hidden; }
+.vv-room .wdx .wdx-shell[data-wdx-photo="true"] { --room-shift: 0px; padding-block-start: 1.25rem; grid-template: "bar" auto "." minmax(0, 1fr) / minmax(0, 1fr); }
 .vv-room .wdx-shell[data-wdx-photo="true"] :is(.wdx-canvas, .wdx-ghost)::after { content: none; }
-.vv-room .wdx .wdx-lt-photo { inset-block-end: calc(var(--vm-bar) + 1rem); border-radius: 0; background: rgb(var(--room) / .93); }
+.vv-room .wdx .wdx-lt-photo { inset-block-end: calc(var(--vm-bar) + 1rem); max-block-size: calc(100vh - var(--vm-bar) - 12rem); border-radius: 0; background: rgb(var(--room) / .93); }
+.vv-room .wdx .wdx-shell[data-wdx-photo="true"] .wdx-lt { inset-block-start: 4.5rem; }
+.vv-room .wdx .wdx-shell[data-wdx-photo="true"]:has(.wdx-lt-pop:not([hidden])) .wdx-lt-photo { visibility: hidden; }   /* the light's menu opens in its place */
+.vv-room .wdx-shell[data-wdx-photo="true"] .wdx-cams { inset-block-start: 7.25rem; }
+/* what opens over the picture is solid on a phone too (the surface colour of these boxes is a see-through one there), and nothing lies on it */
+.wdx .wdx-shell[data-wdx-full="true"] :is(.wdx-more-p, .wdx-lt-pop, .wdx-br-filters, .wdx-skip), .vv-room .wdx :is(.wdx-skip, .wdx-br-fend) { background: #120f16; }
+.wdx .wdx-shell[data-wdx-full="true"] .wdx-br-fend { background: #120f16; }
+.wdx-shell[data-wdx-full="true"]:has(.wdx-lt-pop:not([hidden])) .vv-sn-btn, .wdx-shell[data-wdx-full="true"][data-wdx-photo="true"] .wdx-hd { visibility: hidden; }
 
 /* a tablet held upright: the list slides in from its side over the room */
 .vv-room .wdx .wdx-shell[data-wdx-layout="tablet"] { --room-shift: 0px; grid-template: "bar" auto "." minmax(0, 1fr) "wear" auto / minmax(0, 1fr); }
