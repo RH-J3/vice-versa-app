@@ -492,8 +492,8 @@ export function create(ctx = {}) {
     for (const sl of v.slots.values()) {
       for (const b of sl.root.userData.sgGrafted || []) grafted.push(b);
       if (sl.bound) continue;
-      // what isn't skinned follows the bone it sits on: strand hair the bone most of its strands hang from, the rest the head
-      let name = 'SKEL_Head';
+      // what isn't skinned follows the bone it sits on: strand hair the bone most of its strands hang from, a bracelet the wrist
+      let name = sl.root.userData.sgSeat?.at || 'SKEL_Head';
       sl.root.traverse(o => { const U = o.geometry?.userData; if (U?.sgSegBone && U.sgBoneNames?.length) name = mainBone(U) || name; });
       const bone = v.base.bones.get(name) || v.base.bones.get('SKEL_Head');
       if (bone) loose.push({root: sl.root, bone});
@@ -1642,7 +1642,7 @@ export function create(ctx = {}) {
   // ---- the pose. The game's idle for the character (its heels idle while a mid or high heeled shoe is on, which the
   // flat idle would push the foot through), or the bind pose when "Arms out" is picked. Then the lowest point of the
   // feet (the body's or the shoes') goes onto the floor, and what isn't skinned (strand hair, brows and lashes, a few
-  // accessories) follows the head
+  // accessories) goes with the part of the body it is on
   const guidOf = url => (/[/_]([0-9a-f]{8,16})\.[a-z0-9.]*glb(?:$|\?)/.exec(url || '') || [])[1] || '';
   // a shoe known by its garment's name says its heel there: _hh_ and _sh_ high, _mh_ mid (_fh_ flat)
   const heelOf = url => { const m = /(?:boots|shoes)[a-z0-9_]*_([hsm])h_[a-z0-9_]*\.glb/.exec(url || ''); return m ? (m[1] === 'm' ? 'mid' : 'high') : ''; };
@@ -1695,7 +1695,7 @@ export function create(ctx = {}) {
       r.position.y = stance.y0 ?? r.position.y;
       r.updateMatrixWorld(true);
       const bind = head ? head.matrixWorld.clone() : null, R0 = r.matrixWorld.clone().invert();
-      stance.rel = new Map();
+      stance.rel = new Map(); stance.root0 = r.matrixWorld.clone();
       for (const [n, b] of v.base.bones) stance.rel.set(n, R0.clone().multiply(b.matrixWorld));
       const H = M.St.HEELS || {};
       v.setHeel?.(key !== 'heels' ? 0 : feet.some(g => g === 'high' || (H.high || []).includes(g)) ? HEEL.high : HEEL.mid);
@@ -1716,7 +1716,8 @@ export function create(ctx = {}) {
   }
   // what isn't skinned. Strand hair (scalp hair, brows, lashes, beards, body hair) is posed strand by strand with the
   // body bone under its root, found once per file from the body's nearest vertex: a ponytail moves with the head, chest
-  // hair with the chest, arm hair with the arm. Any other loose piece follows the head
+  // hair with the chest, arm hair with the arm. Any other loose piece (a bracelet, a hat) goes with the part of the body it
+  // sits on (carried)
   function attachLoose() {
     const v = view;
     if (!v?.base || !stance.rel || !M) return;
@@ -1726,7 +1727,8 @@ export function create(ctx = {}) {
       let strands = false;
       r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) strands = true; });
       r.matrix.copy(home);
-      if (!strands && stance.follow) r.matrix.premultiply(stance.follow);
+      const by = strands ? null : carried(r, home) || stance.follow;
+      if (by) r.matrix.premultiply(by);
       r.matrix.decompose(r.position, r.quaternion, r.scale);
       r.updateMatrixWorld(true);
       if (strands) r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) { try { poseStrands(o); } catch (e) { emit('error', {module: NAME, code: 'hair-pose', detail: String(e?.message || e)}); } } });
@@ -1779,6 +1781,46 @@ export function create(ctx = {}) {
         v.render();
       }
     } finally { if (falling === job) falling = 0; }
+  }
+  // EXTRAS: where a loose piece goes in this stance: as the bones around it go, each by how much of the piece it is under, so
+  // a bracelet stays round the wrist however the hand is turned. On the head it is the head alone: no part of the face moves
+  // a hat or glasses. The bones are looked up once per body (userData.sgSeat: at = the one under most of it)
+  function carried(root, home) {
+    const v = view, {THREE} = M, q = new THREE.Vector3();
+    let seat = root.userData.sgSeat;
+    if (seat?.base !== v.base) {
+      const G = bodyGrid(), votes = new Map(), mid = new THREE.Vector3(), whole = n => {
+        for (let b = v.base.bones.get(n); b; b = b.parent) if (b.name === 'SKEL_Head') return b.name;
+        return n;
+      };
+      let all = 0;
+      const walk = (o, at) => {
+        const pos = o.isMesh && o.geometry?.getAttribute('position');
+        for (let i = 0, step = Math.max(1, Math.floor((pos?.count || 0) / 80)); pos && i < pos.count; i += step) {
+          q.fromBufferAttribute(pos, i).applyMatrix4(at); mid.add(q); all++;
+          const n = whole(nearestBone(G, q.x, q.y, q.z)); votes.set(n, (votes.get(n) || 0) + 1);
+        }
+        for (const c of o.children) walk(c, new THREE.Matrix4().multiplyMatrices(at, c.matrix));
+      };
+      root.updateMatrixWorld(true);
+      for (const c of root.children) walk(c, c.matrix);
+      const bones = [...votes].sort((a, b) => b[1] - a[1]);
+      seat = root.userData.sgSeat = {base: v.base, at: bones[0]?.[0] || 'SKEL_Head', bones, mid: mid.divideScalar(all || 1)};
+    }
+    const turn = new THREE.Quaternion(0, 0, 0, 0), to = new THREE.Vector3(), mid = seat.mid.clone().applyMatrix4(home), t = new THREE.Vector3(), r = new THREE.Quaternion(), s = new THREE.Vector3();
+    let sum = 0;
+    for (const [n, w] of seat.bones) {
+      const b = v.base.bones.get(n), b0 = stance.rel.get(n);
+      if (!b || !b0) continue;
+      const by = new THREE.Matrix4().multiplyMatrices(stance.root0, b0).invert().premultiply(b.matrixWorld);
+      by.decompose(t, r, s);
+      const k = turn.dot(r) < 0 ? -w : w;
+      turn.set(turn.x + r.x * k, turn.y + r.y * k, turn.z + r.z * k, turn.w + r.w * k);
+      to.addScaledVector(q.copy(mid).applyMatrix4(by), w); sum += w;
+    }
+    if (!sum) return null;
+    turn.normalize(); to.divideScalar(sum);
+    return new THREE.Matrix4().compose(to.sub(mid.applyQuaternion(turn)), turn, new THREE.Vector3(1, 1, 1));
   }
   // the body's vertices in the base's own space with their main bone, in 3 cm cells (made once per body)
   function bodyGrid() {
