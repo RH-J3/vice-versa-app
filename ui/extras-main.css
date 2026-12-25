@@ -75,6 +75,8 @@ body.vvs-on .route { display: none; }
 .vvs-busy .icon { animation: sg-spin 1s linear infinite; }
 @keyframes sg-spin { to { transform: rotate(360deg); } }
 .vvs-msg { margin-bottom: .75rem; }
+.vvs-code { margin-bottom: .75rem; }
+.vvs-code-text { margin: .5rem 0; font-size: 2rem; letter-spacing: .12em; user-select: all; }
 .vvs-tip, .vvs-alt { color: var(--sg-text-3); margin-top: 1rem; font-size: .92rem; }
 .vvs-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
 .vvs-tile { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; padding: 1.4rem; border-radius: var(--sg-radius-lg); border: 1px solid var(--sg-night-700);

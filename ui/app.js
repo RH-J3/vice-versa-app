@@ -1244,6 +1244,21 @@
     xbox_cloud_timeout: {title: 'Xbox cloud storage didn’t answer in time', why: 'Save Garage asked Xbox cloud storage, and no answer came back in time. The connection is slow or dropping, or Xbox cloud storage is slow right now.',
       steps: ['Wait a minute.', 'Use a cable, or move closer to the router, and pause big downloads or streams on this network.', 'Try again.'], fix: {retry: true}},
     xbox_service_busy: {title: 'Xbox cloud storage is busy', why: 'Xbox cloud storage is busy or down right now.', steps: PB_WAIT_TRY},
+    // Vice Versa: the Microsoft sign-in by code, where there is no Xbox app (a Mac; engine/xbox_cloud/msa_broker.py)
+    xbox_signin_cancelled: {tone: 'warn', title: 'Sign-in stopped', why: 'You stopped the Microsoft sign-in before it finished. Nothing was downloaded or changed.', steps: ['Choose Sign in with Microsoft when you’re ready.'], fix: {retry: true}},
+    xbox_ms_code_expired: {tone: 'warn', title: 'The sign-in code ran out', why: 'Microsoft’s sign-in code works for about 15 minutes, and it wasn’t used in time.',
+      steps: ['Choose Sign in with Microsoft again to get a new code.', 'Open microsoft.com/link and type the new code soon after.'], fix: {retry: true}},
+    xbox_ms_declined: {tone: 'warn', title: 'The sign-in was turned down', why: 'Microsoft says the sign-in was declined on the microsoft.com/link page, so Vice Versa didn’t get access.',
+      steps: ['Choose Sign in with Microsoft again.', 'On microsoft.com/link, sign in with the account that plays GTA VI and allow access.'], fix: {retry: true}},
+    xbox_ms_signin_failed: {title: 'Microsoft sign-in didn’t work', why: 'Microsoft or Xbox Live didn’t accept the sign-in. This can be brief, or this account may need a step on xbox.com first.',
+      steps: ['Wait a minute and try again.', 'Sign in once at xbox.com with the same account, then try again.'], fix: {retry: true}},
+    xbox_ms_no_profile: {title: 'This account has no Xbox profile', why: 'The Microsoft account you signed in with has never been used on Xbox, so it has no cloud saves.',
+      steps: ['Sign in with the account your Xbox uses for GTA VI.'], fix: {retry: true}},
+    xbox_ms_child_account: {title: 'A parent needs to allow this', why: 'This is a child account, and Xbox needs a parent to allow sign-ins from other apps.',
+      steps: ['A parent can allow it in the Microsoft Family Safety settings for this account.', 'Then try again.'], fix: {retry: true}},
+    xbox_ms_region: {title: 'Xbox Live isn’t available for this account here', why: 'Xbox Live says it isn’t available in the country or region this account is set to.', steps: PB_UNKNOWN_STEPS},
+    xbox_ms_adult_check: {title: 'Xbox needs a check on this account first', why: 'Xbox asks for an adult check on this account (some countries need one) before it lets apps sign in.',
+      steps: ['Sign in once at xbox.com with the same account and finish the check.', 'Then try again.'], fix: {retry: true}},
     // 1.57.0 (fxtment, 1gorixxx, Discord, 10 Dec 2026): the account checked is named under Why (problemOf: e.account),
     // with what to do, and that downloads already made stay on this PC. GTA VI in the account's game history but no saves
     // in its cloud is xbox_cloud_not_found; neither is xbox_game_not_played, most often another account in the Xbox app
@@ -1619,6 +1634,11 @@
     if (raw === 'xbox_broker_closed' && ctx.os === 'win' && /a new link to the Xbox app for each try/.test(xbHistory)
         && !/Save Garage as administrator: yes/.test(xbHistory)) p.steps.push(PB_XBOX_ADMIN);
     if (raw === 'xbox_helper_failed' && /Save Garage as administrator: yes/.test(xbHistory)) p.steps = p.steps.filter(s => s !== PB_XBOX_ADMIN);
+    // Vice Versa: on the Microsoft sign-in route (a Mac) there is no Xbox app to open; the sign-in is Vice Versa's own
+    if (raw === 'xbox_signin_expired' && ctx.route === 'microsoft') {
+      p.title = 'The Microsoft sign-in ran out'; p.why = 'Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.';
+      p.steps = ['Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.', 'Try again.'];
+    }
     // ... and how long the send waited for it first (uploads.take_lock, 1.57.0)
     const lockWaited = raw === 'xbox_cloud_locked' && /still locked after waiting (\d+) min/.exec(e.detail || '');
     if (lockWaited) p.why += ` Save Garage waited ${lockWaited[1]} minutes for it, and it stayed locked.`;

@@ -18,7 +18,7 @@
   const putC = v => { try { v == null ? sessionStorage.removeItem(CLASSIC) : sessionStorage.setItem(CLASSIC, v); } catch { /* private window */ } };
   put(CLASSIC, null);                                   // the old, lasting choice from earlier versions
   const R = {busy: '', msg: null, lose: false, ack: get(ACK) === '1'};
-  const STAGE = {xbox_signing_in: 'Checking the Xbox app’s sign-in on this PC…', xbox_account_ready: 'Signed in', xbox_connecting: 'Connecting to your Xbox cloud saves…',
+  const STAGE = {xbox_signin_code: 'Waiting for you to sign in with Microsoft…', xbox_signing_in: 'Checking the Xbox app’s sign-in on this PC…', xbox_account_ready: 'Signed in', xbox_connecting: 'Connecting to your Xbox cloud saves…',
     xbox_connected: 'Connected', xbox_downloading: 'Downloading your saves (a backup is kept on this PC)…', xbox_downloaded: 'Downloaded', xbox_prepared: 'Opening the editor…'};
 
   function take(st, view) {
@@ -36,6 +36,9 @@
   }
 
   const X = () => (H()?.S.state?.xboxCloud) || {};
+  // 'microsoft' where there is no Xbox app (a Mac): Vice Versa signs in to Microsoft by code (engine/xbox_cloud/msa_broker.py)
+  const MS = () => X().route === 'microsoft';
+  const XBOX_TAG = () => MS() ? 'Experimental, Microsoft sign-in' : 'Windows only, tested by players';
   const fmtTime = s => { try { return new Date(s).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}); } catch { return ''; } };
   const isAuto = s => /SARC0015/i.test(s.slot || '') ;
   const slotNo = s => (m => m ? Number(m[1]) + 1 : null)(/SARC([0-9]{4})/.exec(s.slot || ''));
@@ -48,27 +51,30 @@
       await new Promise(r => setTimeout(r, 700));
       const st = await h.api('/api/state');
       const j = st.job || {};
-      if (j.stage && STAGE[j.stage] && R.busy !== STAGE[j.stage] && j.status === 'running') { R.busy = STAGE[j.stage]; h.onState(st); h.redraw(); }
+      if (j.stage && STAGE[j.stage] && R.busy !== STAGE[j.stage] && j.status === 'running') { R.busy = j.stage === 'xbox_signing_in' && MS() ? 'Checking your Xbox account…' : STAGE[j.stage]; h.onState(st); h.redraw(); }
+      // the Microsoft sign-in's code, shown as soon as the engine has it (and gone once it was used)
+      const code = j.status === 'running' && j.stage === 'xbox_signin_code' ? (st.xboxCloud?.signin?.code || '') : '';
+      if (code !== (R.code || '')) { R.code = code; h.onState(st); h.redraw(); }
       if (j.status !== 'running') {
         h.onState(st);
         if (j.status === 'error') throw Object.assign(new Error(j.error?.message || j.error?.code || 'xbox_cloud_failed'), {code: j.error?.code, detail: j.error?.detail});
         return st;
       }
     }
-    throw new Error('It took too long. Check the Xbox app on this PC, then try again.');
+    throw new Error(MS() ? 'It took too long. Try again.' : 'It took too long. Check the Xbox app on this PC, then try again.');
   }
   async function run(label, fn) {
     if (R.busy) return;
     R.busy = label; R.msg = null; H().redraw();
     try { await fn(); }
     catch (e) { R.msg = {bad: true, text: errText(e), detail: e.detail || ''}; }
-    finally { R.busy = ''; H().redraw(); }
+    finally { R.busy = ''; R.code = ''; H().redraw(); }
   }
 
-  const connect = () => run('Checking the Xbox app’s sign-in on this PC…', async () => {
+  const connect = () => run(MS() ? 'Asking Microsoft for a sign-in code…' : 'Checking the Xbox app’s sign-in on this PC…', async () => {
     PC().selectPlatform('xbox');
     await job('/api/xbox-cloud/signin');
-    if (!(X().games || []).length) throw Object.assign(new Error('GTA VI wasn’t found for the Xbox account signed in to the Xbox app on this PC.'), {code: 'xbox_game_not_played'});
+    if (!(X().games || []).length) throw Object.assign(new Error(MS() ? 'GTA VI wasn’t found for the Microsoft account you signed in with.' : 'GTA VI wasn’t found for the Xbox account signed in to the Xbox app on this PC.'), {code: 'xbox_game_not_played'});
   });
   const confirm = () => run('Connecting to your Xbox cloud saves…', async () => {
     const g = (X().games || [])[0];
@@ -120,12 +126,14 @@
     if (conn) { s1 = 'done'; b1 = `<p>Connected as <b data-no-i18n>${who}</b>.</p>`; a1 = btn('connect', 'Use another account', false, busy); }
     else if (signed && (x.games || []).length) {
       s1 = 'now';
-      b1 = `<p>The Xbox app on this PC is signed in as <b data-no-i18n>${who}</b>. Is this the account that plays GTA VI?</p>`;
-      a1 = `${btn('confirm', 'Yes, connect', true, busy || !R.ack)}${btn('connect', 'Check again', false, busy)}`;
+      b1 = MS() ? `<p>You signed in as <b data-no-i18n>${who}</b>. Is this the account that plays GTA VI?</p>`
+        : `<p>The Xbox app on this PC is signed in as <b data-no-i18n>${who}</b>. Is this the account that plays GTA VI?</p>`;
+      a1 = `${btn('confirm', 'Yes, connect', true, busy || !R.ack)}${btn('connect', MS() ? 'Use another account' : 'Check again', false, busy)}`;
     } else {
       s1 = 'now';
-      b1 = `<p>Open the Xbox app on this PC and sign in with the account that plays GTA VI. Then press Connect.</p>`;
-      a1 = btn('connect', 'Connect', true, busy || !R.ack);
+      b1 = MS() ? `<p>Sign in with the Microsoft account that plays GTA VI. Vice Versa shows a code to type at microsoft.com/link, on your phone or this computer. No Xbox app needed, and Vice Versa never sees your password.</p>`
+        : `<p>Open the Xbox app on this PC and sign in with the account that plays GTA VI. Then press Connect.</p>`;
+      a1 = btn('connect', MS() ? 'Sign in with Microsoft' : 'Connect', true, busy || !R.ack);
     }
     if (!R.ack && !conn) b1 += `<label class="vvs-ack"><input type="checkbox" data-vvs-ack> I know Xbox support is experimental, and I keep a copy of my save</label>`;
     // 2. Download
@@ -148,15 +156,18 @@
   function render(main, st) {
     const h = H(), esc = h.esc, ic = h.ic, p = PC().getPlatform();
     document.body.classList.add('vvs-on');
-    const status = R.busy ? `<p class="vvs-busy" role="status">${ic('spinner')}<span>${esc(R.busy)}</span></p>` : '';
+    const code = R.busy && R.code ? `<div class="callout info vvs-code" role="status"><p>On your phone or this computer, open <a href="https://www.microsoft.com/link" target="_blank" rel="noopener noreferrer">microsoft.com/link</a>, sign in with the Microsoft account that plays GTA VI, and type this code:</p>
+      <p class="vvs-code-text" data-no-i18n><b>${esc(R.code)}</b></p><p>This page goes on by itself once you’ve signed in. The code works once, for about 15 minutes.</p>
+      <div class="row">${btn('cancel-signin', 'Cancel sign-in', false, false)}</div></div>` : '';
+    const status = R.busy ? `<p class="vvs-busy" role="status">${ic('spinner')}<span>${esc(R.busy)}</span></p>${code}` : '';
     const msg = R.msg ? `<div class="callout danger vvs-msg" role="alert"><p>${esc(R.msg.text)}</p>${R.msg.detail ? `<details><summary>Details</summary><p data-no-i18n>${esc(R.msg.detail)}</p></details>` : ''}</div>` : '';
     const html = p === 'xbox'
-      ? `<section class="vvs"><div class="vvs-head"><h1>Get your saves</h1><span class="risk caution">${h.sign('caution')}Windows only, tested by players</span></div>
+      ? `<section class="vvs"><div class="vvs-head"><h1>Get your saves</h1><span class="risk caution">${h.sign('caution')}${XBOX_TAG()}</span></div>
           ${status}${msg}${xboxRows()}
           <p class="vvs-alt"><button type="button" class="link" data-vvs="ps5">Use a PS5 instead</button> · <button type="button" class="link" data-vvs="file">Open a save file on this computer</button> · <button type="button" class="link" data-vvs="classic">Use the step-by-step pages</button></p></section>`
       : `<section class="vvs"><div class="vvs-head"><h1>Get your saves</h1></div><p class="vvs-lead">Which console do you play on?</p>
           <div class="vvs-pick">
-            <button type="button" class="vvs-tile" data-vvs="xbox">${ic('pc')}<b>Xbox Series X|S</b><span>Connect, download, edit. Three steps on this page.</span><span class="risk caution">${h.sign('caution')}Windows only, tested by players</span></button>
+            <button type="button" class="vvs-tile" data-vvs="xbox">${ic('pc')}<b>Xbox Series X|S</b><span>Connect, download, edit. Three steps on this page.</span><span class="risk caution">${h.sign('caution')}${XBOX_TAG()}</span></button>
             <button type="button" class="vvs-tile" data-vvs="ps5">${ic('console')}<b>PS5</b><span>Pair with your PS5 over your home network.</span></button>
           </div>
           <p class="vvs-alt"><button type="button" class="link" data-vvs="file">Open a save file on this computer</button></p></section>`;
@@ -176,6 +187,7 @@
     else if (k === 'file') { putC('1'); document.body.classList.remove('vvs-on'); H().findGo({view: 'download', open: 'localPick', find: 'Open a save on this computer'}); }
     else if (k === 'classic') { putC('1'); document.body.classList.remove('vvs-on'); H().redraw(); }
     else if (k === 'connect') connect();
+    else if (k === 'cancel-signin') H().api('/api/cancel', {}).catch(() => {});
     else if (k === 'confirm') confirm();
     else if (k === 'download') download();
     else if (k === 'open') openEd();

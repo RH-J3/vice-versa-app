@@ -98,7 +98,7 @@ The [Releases page](https://github.com/RH-J3/vice-versa-app/releases/tag/vice-ve
 - macOS: `ViceVersa-<version>-macos.zip`. Unzip it and double-click `Start Vice Versa.command`.
 - Linux: `ViceVersa-<version>-linux-x64.tar.gz`. Untar it and run `./SaveGarage --open`.
 
-Xbox works on Windows only, as in Save Garage.
+Xbox works on Windows through the Xbox app, as in Save Garage. On a Mac, Vice Versa signs in to Microsoft with a code (at microsoft.com/link) and needs no Xbox app. The Mac way is experimental: sending a save back with it has not been confirmed on an Xbox yet, so keep a copy of your save first.
 
 From source: see Save Garage's own README below for running it.
 
