@@ -1875,11 +1875,12 @@ button.w3e-wpic { cursor: pointer; }
 .w3e-fav .icon { width: 1.05rem; height: 1.05rem; }
 .w3e-fav:hover { color: var(--sg-text-1); background: rgb(16 15 39 / .8); }
 .w3e-fav.is-on { color: var(--sg-flamingo, #ff8fb3); }
-.w3e-fav.is-on .icon { fill: currentColor; }
+/* the heart on any button that is on is full: the drawing (index.html, i-heart) takes its filling from here */
+[aria-pressed="true"] .icon { --heart-fill: currentColor; }
 .w3e-favrow { display: flex; flex-wrap: wrap; gap: .35rem; }
 .w3e-favb { display: inline-flex; align-items: center; gap: .35rem; }
 .w3e-favb .icon { width: .95rem; height: .95rem; }
-.w3e-favb.is-on .icon { color: var(--sg-flamingo, #ff8fb3); fill: currentColor; }
+.w3e-favb.is-on .icon { color: var(--sg-flamingo, #ff8fb3); }
 .w3e-favbk { margin-top: .75rem; padding-top: .6rem; border-top: 1px solid var(--sg-line-1); display: grid; gap: .5rem; }
 .w3e-favbk > summary { display: flex; align-items: center; gap: .4rem; min-height: 2.3rem; cursor: pointer; font-size: var(--sg-text-small); color: var(--sg-text-2); }
 .w3e-favbk > summary .icon { width: 1rem; height: 1rem; }
