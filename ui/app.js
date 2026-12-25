@@ -16503,7 +16503,7 @@
     }
     for (const c of e.condition || []) {          // CONDITION: repair, refuel and clean (experimental)
       const k = String(c?.key || '').toLowerCase();
-      if (/^[0-9a-f]{8}$/.test(k) && gaCondOk(c)) g.condition[k] = {repair: c.repair === true, refuel: c.refuel === true, clean: c.clean === true, ...(typeof c.fuel === 'number' && c.fuel >= 0 && c.fuel <= 1 ? {fuel: c.fuel} : {})};
+      if (/^[0-9a-f]{8}$/.test(k) && gaCondOk(c)) g.condition[k] = {repair: c.repair === true, refuel: c.refuel === true, clean: c.clean === true, ...(gaFuelOk(c.fuel) ? {fuel: c.fuel} : {})};
     }
     if (e.experimental) g.exp = true;
     if (e.tracker === true) g.tracker = true;           // the tracker removal: gaTidy drops it where the save can't take it
@@ -16590,7 +16590,7 @@
     const trunks = Object.values(g.trunks || {}).filter(t => t && t.guid).map(t => ({guid: t.guid, ...gaTrunkOut(t)}));
     const bulletproof = Object.entries(g.bulletproof || {}).map(([key, on]) => ({key, on}));
     // CONDITION: experimental, so the edit says so
-    const condition = Object.entries(g.condition || {}).filter(([, x]) => gaCondOk(x)).map(([key, x]) => ({key, repair: x.repair === true, refuel: x.refuel === true, clean: x.clean === true, ...(typeof x.fuel === 'number' && x.fuel >= 0 && x.fuel <= 1 ? {fuel: x.fuel} : {})}));
+    const condition = Object.entries(g.condition || {}).filter(([, x]) => gaCondOk(x)).map(([key, x]) => ({key, repair: x.repair === true, refuel: x.refuel === true, clean: x.clean === true, ...(gaFuelOk(x.fuel) ? {fuel: x.fuel} : {})}));
     // shared cars (vehicleshare.py): experimental, so the edit says so; a car to replace that another pick takes out is left
     const shared = Object.values(g.shared || {}).filter(x => x.spot || (x.replace && !g.remove?.[x.replace] && !g.replace?.[x.replace]))
       .map(x => ({car: x.car, ...(x.spot ? {spot: x.spot} : {replace: x.replace}), ...(x.plate ? {plate: x.plate} : {}), ...(x.name ? {name: [...x.name]} : {})}));
@@ -18301,8 +18301,8 @@
     }
     if (k && gaCondOk(g.condition?.[k])) {         // CONDITION: what the save holds now, and what the car gets
       const c = v.condition || {}, x = g.condition[k];
-      row('<span>Condition</span>', `<span>${esc([c.damaged ? T('Damaged') : '', c.fuel != null ? `${T('Fuel')} ${vsPct(c.fuel)}` : '', c.dirt != null ? `${T('Dirt')} ${vsPct(c.dirt)}` : ''].filter(Boolean).join(', ') || T('As it is'))}</span>`,
-        `<span>${esc([x.repair ? T('Repaired') : '', typeof x.fuel === 'number' ? `${T('Fuel')} ${vsPct(x.fuel)}` : (x.refuel ? T('Fuel full') : ''), x.clean ? T('Clean') : ''].filter(Boolean).join(', '))}</span>`);
+      row('<span>Condition</span>', `<span>${esc([c.damaged ? T('Damaged') : '', c.fuel != null ? `${T('Fuel')} ${gaFuelSay(c.fuel, c.fuelOver)}` : '', c.dirt != null ? `${T('Dirt')} ${vsPct(c.dirt)}` : ''].filter(Boolean).join(', ') || T('As it is'))}</span>`,
+        `<span>${esc([x.repair ? T('Repaired') : '', typeof x.fuel === 'number' ? `${T('Fuel')} ${gaFuelSay(x.fuel)}` : (x.refuel ? T('Fuel full') : ''), x.clean ? T('Clean') : ''].filter(Boolean).join(', '))}</span>`);
     }
     const mvTo = v.spotId && gaMoveSim(file).final.get(v.spotId);  // garage.py MOVING CARS: moved, or swapped by a move
     if (mvTo) {
@@ -21642,11 +21642,16 @@
     shared: 'Two cars use this car’s record, so Save Garage leaves its condition alone.', layout: 'Save Garage can’t read this car’s condition.'};
   // CONDITION: a draft entry is a real edit when it asks for a repair, refuel or clean, or carries a fuel LEVEL (0..1).
   // The fuel level is only ever set on a car whose record already carries fuel (a street-form car out in the world).
-  const gaCondOk = x => !!x && typeof x === 'object' && (['repair', 'refuel', 'clean'].some(k => x[k] === true) || (typeof x.fuel === 'number' && x.fuel >= 0 && x.fuel <= 1));
+  // THE HUGE TANK (vehstats.py FUEL_HUGE; EXPERIMENTAL, a guess no console has shown): the one number over a full tank
+  // that can be staged, by its own button. A car that has it reads fuel 1 with the number itself in condition.fuelOver.
+  const GA_FUEL_HUGE = 2 ** 40;
+  const gaFuelOk = n => typeof n === 'number' && ((n >= 0 && n <= 1) || n === GA_FUEL_HUGE);
+  const gaFuelSay = (n, over) => n > 1 || over ? T('Huge tank') : vsPct(n);
+  const gaCondOk = x => !!x && typeof x === 'object' && (['repair', 'refuel', 'clean'].some(k => x[k] === true) || gaFuelOk(x.fuel));
   // stage a fuel level (0..1, clamped) on a car, or clear it when lvl is null; drops the whole entry when nothing is left
   const gaCondFuelSet = (file, k, lvl) => {
     const g = gaDraft(file), cur = {...(g.condition[k] || {})};
-    if (lvl == null || !(lvl >= 0)) delete cur.fuel; else cur.fuel = Math.max(0, Math.min(1, lvl));
+    if (lvl == null || !(lvl >= 0)) delete cur.fuel; else cur.fuel = lvl === GA_FUEL_HUGE ? lvl : Math.max(0, Math.min(1, lvl));
     if (gaCondOk(cur)) g.condition[k] = cur; else delete g.condition[k];
   };
   const vsPct = x => `${nf.format(Math.round(x * 100))}%`;
@@ -21658,7 +21663,7 @@
       return `<div class="ga-mod-sec"><div class="ga-mod-sec-head"><span class="ga-mod-sec-title">${esc(T('Condition'))}</span><span class="ga-mod-ro">${esc(T('In save'))}</span></div>
         <p class="note">${esc(T(GA_COND_WHY[v.conditionWhy] || GA_COND_WHY.layout))}${v.repairCost ? ` ${esc(T('Repair bill on this car:'))} <span data-no-i18n>$${nf.format(v.repairCost)}</span>` : ''}</p></div>`;
     }
-    const facts = [c.fuel != null ? `<span class="ga-part-pill">${esc(T('Fuel'))} <span data-no-i18n>${vsPct(c.fuel)}</span></span>` : '',
+    const facts = [c.fuel != null ? `<span class="ga-part-pill">${esc(T('Fuel'))} <span data-no-i18n>${esc(gaFuelSay(c.fuel, c.fuelOver))}</span></span>` : '',
       c.dirt != null ? `<span class="ga-part-pill">${esc(T('Dirt'))} <span data-no-i18n>${vsPct(c.dirt)}</span></span>` : '',
       `<span class="ga-part-pill">${esc(T(c.damaged ? 'Damaged' : 'No damage'))}</span>`,
       v.repairCost ? `<span class="ga-part-pill">${esc(T('Repair bill'))} <span data-no-i18n>$${nf.format(v.repairCost)}</span></span>` : ''].join('');
@@ -21668,11 +21673,15 @@
     // FUEL LEVEL (experimental): a slider 0 to 100 percent plus a Fill up button, shown only for a car that carries fuel
     // (c.fuel != null, a street-form car). want.fuel is the staged level; with none staged the slider shows what is in
     // the save now. Only a car out in the world carries fuel, so a parked or just-added car never reaches this.
-    const fuelPct = Math.round((typeof want.fuel === 'number' ? want.fuel : c.fuel) * 100);
+    // The huge tank shows as a full slider and its own name beside it.
+    const staged = typeof want.fuel === 'number', huge = staged ? want.fuel === GA_FUEL_HUGE : !!c.fuelOver;
+    const fuelPct = Math.round(Math.min(1, staged ? want.fuel : c.fuel) * 100), fuelSay = huge ? T('Huge tank') : `${fuelPct}%`;
     const fuelCtl = c.fuel != null ? `<div class="ga-fuel" role="group" aria-label="${esc(T('Fuel level'))}">
-        <div class="ga-fuel-top"><span class="ga-mod-name">${esc(T('Fuel level'))}</span><span class="ga-mod-st" data-no-i18n>${fuelPct}%</span></div>
-        <div class="ga-fuel-row"><input type="range" min="0" max="100" step="1" value="${fuelPct}" data-ga-fuel="${k}" aria-label="${esc(T('Fuel level'))}" aria-valuetext="${fuelPct}%" ${can ? '' : 'disabled'}>
-          <button type="button" class="btn small quiet" data-act="ga-fuel-fill" data-key="${k}" ${can ? '' : 'disabled'}>${esc(T('Fill up'))}</button></div></div>` : '';
+        <div class="ga-fuel-top"><span class="ga-mod-name">${esc(T('Fuel level'))}</span><span class="ga-mod-st" data-no-i18n>${esc(fuelSay)}</span></div>
+        <div class="ga-fuel-row"><input type="range" min="0" max="100" step="1" value="${fuelPct}" data-ga-fuel="${k}" aria-label="${esc(T('Fuel level'))}" aria-valuetext="${esc(fuelSay)}" ${can ? '' : 'disabled'}>
+          <button type="button" class="btn small quiet" data-act="ga-fuel-fill" data-key="${k}" ${can ? '' : 'disabled'}>${esc(T('Fill up'))}</button></div>
+        ${can ? `<button type="button" class="btn small quiet" data-act="ga-fuel-huge" data-key="${k}" aria-pressed="${huge}" ${huge ? 'disabled' : ''}>${esc(T('Try a huge tank'))}</button>
+        <p class="ga-mod-note">${esc(T('A test for one car: it writes a fuel number so big that driving may never bring it down. The game may cut it back to a full tank. Not tested on a console, so use a spare save. Fill up puts a normal full tank back.'))}</p>` : ''}</div>` : '';
     return `<div class="ga-mod-sec"><div class="ga-mod-sec-head"><span class="ga-mod-sec-title">${esc(T('Condition'))} ${riskTag('experimental')}</span></div>
       <div class="ga-parts-list">${facts}</div>
       <div class="ga-mod-grid" role="group" aria-label="${esc(T('Condition'))}">${box('repair', 'Repair', c.damaged || !!v.repairCost)}${box('clean', 'Clean', c.dirt != null && c.dirt > 0)}</div>
@@ -27574,6 +27583,11 @@
     ...(g.renumber ? (G.numberClashes?.groups || []).flatMap(c => c.members.filter(m => m.renumber).map(m => ({label: `Record number of its own (experimental): ${m.label}${m.plate ? ` (${m.plate})` : ''}`, value: String(c.number), newValue: 'a free number'}))) : []),
     ...Object.keys(g.untrack || {}).map(k => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Tracker: ${v ? name(v.model) : k}`, value: v?.trackerKind === 'integrated' ? 'standard' : v?.trackerKind || 'advanced', newValue: 'removed'}; }),
     ...Object.entries(g.specs || {}).map(([k, on]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Police spec: ${v ? name(v.model) : k}`, value: v?.policeSpec ? 'police spec' : 'normal spec', newValue: on ? 'police spec' : 'normal spec'}; }),
+    // CONDITION: listed too (the count had them, the list didn't); experimental, as the edit is
+    ...Object.entries(g.condition || {}).filter(([, x]) => gaCondOk(x)).map(([k, x]) => { const v = (G.vehicles || []).find(y => y.key === k), c = v?.condition || {}, lvl = typeof x.fuel === 'number' ? x.fuel : x.refuel ? 1 : null;
+      return {label: `Condition: ${v ? name(v.model) : k} (experimental)`,
+        value: [lvl != null && c.fuel != null ? `fuel ${gaFuelSay(c.fuel, c.fuelOver)}` : '', x.repair && c.damaged ? 'damaged' : '', x.clean && c.dirt != null ? `dirt ${vsPct(c.dirt)}` : ''].filter(Boolean).join(', '),
+        newValue: [lvl != null ? `fuel ${gaFuelSay(lvl)}` : '', x.repair ? 'repaired' : '', x.clean ? 'clean' : ''].filter(Boolean).join(', ')}; }),
     ...Object.entries(g.drives || {}).map(([k, set]) => { const v = (G.vehicles || []).find(x => x.key === k), say = h => { const d = G.drives?.sets?.[h]; return d ? `${gaDriveSay(d)}${h === v?.model ? '' : ` (${d.label})`}` : h || ''; }; return {label: `Drive: ${v ? name(v.model) : k}`, value: say(v?.driveSet), newValue: say(set || v?.model)}; }),
     ...Object.entries(g.trunks || {}).map(([, tr]) => { const v = (G.vehicles || []).find(x => x.guid === tr.guid); return {label: `Trunk: ${v ? v.label : tr.guid}`, value: `${v?.trunk?.size || 0}-slot (${v?.trunk?.slots?.length || 0} items)`, newValue: `${tr.size ?? v?.trunk?.size ?? 0}-slot (${(tr.slots || []).length} items)`}; }),
     // the trunk of a car this edit adds (garage.py TRUNKS OF ADDED CARS)
@@ -35100,6 +35114,12 @@
         if (!gaExpOn(s.file)) return;
         const k = b.dataset.key, v = (G.vehicles || []).find(x => x.key === k);
         if (v?.conditionEdit && v.condition?.fuel != null) { gaCondFuelSet(s.file, k, 1); gaTidy(s.file); gaRender(b); }
+        return;
+      }
+      if (a === 'ga-fuel-huge') {               // CONDITION: the huge tank, a test (GA_FUEL_HUGE)
+        if (!gaExpOn(s.file)) return;
+        const k = b.dataset.key, v = (G.vehicles || []).find(x => x.key === k);
+        if (v?.conditionEdit && v.condition?.fuel != null) { gaCondFuelSet(s.file, k, GA_FUEL_HUGE); gaTidy(s.file); gaRender(b); }
         return;
       }
       if (a === 'ga-lmore') {                   // VEHICLE STATS and CONDITION of a car not in a garage: open or close

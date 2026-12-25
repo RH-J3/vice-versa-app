@@ -12564,5 +12564,8 @@
 "Use it from a Mac or phone": "Usarlo desde un Mac o un móvil",
 "Turn it on": "Activar",
 "Turn it off": "Desactivar",
-"Show a code": "Mostrar un código"
+"Show a code": "Mostrar un código",
+"Try a huge tank": "Probar un depósito enorme",
+"Huge tank": "Depósito enorme",
+"A test for one car: it writes a fuel number so big that driving may never bring it down. The game may cut it back to a full tank. Not tested on a console, so use a spare save. Fill up puts a normal full tank back.": "Una prueba para un coche: escribe un valor de combustible tan grande que quizá nunca baje al conducir. El juego puede recortarlo a un depósito lleno. No se ha probado en una consola, así que usa una partida de reserva. Llenar el depósito vuelve a poner un depósito lleno normal."
 }

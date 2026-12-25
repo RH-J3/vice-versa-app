@@ -12564,5 +12564,8 @@
 "Use it from a Mac or phone": "Mac veya telefondan kullan",
 "Turn it on": "Aç",
 "Turn it off": "Kapat",
-"Show a code": "Kod göster"
+"Show a code": "Kod göster",
+"Try a huge tank": "Dev depoyu dene",
+"Huge tank": "Dev depo",
+"A test for one car: it writes a fuel number so big that driving may never bring it down. The game may cut it back to a full tank. Not tested on a console, so use a spare save. Fill up puts a normal full tank back.": "Tek araçlık bir deneme: o kadar büyük bir yakıt değeri yazar ki sürüş onu belki hiç azaltmaz. Oyun bunu dolu bir depoya düşürebilir. Konsolda denenmedi, bu yüzden yedek bir kayıt kullan. Depoyu doldur, normal dolu depoyu geri getirir."
 }

@@ -12564,5 +12564,8 @@
 "Use it from a Mac or phone": "用 Mac 或手機操作",
 "Turn it on": "開啟",
 "Turn it off": "關閉",
-"Show a code": "顯示配對碼"
+"Show a code": "顯示配對碼",
+"Try a huge tank": "試試超大油箱",
+"Huge tank": "超大油箱",
+"A test for one car: it writes a fuel number so big that driving may never bring it down. The game may cut it back to a full tank. Not tested on a console, so use a spare save. Fill up puts a normal full tank back.": "針對一輛車的測試：寫入一個極大的燃油數值，駕駛時可能永遠不會減少。遊戲可能會把它削減為滿油。尚未在主機上測試，請使用備用存檔。「加滿油」可恢復為普通的滿油。"
 }

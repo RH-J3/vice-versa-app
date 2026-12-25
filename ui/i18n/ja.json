@@ -12564,5 +12564,8 @@
 "Use it from a Mac or phone": "Macやスマホから使う",
 "Turn it on": "オンにする",
 "Turn it off": "オフにする",
-"Show a code": "コードを表示"
+"Show a code": "コードを表示",
+"Try a huge tank": "巨大タンクを試す",
+"Huge tank": "巨大タンク",
+"A test for one car: it writes a fuel number so big that driving may never bring it down. The game may cut it back to a full tank. Not tested on a console, so use a spare save. Fill up puts a normal full tank back.": "車1台用のテストです。走行しても減らない可能性があるほど大きな燃料の値を書き込みます。ゲームが満タンの値まで戻すかもしれません。ゲーム機では未テストなので、予備のセーブを使ってください。「満タンにする」で通常の満タンに戻ります。"
 }

@@ -12564,5 +12564,8 @@
 "Use it from a Mac or phone": "Использовать с Mac или телефона",
 "Turn it on": "Включить",
 "Turn it off": "Выключить",
-"Show a code": "Показать код"
+"Show a code": "Показать код",
+"Try a huge tank": "Попробовать огромный бак",
+"Huge tank": "Огромный бак",
+"A test for one car: it writes a fuel number so big that driving may never bring it down. The game may cut it back to a full tank. Not tested on a console, so use a spare save. Fill up puts a normal full tank back.": "Проверка на одной машине: записывает такое большое число топлива, что при езде оно, возможно, никогда не уменьшится. Игра может урезать его до полного бака. На консоли не проверено, поэтому возьмите запасное сохранение. «Полный бак» возвращает обычный полный бак."
 }
