@@ -18,7 +18,7 @@ body.vm-on main:has([data-wv-host]) .wd-exp-top { display: none !important; }
 .wv-face.is-worn::after { content: ""; position: absolute; inset-block-start: .2rem; inset-inline-end: .3rem; inline-size: .85rem; block-size: .85rem; border-radius: 50%; background: var(--vv-hot); box-shadow: 0 0 0 2px var(--sg-surface-0, #1c1428); }
 .wv-head { flex: 1 1 auto; min-width: 0; }
 body #panel#panel .wv-head > p { margin: 0; max-width: 44rem; font-size: 1.12rem; line-height: 1.4; color: var(--sg-text-1); text-wrap: pretty; }
-.wv .wv-luck { flex: none; display: inline-flex; align-items: center; gap: .6rem; min-height: 3.2rem; padding: 0 1.3rem; border: 0; border-radius: 2px; background: var(--sg-coral, #ff94c4); color: var(--vc-ink, #221f2e); font: var(--wv-face); font-size: 1.35rem; font-stretch: 62%; letter-spacing: .03em; text-transform: uppercase; cursor: pointer; transition: transform .16s var(--sg-ease-out); }
+.wv .wv-luck { flex: none; display: inline-flex; align-items: center; gap: .6rem; min-height: 3.2rem; padding: 0 1.3rem; border: 0; border-radius: 2px; background: var(--sg-coral, #ff94c4); color: var(--vv-pop-ink, #221f2e); font: var(--wv-face); font-size: 1.35rem; font-stretch: 62%; letter-spacing: .03em; text-transform: uppercase; cursor: pointer; transition: transform .16s var(--sg-ease-out); }
 
 /* ================================================================ the themes: posters in a row */
 .wv-themes { display: flex; gap: 3px; margin-block-end: .75rem; overflow-x: auto; scrollbar-width: thin; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }

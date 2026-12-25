@@ -183,6 +183,7 @@ dialog.clo-big[open]{animation:clo-in .22s ease}
 .clo-hrow:first-child{border-top:0}
 .clo-hrow>span:first-child{flex:1;color:var(--clo-dim);font-size:15px}
 .clo-hrow b{font-size:15.5px;font-weight:600;text-align:end}
+:root[data-theme="light"] .clo-hrows{--clo-dim:var(--sg-text-2);color:var(--sg-text-1)}:root[data-theme="light"] .clo .clo-hrow{border-color:var(--sg-line-1)}:root[data-theme="light"] .clo-hcard .clo-hd h3{color:var(--sg-text-1)}   /* these lie on the page itself, not on a picture */
 
 @media (min-width:700px){.clo-hcard{grid-template-columns:300px minmax(0,1fr)}.clo-hcard .clo-hd{grid-column:1/-1}.clo-hrows{align-self:center}
   .clo-hcap{display:block}.clo-hcap b{padding:0;font-size:24px;-webkit-line-clamp:1}.clo .clo-hcap .clo-btn{display:flex;justify-content:center;margin-top:9px}}
