@@ -138,6 +138,26 @@
     strip: () => document.querySelector('.st aside.st-strip'),
     top: () => document.querySelector('.st header.st-top'),
     auto: () => !!emb?.auto,
+    chosen: () => chosen,
+    // EDIT CAR where no car editor is open: the button was pressed in the 3D pop-up of a car on the garage page. The car
+    // that pop-up shows ('' when it isn't one), and the Car Editor Studio opened on it, with this showroom in front
+    car: () => (sent && !bridge.panel() && sent.host?.closest?.('dialog.m3d')?.dataset.car) || '',
+    edit() {
+      const car = bridge.car(), list = document.querySelector('#panel');
+      if (!car || !list) return false;
+      const pop = sent.host.closest('dialog');
+      unembed(); pop.close();
+      const b = document.createElement('button');                 // the garage page's own button for it, pressed for the player
+      b.type = 'button'; b.hidden = true; b.dataset.act = 'ge-open'; b.dataset.car = car;
+      list.append(b); b.click(); b.remove();
+      return true;
+    },
+    // what the 3D pop-up says while its model is on the way (the megabytes so far), for the showroom in front of it.
+    // bad: why there won't be one
+    says(kind) {
+      const m = bridge.view(kind)?.host?.closest?.('dialog.m3d')?.querySelector('.m3d-msg'), text = m?.textContent.trim();
+      return text ? {text, bad: m.classList.contains('is-err')} : null;
+    },
     state() { const v = bridge.viewer(); return v ? {busy: v.vvBusy, stamp: v.vvStamp} : null; },
     // the car the Car Editor Studio is on now, by its name (the showroom checks it is the car it shows)
     carName: () => (document.querySelector('.st #st-car-n') || document.querySelector('.st .st-title > b'))?.textContent.trim() || '',
@@ -154,6 +174,21 @@
   // import map word for word, so nothing new is allowed in. The frame hangs on <body>: the editor redraws itself
   // after every press, and a frame moved along with it would start over.
   let emb = null;
+  // THE 3D POP-UP IS A WINDOW OF ITS OWN, above everything on the page (a modal <dialog>). A frame on <body> opened
+  // behind it: nothing seemed to happen, and once the pop-up was closed its 3D view was gone, so the model never came.
+  // With a pop-up open the showroom gets a window of its own, in front of it, and closing it shows the pop-up again
+  const popUp = () => [...document.querySelectorAll('dialog[open]')].some(d => { try { return d.matches(':modal'); } catch { return false; } });
+  function onTop(me) {
+    const d = me.over = document.createElement('dialog');
+    d.className = 'vv-sn-host';
+    d.setAttribute('aria-label', 'Vice Studio');
+    d.setAttribute('style', 'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:#07080c');
+    d.append(me.frame);
+    d.addEventListener('cancel', e => { e.preventDefault(); if (emb === me) leave(); });      // Esc, or a phone's back button
+    d.addEventListener('close', () => { if (emb === me) leave(); });
+    document.body.append(d);
+    d.showModal();
+  }
   async function embed(kind = 'car') {
     unembed();
     const me = emb = {frame: document.createElement('iframe'), focus: document.activeElement};
@@ -168,7 +203,7 @@
     me.frame.className = 'vv-sn-frame';
     me.frame.title = 'Vice Studio';
     me.frame.setAttribute('style', 'position:fixed;inset:0;width:100%;height:100%;z-index:940;border:0;background:#07080c;color-scheme:dark');
-    document.body.append(me.frame);
+    if (popUp()) onTop(me); else document.body.append(me.frame);
     // the way out works from the first moment, before the showroom's own code has loaded
     const wire = setInterval(() => {
       const b = emb === me ? me.frame.contentDocument?.getElementById('sn-leave') : null;
@@ -204,7 +239,7 @@
       };
       rzBox.addEventListener('pointerdown', e => { if (e.isTrusted && e.button === 0) pass('pointerdown', e); });
       rzBox.addEventListener('pointerup', e => { if (e.isTrusted && e.button === 0) pass('pointerup', e); });
-      document.body.append(rzBox);
+      (emb.over || document.body).append(rzBox);
     }
     const c = rzBox.firstChild, w = Math.min(src.width, 920), h = Math.round(w * src.height / src.width);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -218,6 +253,7 @@
     clearInterval(rzTimer); rzTimer = 0; rzBox?.remove(); rzBox = null;
     emb = null;
     was.frame.remove();
+    if (was.over) { was.over.close(); was.over.remove(); }
     hushAll(false);
     try { was.focus?.focus?.(); } catch { /* gone with a redraw */ }
   }
@@ -237,8 +273,13 @@
     sent = viewer;
     embed('car').then(ok => { if (ok && emb) emb.auto = true; });
   }
+  // opened on one car (that car's own Car Editor Studio button, or Edit car in the showroom), the studio starts with
+  // that car; opened without one, it starts with the list of cars
+  let chosen = false;
   // the studio was closed (its own X or Done, pressed there or passed on from the showroom): the showroom goes with it
   document.addEventListener('click', e => {
+    const open = e.target?.closest?.('[data-act="ge-open"], [data-act="st-enter"]');
+    if (open) chosen = !!open.dataset.car;
     if (!e.target?.closest?.('[data-act="st-exit"]')) return;
     plain = false;
     if (emb?.auto) unembed();
@@ -268,7 +309,8 @@
       e.stopPropagation();
       // in this page, over the whole window; Shift or Ctrl with the press opens it in a tab of its own instead
       if (e.shiftKey || e.ctrlKey || e.metaKey) return void go(viewer, b);
-      const kind = viewer.vehicle ? 'car' : 'person';
+      // a car's view is told by what it can load: the button may be pressed before its car is in
+      const kind = viewer.vehicle || typeof viewer.loadAssembly === 'function' ? 'car' : 'person';
       if (kind === 'car') sent = viewer; else sentPerson = viewer;
       embed(kind);
     });

@@ -308,8 +308,7 @@ async function start() {
   scene = new THREE.Scene();
   scene.environmentNode = stage.roomEnv = new RoomEnv();
   scene.add(subjects);
-  const Camera = STUDIO ? DockCamera : THREE.PerspectiveCamera;
-  camera = new Camera(32, 1, 0.05, 600);
+  camera = new DockCamera(32, 1, 0.05, 600);
   camera.position.set(-5.2, 1.6, -6.4);
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -346,7 +345,7 @@ async function start() {
   if (QS.get('hold') !== '1') renderer.setAnimationLoop(frame);      // ?hold=1: a test draws its own frames
   // standing in for the Car Editor Studio, with the editor's list of cars there: the car is picked first (studio-edit.js
   // first), so nothing is built here until then.
-  const PICK = STUDIO && (() => { try { return !!window.parent.SGExtras3D.bridge.strip?.() && !!window.parent.SGExtras3D.bridge.panel?.(); } catch { return false; } })();
+  const PICK = STUDIO && (() => { try { const B = window.parent.SGExtras3D.bridge; return !!B.strip?.() && !!B.panel?.() && !B.chosen?.(); } catch { return false; } })();
   const got = PICK ? (msg('Pick a car in the panel to bring it in.'), true) : await fromHandoff();
   for (const [k, pending] of incoming) {
     const data = await pending;
@@ -2850,16 +2849,22 @@ class DockCamera extends THREE.PerspectiveCamera {
     this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
   }
 }
+const UPRIGHT = matchMedia('(max-width: 760px)');      // a phone held upright (the same width as in studio-next.css)
+// WHAT IS SHOWN STANDS IN THE MIDDLE OF WHAT THE PANEL LEAVES FREE: the car editor's panel on the left, Vice Studio's
+// own on the right, and on a phone either one over the lower part of the picture. A saved picture and Photo mode have
+// the whole window
 function frameDock() {
-  if (!STUDIO || !camera) return;
-  const dock = $('sn-edit').getBoundingClientRect(), w = innerWidth, h = innerHeight;
+  if (!camera) return;
+  const w = innerWidth, h = innerHeight, below = UPRIGHT.matches, whole = !STUDIO && (S.exporting || S.photo);
   if (!w || !h) return;
-  const below = matchMedia('(max-width: 760px)').matches;
-  const left = below ? 0 : dock.right, bottom = below && dock.height ? h - dock.top : 0;
-  const top = below ? 50 : 0;
-  const vw = w - left, vh = h - bottom - top;
-  camera.zoom = Math.max(.1, Math.min(1, vh / h, vw / (h * (below ? 1.65 : 1.45))));   // on a phone held upright the longest cars fit side to side too
-  camera.dockX = left / w;
+  const dock = $(STUDIO ? 'sn-edit' : 'sn-panel').getBoundingClientRect();
+  const left = !STUDIO || below ? 0 : dock.right, right = STUDIO || below || whole || !dock.width ? 0 : w - dock.left;
+  const bottom = below && !whole && dock.height ? h - dock.top : 0;
+  const top = !below || whole ? 0 : STUDIO ? 50 : 106;          // the rows of buttons
+  const vw = w - left - right, vh = h - bottom - top;
+  // on a phone held upright the longest cars fit side to side too; a character is as tall as the room left
+  camera.zoom = STUDIO ? Math.max(.1, Math.min(1, vh / h, vw / (h * (below ? 1.65 : 1.45)))) : S.show === 'car' ? Math.min(1, vw / w * 1.12) : vh / h;
+  camera.dockX = (left - right) / w;
   camera.dockY = (bottom - top) / h;
   camera.updateProjectionMatrix();
   $('sn-msg').style.left = (left + vw / 2) + 'px';
@@ -2875,14 +2880,22 @@ function bridgeOf() {
 async function takeLive(kind, o = {}) {
   const B = bridgeOf(), t0 = performance.now();
   if (!B) return false;
-  let v = B.view ? B.view(kind) : kind === 'car' ? B.viewer() : null;
-  if ((!v || v.vvBusy) && !o.quiet) msg('The editor is still building the model…');
-  while ((!v || v.vvBusy) && performance.now() - t0 < 60000) {
+  const view = () => (B.view ? B.view(kind) : kind === 'car' ? B.viewer() : null);
+  // ON ITS WAY: a car being built, and, when Vice Studio was pressed before the model came, a view with nothing in it or
+  // a character who isn't dressed yet. No view at all is given a minute (the page may be drawing it again); a view still
+  // loading is waited for as long as it takes (a big car over a slow line), with what its own page says about it
+  const coming = v => !!v.vvBusy || (!o.quiet && (kind === 'car' ? !v.vehicle : v.vvReady ? !v.vvReady() : !v.root?.children.length));
+  let v = view();
+  while (!v || coming(v)) {
+    const said = o.quiet ? null : B.says?.(kind), ms = performance.now() - t0;
+    if (said?.bad) { S.why = said.text; break; }
+    if (ms > (v && !o.quiet ? v.vvBusy ? 9e5 : 180000 : 60000)) break;
+    const t = said?.text.replace(/…?$/, '…') || 'The editor is still building the model…';
+    if (!o.quiet && $('sn-msg').textContent !== t) msg(t);
     await new Promise(r => setTimeout(r, document.hidden ? 200 : 32));
-    v = B.view ? B.view(kind) : B.viewer();
+    v = view();
   }
-  if (v?.vvBusy) return false;
-  if (!v) return false;
+  if (!v || coming(v)) return false;
   // A CAR SHOWN A MOMENT AGO comes back as it was: no pieces, looks or shade made again
   const key = kind === 'car' && KEEP_CARS ? (() => { try { return lookKey(v); } catch { return ''; } })() : '';
   const again = key && carsKept.get(key);
@@ -3121,7 +3134,7 @@ function place() {
 function fitView() {
   const big = reach();
   camera.near = Math.max(0.02, big / 200); camera.far = 600;
-  camera.updateProjectionMatrix();
+  if (STUDIO) camera.updateProjectionMatrix(); else frameDock();
   controls.minDistance = Math.max(0.35, big * 0.12);
   const lens = PLACES[S.place].fov || 32;
   if (S.inside) { if (S.out) S.out.fov = lens; } else if (camera.fov !== lens) { camera.fov = lens; camera.updateProjectionMatrix(); }
@@ -3535,6 +3548,15 @@ function lampGlass() {
   S.car.root.traverse(o => { if (o.userData.snLamps) for (const m of [].concat(o.userData.snOrig)) if (m?.userData.snLamp && !m.userData.snLamp.glass) m.opacity = on ? Math.max(m.userData.snLamp.o, 0.9) : m.userData.snLamp.o; });
 }
 
+// no model came. Over the editor's page: said in one line, with the way back to the 3D view
+function missing() {
+  if (!EMBED) { msg('The model didn’t arrive. Press Vice Studio on the 3D view again.'); return; }
+  msg(S.why || 'This model couldn’t be brought over.');
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'sn-go'; b.textContent = 'Go back';
+  b.addEventListener('click', () => $('sn-leave').click());
+  $('sn-msg').append(b);
+}
 // ---------- the GLBs the Vice Studio button kept (ui/extras-studio.js): the one just sent, and the last of the other kind
 async function fromHandoff() {
   const token = /[#&]t=([a-z0-9]+)/.exec(location.hash)?.[1], live = EMBED ? document.documentElement.dataset.kind || 'car' : /[#&]d=(car|person)/.exec(location.hash)?.[1];
@@ -3544,14 +3566,14 @@ async function fromHandoff() {
   if (live) {
     msg('Taking the model from Vice Versa…');
     if (await takeLive(live, {label: label(live)}).catch(e => { console.error('Vice Studio', e); return false; })) first = {kind: live};
-    else { msg('The model didn’t arrive. Press Vice Studio on the 3D view again.'); return true; }
+    else { missing(); return true; }
   } else if (token) {
     msg('Copying the model from Vice Versa…');
     for (let i = 0; i < 240 && !first; i++) {
       const v = await readKept('last').catch(() => null);
       if (v && v.token === token && v.glb) first = v; else await new Promise(r => setTimeout(r, 250));
     }
-    if (!first) { msg('The model didn’t arrive. Press Vice Studio on the 3D view again.'); return true; }
+    if (!first) { missing(); return true; }
     await showModel(first.glb, first.kind, label(first.kind));
   }
   // the other one, from an earlier press: a car for the character to stand by, or a character for the car
@@ -3594,6 +3616,7 @@ async function wallpaper(w, h, save = true) {
   await settled();      // a model still being built: the picture waits for all of it
   if (S.exporting || S.photo || (S.photoWait && !S.photoCancel)) { $('sn-wall-note').textContent = S.exporting ? 'A wallpaper is being drawn already.' : 'Photo mode is on: press Save there, or switch it off for a wallpaper.'; return null; }
   S.exporting = true; reflectionScale();
+  if (!STUDIO) frameDock();
   const note = $('sn-wall-note'), fov = camera.fov, aspect = camera.aspect;
   note.textContent = `Drawing ${w} × ${h}…`;
   await new Promise(r => setTimeout(r, 30));
@@ -3706,6 +3729,7 @@ async function photoOn() {
     S.fly = null;
     photoPrep(true);
     S.photo = true; ptReady = false;
+    if (!STUDIO) frameDock();
     await pt.setScene(scene, camera);
     if (!S.photo || my !== S.photoSeq) { if (!S.photo) $('sn-photo-note').textContent = ''; return; }   // switched off (or again) meanwhile
     ptReady = true;
@@ -3721,6 +3745,7 @@ async function photoOn() {
 }
 async function photoOff() {
   S.photo = false; ptReady = false;
+  if (!STUDIO) frameDock();
   photoPrep(false);
   $('sn-photo').setAttribute('aria-pressed', 'false');
   $('sn-save-picture').disabled = true;
@@ -3945,8 +3970,7 @@ function resize(still = false) {
   renderer.setPixelRatio(1e-3);            // so the next line always applies
   sharpness();
   camera.aspect = w / h;
-  if (STUDIO) frameDock();
-  else camera.updateProjectionMatrix();
+  frameDock();
   if (S.photo && ptReady) pt.updateCamera();
   // a canvas is emptied when its size changes, and the browser may show it before the next frame is drawn: a black
   // flash. So the picture is drawn again here, in the same breath
@@ -4025,18 +4049,23 @@ function wire() {
   $('sn-stand').addEventListener('input', e => { S.stand = Number(e.target.value); place(); poke(); });
   $('sn-turn').addEventListener('input', e => { S.turn = Number(e.target.value); place(); poke(); });
   $('sn-photo').addEventListener('click', () => (S.photo ? photoOff() : photoOn()));
-  $('sn-photo-tab').addEventListener('click', () => { $('sn-photo').scrollIntoView({block: 'center'}); $('sn-photo').click(); });
+  document.documentElement.toggleAttribute('data-no-gpu', !navigator.gpu);      // no Photo mode in this browser: a phone's row leaves the button out
+  $('sn-photo-tab').addEventListener('click', () => { if (!STUDIO && UPRIGHT.matches) sheet(true); $('sn-photo').scrollIntoView({block: 'center'}); $('sn-photo').click(); });
   $('sn-save-picture').addEventListener('click', savePicture);
   for (const kind of ['car', 'person']) $('sn-file-' + kind).addEventListener('change', async e => {
     const f = e.target.files?.[0];
     if (!f) return;
     try { await showModel(await f.arrayBuffer(), kind, f.name); } catch (err) { msg('Couldn’t read that file: ' + (err?.message || err)); }
   });
-  const bare = b => { $('sn').classList.toggle('bare', b); $('sn-show').hidden = !b; };
+  const bare = b => { $('sn').classList.toggle('bare', b); $('sn-show').hidden = !b; if (!STUDIO) frameDock(); };
   // The editor hid the whole panel; this opens it beside the edit list.
   const scene = on => { document.documentElement.toggleAttribute('data-scene-open', on); $('sn-panel').inert = !on; $('sn-panel').hidden = !on; $('sn-scene-tab')?.setAttribute('aria-pressed', String(on)); };
   $('sn-scene-tab')?.addEventListener('click', () => scene(!document.documentElement.hasAttribute('data-scene-open')));
-  $('sn-hide').addEventListener('click', () => STUDIO ? scene(false) : bare(true));
+  // Vice Studio on its own, on a phone held upright: the panel is a sheet, shut until More is pressed, so that the
+  // picture has the screen
+  const sheet = on => { document.documentElement.toggleAttribute('data-scene-open', on); $('sn-panel-tab').setAttribute('aria-expanded', String(on)); frameDock(); };
+  $('sn-panel-tab').addEventListener('click', () => sheet(!document.documentElement.hasAttribute('data-scene-open')));
+  $('sn-hide').addEventListener('click', () => STUDIO ? scene(false) : UPRIGHT.matches ? sheet(false) : bare(true));
   $('sn-ba').addEventListener('click', () => before(!(S.baBusy ? S.baWant : S.before)));
   $('sn-show').addEventListener('click', () => bare(false));
   viewBar();

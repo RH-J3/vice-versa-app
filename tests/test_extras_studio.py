@@ -180,7 +180,7 @@ def test_vice_studio_opens_over_the_whole_window_in_the_same_page():
     click = btn[btn.index("b.addEventListener('click'"):btn.index("b.addEventListener('pointerdown'")]
     # no new tab: a frame over the whole window, with the Edit car panel in it and a way back to the editor
     assert 'embed(kind)' in click and 'data-embed="full"' in btn and 'inset:0' in btn
-    assert "b?.addEventListener('click', leave);" in btn and 'id="sn-leave"' in (UI / 'studio-next.html').read_text('utf-8')
+    assert "getElementById('sn-leave')" in btn and "b?.addEventListener('click', leave)" in btn and 'id="sn-leave"' in (UI / 'studio-next.html').read_text('utf-8')
     assert "document.documentElement.dataset.embed ? window.parent : window.opener" in (UI / 'studio-edit.js').read_text('utf-8')
     # the turntable goes on after a change
     assert "controls.autoRotate = spin" in js
@@ -644,7 +644,7 @@ def test_explicit_model_transfer_overlaps_startup():
     js = (UI / 'studio-next.js').read_text('utf-8')
     assert js.index('incoming.set(k, fetch(') < js.index('await renderer.init()') < js.index('const data = await pending;')
     assert 'if (QS.get(k) || first?.kind === k || S[k]) continue;' in js
-    assert 'if (v?.vvBusy) return false;' in js
+    assert 'const coming = v => !!v.vvBusy ||' in js and 'if (!v || coming(v)) return false;' in js
 
 
 def test_photo_replaces_raster_only_material_nodes():

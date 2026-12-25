@@ -180,7 +180,8 @@ def page_csp(html, cfg):
     is sent), plus the Save Garage assets origin while 3D is on. Styles allow inline style attributes (the page sets a
     few); pictures may be data: or blob: URLs, or the assets origin's (the 3D editor's garment pictures). Workers: only
     the app's own files (EXTRAS: Vice Studio's car shade, studio-shade-worker.js). No plugins,
-    frames or other base."""
+    frames or other base. No form is ever submitted (form-action 'none'): the page's forms are all handled by
+    its own script, which stops the submit, so a form that markup put into the page can't post to the API."""
     import base64
     import hashlib
     hashes = ["'sha256-%s'" % base64.b64encode(hashlib.sha256(m.group(1)).digest()).decode()
@@ -196,4 +197,4 @@ def page_csp(html, cfg):
         "default-src 'self'", 'script-src ' + ' '.join(["'self'"] + hashes),
         "style-src 'self' 'unsafe-inline'", 'img-src ' + ' '.join(img), "font-src 'self'",
         'connect-src ' + ' '.join(connect), "media-src 'self'", "worker-src 'self'", "object-src 'none'", "base-uri 'none'",
-        "form-action 'self'", "frame-ancestors 'none'"])
+        "form-action 'none'", "frame-ancestors 'none'"])

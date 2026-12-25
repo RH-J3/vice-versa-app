@@ -565,6 +565,12 @@ def LW():
     return lookwas
 
 
+def BM():
+    """bodymatch (Extras: the skin of the body that goes with another character's face), the same way."""
+    import bodymatch
+    return bodymatch
+
+
 # The look the game gives each character, for 'own' (no copy kept): the role kits of the base look 3db5f65a that 21 of
 # the 27 game-written saves of research_scratch/player-model/saves.txt hold (Lucia: the same 17 face and 4 body kits in
 # all 21; Jason: the same 17 face and 2 body kits, hairstyle cce8414e and five colour kits in 21). Lucia's hairstyle in
@@ -1033,7 +1039,7 @@ def _npc():
                'body': _unpack(body), 'outfit': _unpack(outfit)}
 
 
-def _more():
+def _added():
     """Extras (morepeople.py): the people the generated list lacks, each a face and hair. 'more' is their part of the page's
     list ('street', 'mission', 'face'), 'picked' what the game's data doesn't say about them."""
     for pid, model, who, kind, more, name, picked, face, hair in MP.LOOKS:
@@ -1278,7 +1284,7 @@ EXPERIMENTAL = EXPERIMENTAL + tuple(
 # (they may share a head with another 'people' look, told apart by now()'s share tiebreak, and need no outfit or
 # resolvable ped-data model; a rawworn look has no head at all). test_npcall_158 excludes them from those checks.
 # Extras: so are the added people (morepeople.py): a face and hair each, some with a head another look has too.
-EXPERIMENTAL_IDS = frozenset((p['who'], p['id']) for p in (*EXPERIMENTAL, *_more()))
+EXPERIMENTAL_IDS = frozenset((p['who'], p['id']) for p in (*EXPERIMENTAL, *_added()))
 # 1.65.0 (forcelooks-165): the raw-worn experimental looks (no head, no model), told apart from the rest of EXPERIMENTAL
 # for the few generated-catalogue invariants that assume a generated whole look with a head and a resolvable model.
 RAWWORN_IDS = frozenset((p['who'], p['id']) for p in EXPERIMENTAL if p.get('rawworn'))
@@ -1351,7 +1357,7 @@ def _presets():
         else:
             p['worn'], p['faceOnly'] = worn_of(p), face_only(p)
         out.setdefault((p['who'], p['id']), p)
-    for p in _more():                                      # Extras: never over a look that was here
+    for p in _added():                                     # Extras: never over a look that was here
         p['worn'], p['faceOnly'] = worn_of(p), face_only(p)
         out.setdefault((p['who'], p['id']), p)
     for who in WHO:
@@ -1372,6 +1378,14 @@ for _p in PRESETS.values():
 WORN_KITS = CW_LOOK | {k for p in PRESETS.values() if not p.get('cw') for k, _ in p.get('worn') or []} | {
     k for p in PRESETS.values() if p.get('community') for g in GROUPS for k, _ in p[g] if k not in C.OWN[p['who']]} | (
     PIECE_KITS) | {k for ks in LEGACY.values() for k in ks}   # 1.60.0: Kodak's chain; the 1.59.1 Niko Bellic's kits
+# 1.69.0: the order a working save's game holds a look's entries in, worn or not, outside entries 12-21 (SARC0007, the
+# only game-drawn Vicki save on hand). 'after' and 'looked' (charlooksworn.py) lost it: the skin (3f39c350) and body
+# b6eb5ca8, which that save has before the decals 9349b1d7 and 56c8472f, were written after them. Players (Discord,
+# "Sunburnt and Vicki Tattoo Fix", 14 to 24 December 2026) got her skin without her tattoos, or, with another hair
+# written over her, which took the entries of 'looked' out, her tattoos on a sunburnt skin. Not tested on a console yet.
+CW_ORDER = {'vicki': ('9187134f', '9c73231c', '0a4780c5', 'c16b785b', '535c3858', '01f83d44', '4a8df156', '55bc168d',
+                      '3845e72b', '103632d5', '4ddc4266', 'd7ecebfc', 'a18db6f1', 'c05b9e31', 'ce4dee0e', '85de0416',
+                      'b6eb5ca8', '3f39c350', '9349b1d7', '56c8472f', 'c4f3abea')}
 _ZRANK, _ARANK = {}, {}                                   # a CW kit's place in the cache: zone 12-21 or past 22
 for _d in CW.LOOKS.values():
     for _i, _k in enumerate(_d['zone']):
@@ -1408,16 +1422,36 @@ def _session():
     return _SESSION.get() or {}
 
 
+_LIB = None
+
+
+def library():
+    """{(who, id): look}: the whole looks players collected, body and skin included (1.69.0, npclibrary.py), built once.
+    Beside PRESETS, never in it: the tables made from PRESETS (_PRESET_KITS, WORN_KITS) and so every other look's write
+    stay as they were."""
+    global _LIB
+    if _LIB is None:
+        import charlooksadd                                # (it imports this module)
+        _LIB = charlooksadd.library()
+    return _LIB
+
+
+def _more():
+    """The looks beside PRESETS: the library and this session's own, which win."""
+    s = _session()
+    return {**library(), **s} if s else library()
+
+
 def _preset(who, pid):
     """A preset by (who, id): the session's custom look first (session_scope), else the module PRESETS."""
     s = _session()
     if (who, pid) in s:
         return s[(who, pid)]
-    return PRESETS.get((who, pid))
+    return PRESETS.get((who, pid)) or library().get((who, pid))
 
 
 def _has_preset(who, pid):
-    return (who, pid) in _session() or (who, pid) in PRESETS
+    return _preset(who, pid) is not None
 
 
 def group_of(who, kit):
@@ -1773,20 +1807,21 @@ def now(who, recs):
     if not heads:
         return None
     head = lambda k: (C.OWN[who].get(k) or ROLES.get(k)) == 'head'          # noqa: E731
-    cands, more = {}, {}                                   # look id -> [its look kits], one list per way it was written
-    for (w, pid), p in {**PRESETS, **_session()}.items():  # 1.65.0 (kerosene-165): this session's custom looks too
+    cands, added = {}, {}                                  # look id -> [its look kits], one list per way it was written
+    more = _more()                                         # 1.65.0: this session's custom looks too; 1.69.0: the library
+    for (w, pid), p in {**PRESETS, **more}.items():
         if w == who and any(k in heads for k, _ in p['face'] if head(k)):
-            (more if p.get('more') else cands).setdefault(pid, []).append({k for g in GROUPS for k, _ in p[g] if k not in C.OWN[who]})
+            (added if p.get('more') else cands).setdefault(pid, []).append({k for g in GROUPS for k, _ in p[g] if k not in C.OWN[who]})
     for (w, pid), ks in LEGACY.items():                    # 1.60.0: as an earlier version wrote it (1.59.1's Niko)
         if w == who and any(head(k) for k in ks & heads):
             cands.setdefault(pid, []).append(ks)
-    if more:
+    if added:
         # Extras (morepeople.py): one of the added people is read as that only when the records hold all of the look and
         # more of them than of any other look with that head, so everyone who was here before reads as before; with no
         # other look of that head, the one the records hold most of
         have = {k for _, _, kits in recs if kits for k, _ in kits}
-        best = max(more, key=lambda pid: (more[pid][0] <= have, len(more[pid][0] & have)))      # the first of a tie
-        if not cands or more[best][0] <= have and all(len(ks & have) < len(more[best][0]) for v in cands.values() for ks in v):
+        best = max(added, key=lambda pid: (added[pid][0] <= have, len(added[pid][0] & have)))      # the first of a tie
+        if not cands or added[best][0] <= have and all(len(ks & have) < len(added[best][0]) for v in cands.values() for ks in v):
             return best
     found = set(cands)
     if len(found) > 1:      # looks with the same head (1.59.1: Niko Bellic's save keeps Kodak's head kit): the one the
@@ -1805,6 +1840,8 @@ def now(who, recs):
             share[pid] = max((len(ks & have), len(ks & have) / len(ks)) if ks else (0, 0) for ks in cands[pid])
         top = max(share.values())
         best = [pid for pid in found if share[pid] == top]
+        if len(best) > 1:                                  # as good as a look of the library: the look it always was
+            best = [pid for pid in best if (who, pid) not in more or (who, pid) in PRESETS] or best
         if len(best) == 1:
             return best[0]
     if len(found) == 1:
@@ -1818,13 +1855,20 @@ def _text(kits):
 
 
 def _choice(who, c):
-    if not isinstance(c, dict) or set(c) - {'preset', 'parts', 'restore', 'shape', 'size', 'ownSkin', 'omitMandyDecals', 'addPieces', 'redraw', 'custom', 'hashes', 'resetShape', 'repair'} or ('preset' in c and 'restore' in c):
+    if not isinstance(c, dict) or set(c) - {'preset', 'parts', 'restore', 'shape', 'size', 'ownSkin', 'omitMandyDecals', 'addPieces', 'redraw', 'custom', 'bare', 'hashes', 'resetShape', 'repair', 'bodySkin'} or ('preset' in c and 'restore' in c):
         raise fl.FeatureError('bad_request', who)
     if 'repair' in c:                              # Extras (lookmend.py): alone, or with body sliders
         if c['repair'] not in LM().REPAIRS or set(c) - {'repair', 'shape'}:
             raise fl.FeatureError('bad_request', who)
         return ('preset', (LM().look(who, c['repair']), list(GROUPS)), None, None,
                 _sliders(who, c['shape']) if 'shape' in c else None)
+    if 'bodySkin' in c:                            # Extras (bodymatch.py): beside a look, or alone or with body sliders
+        if (c['bodySkin'] != 'face' or c.get('ownSkin') or 'restore' in c or 'custom' in c
+                or 'preset' not in c and set(c) - {'bodySkin', 'shape'}):
+            raise fl.FeatureError('bad_request', who)
+        if 'preset' not in c:
+            return ('preset', (LM().look(who, 'drawing'), list(GROUPS)), None, None,
+                    _sliders(who, c['shape']) if 'shape' in c else None)
     if 'resetShape' in c:                          # BODY SLIDERS reset (resetsliders-164): take every slider kit out, alone
         if c['resetShape'] is not True or set(c) - {'resetShape'}:
             raise fl.FeatureError('bad_request', who)
@@ -1835,9 +1879,12 @@ def _choice(who, c):
     if 'hashes' in c and 'restore' in c:
         raise fl.FeatureError('bad_request', who)
     if 'custom' in c:
-        if set(c) - {'custom', 'hashes'}:
+        # 1.69.0 (npcoutfits): 'bare', the character's own garments off where the pieces bring one (npcoutfits.bare)
+        if set(c) - {'custom', 'hashes', 'bare'} or c.get('bare', True) is not True:
             raise fl.FeatureError('bad_request', who)
-        return ('custom', AH().entries(who, c['custom']), None, None, None, hashes)
+        return ('custom', AH().entries(who, c['custom']), None, None, None, hashes, 'bare' in c)
+    if 'bare' in c:
+        raise fl.FeatureError('bad_request', who)
     if 'omitMandyDecals' in c and (not isinstance(c['omitMandyDecals'], bool)
                                     or (who, c.get('preset')) != ('lucia', 'mandy')):
         raise fl.FeatureError('bad_request', who)
@@ -2405,9 +2452,10 @@ def cache_for(entries, worn, who='lucia', look=None, gone=(), cache=None):
         return _cache_seq(entries, zone, after, src, gone, cache)
     # the places of the working save these kits come from (looks share kits: Valentina wears Mandy's hands and lashes)
     d = max(CW.LOOKS.values(), key=lambda d: len(set(d['zone'] + d['after']) & set(ours)), default=None)
+    order = next((CW_ORDER[i] for i, x in CW.LOOKS.items() if x is d and i in CW_ORDER and d['zone'][0] in ours), ())
     if d and set(ours) <= set(CW_CACHE):                  # a working save's look: as before (1.57.0)
         zr = {k: i for i, k in enumerate(d['zone'])}
-        ar = {k: i for i, k in enumerate(d['after'])}
+        ar = {k: i for i, k in enumerate(order or d['after'])}
         inzone = lambda k: k in zr if k in zr or k in ar else k in _ZRANK  # noqa: E731
         zone = sorted((k for k in ours if inzone(k)), key=lambda k: (zr.get(k, 99), _ZRANK.get(k, 99)))
         after = sorted((k for k in ours if not inzone(k)), key=lambda k: (ar.get(k, 99), _ARANK.get(k, 99)))
@@ -2415,8 +2463,23 @@ def cache_for(entries, worn, who='lucia', look=None, gone=(), cache=None):
         wr, zr = worn_roles(who), zone_roles(who)          # in the Hulk save's order)
         rank = lambda k: wr.index(ROLES[k]) if ROLES.get(k) in wr else 99  # noqa: E731
         zone = sorted((k for k in ours if ROLES.get(k) in zr), key=lambda k: zr.index(ROLES[k]))
-        after = sorted((k for k in ours if ROLES.get(k) not in zr), key=rank)
+        # 1.69.0 (GitHub #636): the clothes of a custom hash come before the look's decals and tattoos, the order a write
+        # of the clothes and then of the look gives. On a PS5 what came past entry 22 wasn't drawn: a look keeps showing
+        # without a decal there, but not a pair of trousers.
+        # with a custom hash on a working save's look, the look's own pieces keep their order and the rest comes behind
+        ar = {k: i for i, k in enumerate(order)}
+        after = sorted((k for k in ours if ROLES.get(k) not in zr),
+                       key=lambda k: (not _garment(k), ar.get(k, len(ar)), rank(k)))
     return _cache_seq(entries, zone, after, src, gone, cache)
+
+
+def _garment(kit):
+    """Whether a kit is clothing only a custom hash brings (npcpiecedata, or the item catalogue), no part of a look."""
+    if kit in ALL_CACHE or ROLES.get(kit):
+        return False
+    import npcpiecedata
+    e = npcpiecedata.PIECES.get(kit)
+    return e[1] != 'other' if e else items.ITEMS.get(int(kit, 16), {}).get('k') == 'clothing'
 
 
 def closed(entries, cache=None):
@@ -2589,8 +2652,11 @@ def worn_for(who, kits, choice):
         drop = choice[6] if len(choice) > 6 else ()      # 1.62.0 (anyhash-162): the custom hashes written
         return [(k, s) for k, s in kits if k not in WORN_KITS and not LK.role(k) and k not in drop]
     if kind == 'custom':                               # 1.62.0 (anyhash-162)
-        return AH().worn(who, kits, arg, choice[5])
+        return AH().worn(who, kits, arg, choice[5], choice[6])
     p, parts = arg
+    if p.get('skins'):                                 # Extras (bodymatch.py): and the skin of the body for this face
+        rest = {k: v for k, v in p.items() if k != 'skins'}
+        return BM().worn(who, worn_for(who, kits, (kind, (rest, parts)) + tuple(choice[2:])), p)
     if p.get('hashes'):                                # 1.62.0 (anyhash-162): the custom hashes written before
         hp = {k: v for k, v in p.items() if k != 'hashes'}
         return hashes_out(who, worn_for(who, kits, (kind, (hp, parts), _size) + tuple(choice[3:])), p,
@@ -2707,7 +2773,7 @@ def extras(t, who, choice):
         return [], {}
     if kind == 'preset' and arg[0].get('repair'):  # Extras (lookmend.py): the person on now, written whole; or a face put
         if arg[0]['repair'] == 'drawing':          # back, which touches what is worn only when no record had one left
-            arg = (LM().person(t, who), arg[1])
+            arg = ({**LM().person(t, who), **{k: arg[0][k] for k in ('skins',) if k in arg[0]}}, arg[1])
             choice = (kind, arg) + tuple(choice[2:])
         elif records(t, who):
             return [], {}
@@ -2759,8 +2825,12 @@ def extras(t, who, choice):
     # Boyley1996 (local change): a write that takes out custom hashes (Put back, or a look/'own' picked over them with
     # 'hashes') uses CUSTOM_CACHE so a piece's extra drawing-data entry is taken back out, the same cache the Custom
     # hash write placed it with. Every other write stays on ALL_CACHE, so presets, looks and restores are unchanged.
+    # 1.69.0 (npcoutfits): the entries of those hashes only (custom_cache)
     takes_custom = (kind == 'restore' and len(choice) > 6 and choice[6]) or (kind == 'preset' and arg[0].get('hashes'))
-    cache = CUSTOM_CACHE if takes_custom else ALL_CACHE
+    cache = custom_cache(_unsaved(t, who, takes_custom, new)) if takes_custom else ALL_CACHE
+    if not whole:
+        have = {k for k, _ in looked}
+        looked += [x for x in unworn(t, who, st, drawn, gone, cache, choice) if x[0] not in have]
     _cache_extras(t, who, st, new, drawn, looked, arg[0] if kind == 'preset' else None, whole, out, info, gone, cache)
     want = None
     if kind == 'preset' and (arg[0].get('cw') or any(k in ALL_CACHE for k, _ in drawn)):
@@ -2834,6 +2904,33 @@ def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(
         info['cacheSkipped'] = 'missing'
 
 
+def unworn(t, who, st, drawn, gone=(), cache=None, choice=None):
+    """[(kit, state)]: the kits the character's look records hold without wearing them whose entry the render cache has
+    now, for cache_for beside the worn ones. A working save's look has such entries (its 'looked': Vicki's body and
+    hair colour, Valentina's hands). 1.69.0: a custom hash, a hairstyle of Character glitches or the hair of another
+    look written over such a look counted the worn kits only and took these entries out. The records as they are after
+    this write (choice: plan); the kits of the groups a look replaces, the player's own ones and his facial hair don't
+    count. A look or Put back keeps only the kits the working saves have such entries of: a kit another look shares
+    with the character's own records (Nicole's 814ac328) had none before that look, and Put back is exact."""
+    if cache is None:
+        cache = ALL_CACHE
+    if st['cache'] is None:
+        return []
+    try:
+        have = [_kitid(e) for e in st['cache'][1]]
+    except fl.FeatureError:
+        return []
+    recs = {slot: kits for slot, _, kits in records(t, who)}
+    if choice is not None:
+        recs.update({slot: new for slot, _, _, new in plan(t, who, choice)})
+    held = {k for kits in recs.values() for k, _ in kits or []} - {k for k, _ in drawn} - set(gone) - set(C.OWN[who])
+    if choice is not None and choice[0] == 'preset':
+        held -= {k for g in choice[1][1] for k, _ in choice[1][0].get(g) or []}
+    if choice is not None and choice[0] in ('preset', 'restore'):
+        held &= {k for d in CW.LOOKS.values() for k in d['looked']}
+    return [(k, BASE) for k in dict.fromkeys(have) if k in held and k in cache and not grooming(who, k)]
+
+
 def _ptr_extras(st, want, out, info):
     """The outfit pointers' part of extras() (and of worn_hair()): each pointer of want {key: slot} the entry holds
     that says another slot, into out and info."""
@@ -2864,10 +2961,41 @@ def worn_hair(t, who, hair):
     except fl.FeatureError:
         had = set()
     drawn = [x for x in new if x[0] in had or not grooming(who, x[0])]
-    _cache_extras(t, who, st, new, drawn, [], None, None, out, info)
+    _cache_extras(t, who, st, new, drawn, unworn(t, who, st, drawn), None, None, out, info)
     if any(k in hair and k in ALL_CACHE for k, _ in drawn):
         _ptr_extras(st, {K_ACTIVE: '%08x' % WORN, K_LAST: '%08x' % WORN}, out, info)
     return out, info
+
+
+def custom_cache(kits):
+    """The built entries a write of custom hashes may place or take out: ALL_CACHE and, of the extra drawing data, only
+    the entries of these kits. 1.69.0 (npcoutfits): with the whole of CUSTOM_CACHE, which holds the wardrobe's clothes
+    too, an ordinary shirt and trousers the character had on counted as Save Garage's: the game's own entries of them
+    were taken for ours, ours were put in, and "Put back" left up to 24 KB in the save instead of giving it back byte
+    for byte."""
+    return {**ALL_CACHE, **{k: CUSTOM_CACHE[k] for k in kits if k in CUSTOM_CACHE}}
+
+
+def saved_kits(t, who):
+    """Every kit the character's saved outfits (OUTFIT_SLOTS) hold."""
+    m, out = _entry(t, who), set()
+    for ra, _ in fl.elements(t, m[K_SAVED][0]):
+        if t[ra] != ord('{'):
+            continue
+        rm = {k: (vs, ve) for k, vs, ve in fl.members(t, ra)}
+        key = re.fullmatch(rb'"0x([0-9a-f]{8})"', t[slice(*rm.get('$key', (0, 0)))])
+        if key and int(key.group(1), 16) in OUTFIT_SLOTS and K_KITS in rm:
+            out |= {x.decode() for x in re.findall(rb'"0x([0-9a-f]{8})"', bytes(t[slice(*rm[K_KITS])]))}
+    return out
+
+
+def _unsaved(t, who, before, new):
+    """Of the custom hashes written before (before), those whose drawing data this write may take out: not one a saved
+    outfit still holds and the character no longer wears (new: the worn record after the write). 1.69.0 (GitHub #439,
+    #636): a second custom hash, or Put back, took the drawing data of the first one's clothes out of the save; an
+    outfit saved with them in the game then stopped showing, as the game doesn't build those entries itself."""
+    worn, saved = {k for k, _ in new}, saved_kits(t, who)
+    return {k for k in before if k in worn or k not in saved}
 
 
 def custom_extras(t, who, choice, st):
@@ -2891,6 +3019,8 @@ def custom_extras(t, who, choice, st):
         out.append((span[0], span[1], _text(new)))
         info['worn'] = new
     mine = {e['kit'] for e in ents}
+    # 1.69.0: these and the ones written before, never the clothes beside them
+    cache = custom_cache(mine | _unsaved(t, who, choice[5], new))
     drawn = [x for x in new if x[0] in mine or not grooming(who, x[0])]
     gone = set()
     if any(e['part'] == 'hair' for e in ents):
@@ -2898,8 +3028,9 @@ def custom_extras(t, who, choice, st):
     # Boyley1996 (local change): the Custom hash write uses CUSTOM_CACHE (ALL_CACHE + the extra drawing data) so a piece
     # the game draws (a body piercing in the picked version, an NPC tattoo) gets its render-cache entry. Scoped to this
     # write only (like a community look's look['cache']); presets, looks, recipes and restore stay on ALL_CACHE.
-    _cache_extras(t, who, st, new, drawn, [], None, None, out, info, gone, cache=CUSTOM_CACHE)
-    if any(k in CUSTOM_CACHE for k, _ in drawn):
+    _cache_extras(t, who, st, new, drawn, unworn(t, who, st, drawn, gone, cache, choice), None, None, out, info, gone,
+                  cache=cache)
+    if any(k in cache for k, _ in drawn):
         _ptr_extras(st, {K_ACTIVE: '%08x' % WORN, K_LAST: '%08x' % WORN}, out, info)
     return out, info
 
@@ -3017,6 +3148,8 @@ def plan(t, who, choice, mine=None):
         kits = LM().mend(who, was, holds, mine, gone) if any(slot == s for s, _, _ in lost) else was
         if mending:                                # Extras: the repair alone, no other look goes over it
             new = body_shape(who, kits, pick)
+            if preset.get('skins'):                # Extras (bodymatch.py)
+                new = BM().put(who, new, preset, ())
             if new != was:
                 out.append((slot, span, was, new))
             continue
@@ -3029,6 +3162,8 @@ def plan(t, who, choice, mine=None):
             new = body_shape(who, reskin(who, kits, preset, parts) if kind == 'preset' else kits, pick)
         if kind == 'preset' and preset.get('hashes'):  # 1.62.0 (anyhash-162): the custom hashes of these parts come out
             new = hashes_out(who, new, preset, parts)
+        if kind == 'preset' and preset.get('skins'):   # Extras (bodymatch.py): the skin of the body for this face
+            new = BM().put(who, new, preset, parts)
         if new != was:
             out.append((slot, span, was, new))
     for slot, (span, was) in _slots(t, who).items() if gone else ():     # Extras: and what is left of the lost person in
@@ -3092,8 +3227,20 @@ def _short(p):
             'outfit': {'kits': ' '.join(k if s == BASE else '%s.%s' % (k, s) for k, s in kits), 'label': 'cbe62f7c',
                        'flag': 0, 'allowUnwritten': True} if kits else None,
             'left': sum(1 for k in p['outfit'] if k[1] not in OUTFIT_STATES),
-            'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p),
+            'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p), **wears_entry(p), **BM().entry(p),
             **({'more': p['more']} if p.get('more') else {}), **pieces_entry(p), **look_note(p)}
+
+
+def wears_entry(p):
+    """read()'s 'wears' of a look (1.69.0, npcoutfits.short): the clothes made for its character, as NPC swap offers them;
+    {} when there are none to put on."""
+    import npcoutfits                              # (it imports this module)
+    w = npcoutfits.short(p)
+    return {'wears': w} if w else {}
+
+
+# 1.69.0 (Discord #feature-requests): names players search for, of looks with no note of their own
+ALSO_NAMED = {('lucia', 's_f_x_pg_stripclubdancers_00_face8'): 'Cleo', ('lucia', 'jacki'): 'Jackie'}
 
 
 def look_note(p):
@@ -3104,12 +3251,17 @@ def look_note(p):
     d = LOOK_NOTES.get((p['who'], p['id']))
     if d:
         return {'lookNote': d['note'], **({'aka': d['aka']} if d.get('aka') else {})}
+    aka = ALSO_NAMED.get((p['who'], p['id']))
+    aka = {'aka': aka} if aka else {}
     if p.get('kind') == 'people' or p.get('faceOnly'):
-        return {'lookNote': FACE_LOOK_NOTE + MORE_NOTES.get('f' if p.get('more') == 'face' else p.get('picked'), '')}
-    return {}
+        note = FACE_SKIN_NOTE if BM().face_tone(p['who'], p['face']) else FACE_LOOK_NOTE     # Extras (bodymatch.py)
+        return {'lookNote': note + MORE_NOTES.get('f' if p.get('more') == 'face' else p.get('picked'), ''), **aka}
+    return aka
 
 
-# Extras (morepeople.py): what the game's data doesn't say about one of the added people, after FACE_LOOK_NOTE
+# Extras (bodymatch.py): where it is known which skin of the body goes with the face, the page says how the two go together
+FACE_SKIN_NOTE = 'This is a face and hair look. Eye colour is not changed.'
+# Extras (morepeople.py): what the game's data doesn't say about one of the added people, after that note
 MORE_NOTES = {
     'c': ' The game’s data doesn’t say which hair colour goes with this face, so one that fits it is used.',
     'h': ' The data shows this person without hair, most of them under a hat, so a hairstyle that fits the face is used.',
@@ -3139,17 +3291,28 @@ def add_pieces_entry(p):
                           'label': d['label'], 'note': d['note']}}
 
 
-_GEN = None
+def empty(p):
+    """(1.69.0) A raw-worn look whose dump holds nothing to write: no worn piece and no clothes. Picking the Alien said
+    there was nothing to save (anonymous.wrld, Discord, 24 Dec 2026), so it is not offered. An edit that names it still
+    goes through and changes nothing, as before."""
+    return bool(p.get('rawworn') and not p.get('worn') and not p.get('outfit'))
+
+
+_GEN = _GEN_LIB = None
 
 
 def generated():
     """{who: [read()'s entry of each generated look]}: the same for every save, plus this session's custom looks
     ("Add a character (Kerosene)", charlooksadd.py, 1.65.0) when a session_scope is active (GET /api/charlooks/presets).
     The session looks are appended fresh each call (never cached in _GEN, which is shared by every save)."""
-    global _GEN
+    global _GEN, _GEN_LIB
     if _GEN is None:
-        _GEN = {w: [_short(p) for (x, _), p in PRESETS.items() if x == w and p.get('gen')] for w in WHO}
+        _GEN = {w: [_short(p) for (x, _), p in PRESETS.items() if x == w and p.get('gen') and not empty(p)] for w in WHO}
     base = _GEN if not PLAYER_CONFIRMED else {w: [_players(e, PRESETS[(w, e['id'])]) for e in g] for w, g in _GEN.items()}
+    if _GEN_LIB is None:                                   # 1.69.0: the library's whole looks ('fullBody')
+        _GEN_LIB = {w: [{**_short(p), 'fullBody': True, **({'aka': p['aka']} if p.get('aka') else {})}
+                        for (x, _), p in library().items() if x == w] for w in WHO}
+    base = {w: base[w] + _GEN_LIB[w] for w in WHO}
     s = _session()
     if not s:
         return base
@@ -3200,7 +3363,7 @@ def read(b, lazy=False):
         out['more'] = {w: len(g) for w, g in generated().items()}
     for (who, pid), p in PRESETS.items():
         if p.get('gen'):
-            if not lazy:
+            if not lazy and not empty(p):
                 out['presets'][who].append(_players(_short(p), p))
             continue
         kits = [k for k in p['outfit'] if k[1] in OUTFIT_STATES]
@@ -3209,7 +3372,7 @@ def read(b, lazy=False):
                                     'kits': {g: len(p[g]) for g in GROUPS},
                                     'outfit': {'kits': kits, 'label': 'cbe62f7c', 'flag': 0, 'allowUnwritten': True} if kits else None,
                                     'left': [k for k in p['outfit'] if k[1] not in OUTFIT_STATES],
-                                    'npcOnly': npc_only(who, kits),
+                                    'npcOnly': npc_only(who, kits), **wears_entry(p), **BM().entry(p),
                                     'confirmed': bool(p.get('confirmed')), 'tested': proven(p), 'note': p.get('note'),
                                     'parts': [g for g in PARTS if p.get(g)],
                                     'gen': bool(p.get('gen')), 'kind': p.get('kind') or 'cast',
@@ -3217,8 +3380,13 @@ def read(b, lazy=False):
                                     **({'skinUnsure': True} if skin_unsure(p) else {}),
                                     **({'ownSkin': True} if own_skin_strips(p) else {}),    # 1.63.0 (lucskintoggle)
                                     **({'redraw': True} if (who, pid) in REDRAW_ZONE1 else {}),   # vickiredraw2-164
+                                    **({'rawworn': True} if p.get('rawworn') else {}),     # 1.69.0: not with another's hair
                                     **({'fromSave': True} if p.get('community') else {}), **pieces_entry(p),
                                     **add_pieces_entry(p), **look_note(p)}, p))
+    if not lazy:                          # 1.69.0: the library's whole looks, as generated() gives them
+        generated()
+        for w in WHO:
+            out['presets'][w] += _GEN_LIB[w]
     try:
         t = fl.Save(b).text(LOOKS)
     except Exception:
@@ -3242,6 +3410,7 @@ def read(b, lazy=False):
                     if was:
                         c['was'] = was
                     c['shape'], c['lookTattoos'] = shape_now(who, lost), look_tattoos(who, lost)
+                    c['skin'] = BM().now(who, lost)
                     c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in lost for k, _ in kits)
                 else:
                     c['problem'] = 'no_look'
@@ -3261,6 +3430,7 @@ def read(b, lazy=False):
                 # kits a slider layer holds that the sliders don't offer), so the page can offer Reset to default
                 c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in recs if kits for k, _ in kits)
                 c['lookTattoos'] = look_tattoos(who, recs)
+                c['skin'] = BM().now(who, recs)    # Extras (bodymatch.py): the colour of the face and of the body
                 c['now'] = now(who, recs) or ('unlisted' if unlisted(who, recs) else
                                               'own' if not any(_PRESET_KITS.get(k) and k not in C.OWN[who]
                                                                for _, _, kits in recs for k, _ in kits) else 'mixed')
@@ -3336,15 +3506,68 @@ def shop_piercings(b, who):
         return 0
 
 
+FROM = {'face': 'faceFrom', 'hair': 'hairFrom'}      # (1.69.0) the parts a second look can give, and their key
+
+
+def _apply_from(b, choice):
+    """(1.69.0) A look with another look's hair or face: {'preset', 'parts', 'hairFrom' and/or 'faceFrom': the other
+    look's id, ...}. The edits always go onto the save as downloaded and hold one look per character, so picking another
+    person's hair took the face picked before out again, and picking the face again took the hair (Discord, many
+    players). Written as the edits a player could make one after the other: the look without those parts, then the other
+    look's face alone, then the hair alone; custom hashes come last, as they do with one look. Each pass is read back
+    on its own."""
+    first, last = {'experimental': True}, {'experimental': True}
+    more = {g: {'experimental': True} for g in FROM}
+    for w in WHO:
+        c = choice.get(w)
+        if w not in choice:
+            continue
+        if not isinstance(c, dict) or not any(k in c for k in FROM.values()):
+            first[w] = c
+            continue
+        parts, preset = c.get('parts'), c.get('preset')
+        if not isinstance(preset, str) or preset == 'own' or not isinstance(parts, list) or not parts:
+            raise fl.FeatureError('bad_request', w)
+        for g, key in FROM.items():
+            if key not in c:
+                continue
+            pid = c[key]
+            if not isinstance(pid, str) or pid in ('own', preset) or g in parts:
+                raise fl.FeatureError('bad_request', w)
+            for x in (preset, pid):
+                if not _has_preset(w, x):
+                    raise fl.FeatureError('not_offered', next((o for o in WHO if _has_preset(o, x)), None))
+                q = _preset(w, x)
+                if q.get('whole') or q.get('rawworn'):     # a look written whole keeps the parts it was confirmed with
+                    raise fl.FeatureError('bad_request', w)
+            more[g][w] = {'preset': pid, 'parts': [g], **({'hashes': c['hashes']} if 'hashes' in c else {})}
+        first[w] = {k: v for k, v in c.items() if k not in (*FROM.values(), 'custom', 'bare')}
+        if 'bodySkin' in c and FROM['face'] in c:          # Extras (bodymatch.py): it goes with the face
+            more['face'][w]['bodySkin'] = first[w].pop('bodySkin')
+        if first[w].get('repair') == 'face' and FROM['face'] in c:      # Extras (lookmend.py): that one covers what goes back
+            first[w]['repair'] = 'own'
+        if 'custom' in c:
+            last[w] = {k: v for k, v in c.items() if k in ('custom', 'hashes', 'bare')}
+    log = []
+    for part in (first, *more.values(), last):
+        if any(w in part for w in WHO):
+            b, got = apply(b, part)
+            log += got
+    return b, log
+
+
 def apply(b, choice):
     """-> (bytes, log). See the module docstring."""
     if not isinstance(choice, dict) or set(choice) - {'experimental', 'lucia', 'jason'}:
         raise fl.FeatureError('bad_request')
     if choice.get('experimental') is not True:
         raise fl.FeatureError('experimental_off')
+    # 1.69.0: the hair or face of a second look ('hairFrom', 'faceFrom'), over the first one's other parts: a pass each
+    if any(isinstance(choice.get(w), dict) and any(k in choice[w] for k in FROM.values()) for w in WHO):
+        return _apply_from(b, choice)
     # 1.62.0 (anyhash-162): custom hashes picked with a look, a put-back or body sliders are written after them, as a
     # second pass (each pass read back on its own)
-    if any(isinstance(choice.get(w), dict) and 'custom' in choice[w] and set(choice[w]) - {'custom', 'hashes'} for w in WHO):
+    if any(isinstance(choice.get(w), dict) and 'custom' in choice[w] and set(choice[w]) - {'custom', 'hashes', 'bare'} for w in WHO):
         first, second = {'experimental': True}, {'experimental': True}
         for w in WHO:
             c = choice.get(w)
@@ -3355,25 +3578,39 @@ def apply(b, choice):
                 continue
             if 'restore' in c:
                 raise fl.FeatureError('bad_request', w)
-            second[w] = {k: v for k, v in c.items() if k in ('custom', 'hashes')}
-            rest = {k: v for k, v in c.items() if k != 'custom' and (k != 'hashes' or 'preset' in c)}
+            second[w] = {k: v for k, v in c.items() if k in ('custom', 'hashes', 'bare')}
+            rest = {k: v for k, v in c.items() if k not in ('custom', 'bare') and (k != 'hashes' or 'preset' in c)}
             if rest:
                 first[w] = rest
         b1, log1 = apply(b, first) if any(w in first for w in WHO) else (b, [])
         b2, log2 = apply(b1, second)
         return b2, log1 + log2
-    # Extras (lookmend.py): 'repair' with a look: the face the game took out goes back first, then the look goes over it
+    # Extras (bodymatch.py): 'bodySkin' with a 'repair' and no look: the face first, then the skin that goes with whoever has it
+    both = [w for w in WHO if isinstance(choice.get(w), dict) and {'repair', 'bodySkin'} <= set(choice[w]) and 'preset' not in choice[w]]
+    if both:
+        if any(choice[w]['bodySkin'] != 'face' for w in both):
+            raise fl.FeatureError('bad_request', both[0])
+        b, log = apply(b, {**choice, **{w: {k: v for k, v in choice[w].items() if k != 'bodySkin'} for w in both}})
+        off = [w for w in both if BM().off(fl.Save(b).text(LOOKS), w)]
+        if off:
+            b, more = apply(b, {'experimental': True, **{w: {'bodySkin': 'face'} for w in off}})
+            log = log + more
+        return b, log
+    # Extras (lookmend.py): 'repair' with a look: the face the game took out goes back first, then the look goes over it. The
+    # player's own does for a look with a face; one that brings only hair or a body leaves the face, so that is whose it was
     if any(isinstance(choice.get(w), dict) and {'repair', 'preset'} <= set(choice[w]) for w in WHO):
-        first, second = {'experimental': True}, dict(choice)
+        first, second, stays = {'experimental': True}, dict(choice), set()
         for w in WHO:
             if isinstance(choice.get(w), dict) and {'repair', 'preset'} <= set(choice[w]):
                 if choice[w]['repair'] not in ('face', 'own'):
                     raise fl.FeatureError('bad_request', w)
-                first[w] = {'repair': 'own'}
+                if isinstance(choice[w].get('parts'), list) and 'face' not in choice[w]['parts']:
+                    stays.add(w)
+                first[w] = {'repair': choice[w]['repair'] if w in stays else 'own'}
                 second[w] = {k: v for k, v in choice[w].items() if k != 'repair'}
         b1, log1 = apply(b, first)
         b2, log2 = apply(b1, second)
-        said = {x['character'] for x in log2}
+        said = {x['character'] for x in log2} - stays
         return b2, [x for x in log1 if x['character'] not in said] + log2
     s = fl.Save(b)
     try:
@@ -3395,6 +3632,8 @@ def apply(b, choice):
         if who not in choice:
             continue
         ch = _choice(who, choice[who])
+        if 'bodySkin' in choice[who]:              # Extras (bodymatch.py)
+            ch = BM().settle(t2, who, ch)
         mine = LM().bought(b, who) if ch[0] == 'preset' and LM().bare(t2, who, True) else None      # Extras (lookmend.py)
         found = plan(t2, who, ch, mine)
         more, info = extras(t2, who, ch)
@@ -3493,8 +3732,12 @@ def apply(b, choice):
             e[k] = {'$data': '0x' + v}
         for k, v in info.get('fields', {}).items():      # 1.60.0 (nikolook): bCachedArmourValues, RPGData's sweat and dirt
             (e if k == NK.ARMOUR[0] else e[K_RPG])[k] = json.loads(v)
-        if exp != got or plan(t2, who, ch, mine) or extras(t2, who, ch)[0]:
-            raise fl.FeatureError('verify_failed')
+        # 1.69.0: which check it was goes to Show details (nkhowell93 on Discord: a body slider edit was refused and the
+        # screenshot didn't say why)
+        why = ('written' if exp != got else 'again: records' if plan(t2, who, ch, mine) else 'again: worn outfit'
+               if extras(t2, who, ch)[0] else None)
+        if why:
+            raise fl.FeatureError('verify_failed', '%s, %s (%s)' % (who, ch[0], why))
         if nk and 'cache' in info and bytes(t2[slice(*worn_state(t2, who)['cache'][0])]) != recipe_cache(ch[1][0]):
             raise fl.FeatureError('verify_failed')      # the recipe's cache text, byte for byte (repeated keys and all)
         t = t2
@@ -3507,7 +3750,8 @@ def apply(b, choice):
         elif kind == 'custom':                         # 1.62.0 (anyhash-162)
             label, what = 'Custom hash (%s)' % P.NAME[who], 'custom'
         elif kind == 'preset' and arg[0].get('repair'):    # Extras (lookmend.py)
-            label, what = {'face': 'Face put back (%s)', 'drawing': 'Drawing data added (%s)'}[arg[0]['repair']] % P.NAME[who], 'repair'
+            label, what = {'face': 'Face put back (%s)', 'drawing': 'Body skin matched to the face (%s)' if arg[0].get('skins', {}).get('new')
+                           else 'Drawing data added (%s)'}[arg[0]['repair']] % P.NAME[who], 'repair'
         elif kind == 'preset' and arg[0].get('like', arg) is None:      # Extras (lookwas.py): somebody no list has a name for
             label, what = 'Face put back (%s)' % P.NAME[who], arg[0]['id']
         elif anyway:                                   # 1.61.0 (lookback): PUT IT BACK ANYWAY
@@ -3529,6 +3773,8 @@ def apply(b, choice):
             log[-1]['anyway'] = True
         if what == 'repair':                           # Extras (lookmend.py)
             log[-1].update(repair=arg[0]['repair'], parts=[], confirmed=False, tested=False, players=False)
+        if kind == 'preset' and arg[0].get('skins', {}).get('new'):      # Extras (bodymatch.py)
+            log[-1]['bodySkin'] = {k: arg[0]['skins'][k] for k in ('tone', 'pair', 'setting')}
         if kind == 'reset':                            # BODY SLIDERS reset (resetsliders-164): a slider change, marked a reset
             log[-1]['reset'] = True
         if kind == 'custom':                           # 1.62.0 (anyhash-162): each hash, its name, and its drawing data

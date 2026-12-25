@@ -209,6 +209,33 @@ class FaceBack(unittest.TestCase):
                     else:
                         self.assertEqual(read(go(bad, who, preset=other, parts=ALL)[0], who)['now'], other)
 
+    def test_a_look_without_a_face_leaves_the_person(self):
+        """Only the hair or the body of somebody else is picked: the lost face goes back as whose it was, and that look goes
+        over it. The list of changes says both. With the player's own asked for, and nobody known, it is the player's own."""
+        for n, (who, person) in enumerate(PEOPLE):
+            other, bad = 'mandy' if who == 'lucia' else 'abe_gonzales', lost(who, n)['both']
+            pid = '' if person.get('imported') else person['id']
+            for part in ('hair', 'body'):
+                if not L.PRESETS[(who, other)].get(part):
+                    continue
+                with self.subTest(who=who, person=person['id'], part=part):
+                    out, log = go(bad, who, preset=other, parts=[part], repair='face')
+                    self.assertEqual([x.get('repair') for x in log], ['face', None])
+                    self.assertEqual(log[1]['look'], other)
+                    then, _ = go(go(bad, who, repair='face')[0], who, preset=other, parts=[part])      # the same in two steps
+                    self.assertEqual(out, then)
+                    heads = {k for k, _ in person['face'] if L.is_head(who, k)}
+                    self.assertTrue(heads)
+                    for slot in BOTH:
+                        self.assertLessEqual(heads, set(look(out, who, slot)))
+                    self.assertEqual(go(out, who, preset=other, parts=[part], repair='face'), (out, []))
+                    out, _ = go(bad, who, preset=other, parts=[part], repair='own')
+                    self.assertFalse(heads & set(look(out, who)))
+            if who == 'lucia':                                                 # the face of a third one covers whose it was
+                pick = {'preset': other, 'parts': ['body'], 'faceFrom': 'missy', 'repair': 'face'}
+                self.assertEqual(go(bad, who, **pick)[0], go(bad, who, **{**pick, 'repair': 'own'})[0])
+            self.assertEqual(read(bad, who)['was']['id'], pid)
+
     def test_only_the_repair_is_written_when_the_look_was_there(self):
         """The person's look is still in one record: picking them again mends the other, and the list of changes says so."""
         bad = lost('jason', 2)['one']
@@ -312,7 +339,7 @@ const ctx = {
   api: async () => null, setTimeout() {}, confirm: () => true, JSON, Object, Array, Number, Promise, console,
 };
 ctx.wdExp = () => ctx.ON;
-vm.runInNewContext(src + '\nthis.X = {onCharLooks, onCharLooksSlider, clEdit, clMend, clProblemCard, clFaceless};', ctx);
+vm.runInNewContext(src + '\nthis.X = {onCharLooks, onCharLooksSlider, clEdit, clMend, clProblemCard, clFaceless, clReview};', ctx);
 const A = ctx.X, s = {file: 'f'}, c = R.characters.lucia, slider = R.sliders[0], out = {};
 const pick = () => A.clEdit(ctx.D.charLooks).lucia || null, act = (a, d = {}) => A.onCharLooks(a, {dataset: {who: 'lucia', ...d}});
 const slide = () => A.onCharLooksSlider({dataset: {who: 'lucia', clSlider: slider.id}, value: 1}, true);
@@ -325,6 +352,8 @@ const card = () => (c.problem ? A.clProblemCard('lucia', c, s, ctx.ON, 'cl') : A
   await act('cl-unpick'); out.unpicked = pick();
   ctx.D = {}; slide(); out.sliderAlone = pick();
   ctx.D = {}; await act('cl-use', {id: 'mandy'}); out.look = pick(); out.lookCard = A.clMend(s, 'lucia', c, pick(), true, 'cl');
+  ctx.D = {charLooks: {lucia: {preset: 'mandy', parts: ['hair'], ...(out.look?.repair ? {repair: out.look.repair} : {})}}};
+  out.hairCard = A.clMend(s, 'lucia', c, pick(), true, 'cl'); out.hairReview = A.clReview(ctx.D.charLooks, 'f').map(x => x.label);
   ctx.D = {}; await act('cl-sl-reset'); out.reset = pick();
   ctx.D = {}; await act('cl-repair', {what: 'own'}); out.own = pick(); out.ownPicked = A.clMend(s, 'lucia', c, pick(), true, 'cl');
   await act('cl-sl-reset'); out.ownReset = pick(); ctx.D = {}; await act('cl-was', {id: 'mandy'}); out.asked = pick();
@@ -422,6 +451,9 @@ class Page(unittest.TestCase):
         self.assertIn('<b data-no-i18n>Vicki</b>', o['picked'])
         self.assertEqual((o['repair'], o['own'], o['ownReset']['repair']), ({'repair': 'face'}, {'repair': 'own'}, 'own'))
         self.assertNotIn('Vicki', o['ownPicked'])
+        self.assertIn('<b data-no-i18n>Vicki</b>', o['hairCard'])              # only the hair of a look: hers is the face that stays
+        self.assertNotIn('cl-unpick', o['hairCard'])
+        self.assertEqual(o['hairReview'], ['Lucia gets this face back: Vicki', 'Lucia will look like Mandy'])
         self.assertIsNone(o['asked'])                                          # nobody was asked here
         o = self.page(bad, {'id': '', 'name': '', 'sure': True})
         self.assertNotIn('<b ', o['card'])

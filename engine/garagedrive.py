@@ -1,6 +1,7 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 # From DriveBay by ImWeeabooTrash (https://github.com/ImWeeabooTrash/DriveBay), a modified Save Garage, same licence.
-"""DRIVE SETS: which wheels a parked car drives, and how much of it goes to the front (EXPERIMENTAL, tested on a PC and a PS5).
+"""DRIVE SETS: which wheels a parked car drives, and how much of it goes to the front (EXPERIMENTAL; one car
+tested on a PC and a PS5, on a version of its own).
 
 A save holds no drive number. It holds which of the game's handling records a car uses: the u32 at offset 20 of its vehicle
 record (7e56d644), after the spec at 16. garage.py reads that word as the model. What it is:
@@ -8,7 +9,7 @@ record (7e56d644), after the spec at 16. garage.py reads that word as the model.
 - Data: the game's configurations (51019114, 3,879 of them) hold the same three things as a record: a spec (7204a391), a
   handling (fb1f80ff, joaat('handling')) and part words (e89b8540). The handling always names a record of the handling
   table, and in 3,723 of them it is the model's own, whose id is the model's hash.
-- Save: in all 59 game-written records this catalogue holds (garagedata.DONORS and EDITION_CARS) the word is the handling of one
+- Save: in all 59 game-written records Save Garage holds (garagedata.DONORS and EDITION_CARS) the word is the handling of one
   of that car's own configurations. In 58 that is also the model's hash. The GTA+ Elegy's is 88093e1b, the handling of its
   configuration cbdec502, and no model of the game has that hash; its spec is the '90 Elegy's.
 - PS5: the word before it, the spec, is honoured when nothing else is changed, and stays through a restart and a

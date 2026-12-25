@@ -15,13 +15,14 @@
     <canvas id="sn-view" aria-label="3D view"></canvas>
     <div class="sn-split" id="sn-split" hidden><span>Effects off</span><span>Vice Studio</span></div>
     <nav class="sn-top" aria-label="Vice Studio">
-      <button type="button" class="sn-tab sn-leave" id="sn-leave" hidden title="Close Vice Studio and go back to the editor">← Back to the editor</button>
+      <button type="button" class="sn-tab sn-leave" id="sn-leave" hidden title="Close Vice Studio">← Back</button>
       <b class="sn-word">VICE STUDIO</b>
       <button type="button" class="sn-tab" data-show="car" aria-pressed="true" disabled>Garage</button>
       <button type="button" class="sn-tab" data-show="person" aria-pressed="false" disabled>Wardrobe</button>
       <button type="button" class="sn-tab" data-show="both" aria-pressed="false" disabled>Together</button>
       <button type="button" class="sn-tab sn-edit-tab" id="sn-edit-tab" aria-pressed="false" hidden title="Change parts, wheels and paint here, with the editor’s own lists (E)">✎ Edit car</button>
       <button type="button" class="sn-tab" id="sn-photo-tab">Photo</button>
+      <button type="button" class="sn-tab sn-more-tab" id="sn-panel-tab" aria-expanded="false" aria-controls="sn-panel" title="Place, light, camera, wallpaper and more">More</button>
       <span class="sn-acts" id="sn-acts" hidden>
         <label class="sn-room" title="The room the car stands in (looks only)"><span>Room</span>
           <select id="sn-room" aria-label="Room">
@@ -66,6 +67,9 @@
         <button type="button" class="sn-sc" data-view="rear" data-for="car both" title="Rear (4)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M6 8l2-3h8l2 3"/><path d="M6 12h3M15 12h3"/><path d="M6 16v3M18 16v3"/></svg><span>Rear</span></button>
         <button type="button" class="sn-sc" data-view="wheel-front" data-for="car both" title="Close on the front wheel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5M12 15v5M4 12h5M15 12h5"/></svg><span>Wheel</span></button>
         <button type="button" class="sn-sc" data-view="inside" data-for="car both" title="Inside the car"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M4.5 10h15M12 14v6"/></svg><span>Inside</span></button>
+        <button type="button" class="sn-sc" data-view="body" data-for="person both" hidden title="Full body"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2.2"/><path d="M8 9.5h8l-1.2 6h-5.6zM10 15.5V21M14 15.5V21"/></svg><span>Body</span></button>
+        <button type="button" class="sn-sc" data-view="portrait" data-for="person both" hidden title="Portrait"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.6-4 3.6-6 7.5-6s6.9 2 7.5 6"/></svg><span>Portrait</span></button>
+        <button type="button" class="sn-sc" data-view="face" data-for="person both" hidden title="Face"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 10v.5M15 10v.5M8.8 14.8c1.9 1.7 4.5 1.7 6.4 0"/></svg><span>Face</span></button>
       </div>
       <span class="sn-scene-sep" aria-hidden="true"></span>
       <div class="sn-scene-g">

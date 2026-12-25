@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,7 +21,9 @@ import charlooks as L  # noqa: E402
 import charlooksdata as C  # noqa: E402
 import featurelib as fl  # noqa: E402
 import morepeople as MP  # noqa: E402
+import test_charlooks_157 as CL  # noqa: E402
 import test_mandysave_157 as MS  # noqa: E402
+import test_npcswap_159 as NS  # noqa: E402
 
 ALL = ['face', 'hair', 'body']
 UI, NODE = ROOT / 'ui', shutil.which('node')
@@ -83,8 +86,9 @@ class List(unittest.TestCase):
             self.assertTrue(said['faceOnly'] or said['kind'] == 'people')
             self.assertFalse(p['body'])
             note = L.look_note(p)['lookNote']
-            self.assertTrue(note.startswith(L.FACE_LOOK_NOTE))
-            self.assertEqual(note[len(L.FACE_LOOK_NOTE):], L.MORE_NOTES.get('f' if x[4] == 'face' else x[6], ''), i)
+            first = L.FACE_SKIN_NOTE if 'tone' in said else L.FACE_LOOK_NOTE     # (bodymatch.py: whose skin is known)
+            self.assertTrue(note.startswith(first))
+            self.assertEqual(note[len(first):], L.MORE_NOTES.get('f' if x[4] == 'face' else x[6], ''), i)
 
 
 class Write(unittest.TestCase):
@@ -116,7 +120,7 @@ class Pictures(unittest.TestCase):
 
     def test_the_list(self):
         self.assertEqual(self.doc['format'], 'vice-versa-people/1')
-        self.assertEqual(set(self.doc['people']), {i for _, i in L.PRESETS} - {'own'})
+        self.assertEqual(set(self.doc['people']), {i for _, i in [*L.PRESETS, *L.library()]} - {'own'})
         letters = [''.join(re.escape(x) for x, _ in self.doc[k]) for k in ('tones', 'groups', 'styles')]
         code = re.compile('(?:[%s][%s][.%s]b?[1-7]?o?x?|-[%s][%s][.%s]b?s?)' % tuple(letters * 2))
         self.assertEqual([(i, c) for i, c in self.doc['people'].items() if not code.fullmatch(c)], [])
@@ -237,6 +241,91 @@ out.folds = [P.folds('O', 'A', ['face', 'hair', 'body']), P.folds('O', 'A', [])]
         self.assertIn('<span>Face, hair and body</span>', out['folds'][0])
         self.assertEqual(out['folds'][1].count('<details'), 2)
 
+    def test_the_face_or_the_hair_of_the_next_one(self):
+        out = self.run_js('''
+P.use(DOC);
+const all = [{id: 'ann', kind: 'people'}], W = {}, row = mix => { const h = P.tools(W, 'lucia', all, 'all', mix); return [h.includes('class="ns-one"'), [...h.matchAll(/data-ns-go="(o:[^"]*)" aria-pressed="(true|false)"/g)].map(m => m[1] + ' ' + m[2])]; };
+out.nobody = row(false);
+out.first = row(true);
+out.hair = [P.press('o:hair', W), P.one(W), row(true)];
+out.key = P.key(W, 'lucia', 'all') === P.key({}, 'lucia', 'all');
+out.over = [row(false)[0], P.one(W), P.one({nsOne: 'body'})];
+const x = {st: 'untested', picked: false, now: false, from: 'F', tag: 'T', notes: '<p>N</p>', cov: 'C', act: '<button>A</button>'};
+out.gives = P.card({id: 'ann', name: 'Ann (F)'}, {...x, gives: ['hair']});
+out.both = P.card({id: 'ann', name: 'Ann (F)'}, {...x, gives: ['hair'], picked: true});''')
+        self.assertEqual(out['nobody'], [False, []])                                                 # nobody is picked: nobody to give it to
+        self.assertEqual(out['first'], [True, ['o: true', 'o:face false', 'o:hair false']])
+        self.assertEqual(out['hair'], [True, 'hair', [True, ['o: false', 'o:face false', 'o:hair true']]])
+        self.assertTrue(out['key'])                                                                  # the same people stay on the wall
+        self.assertEqual(out['over'], [False, '', ''])                                               # the pick is gone, and so is that
+        self.assertIn('class="ns-card is-untested is-giving"', out['gives'])
+        self.assertNotIn('<p>N</p>', out['gives'])
+        self.assertIn('class="ns-card is-untested is-picked"', out['both'])
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
+class WallPage(unittest.TestCase):
+    """Play as with the wall on, its own functions run in Node: who is on it, the face or the hair of the next one, their clothes."""
+    STEPS = r"""
+  const P = require(process.argv[3]);
+  P.use(JSON.parse(fs.readFileSync(process.argv[4], 'utf8')));
+  ctx.SGPeople = {...P, on: () => true, want() {}};
+  ctx.api = async () => { throw new Error('no request in this test'); };
+  const W = Object.assign(ctx.S.wd, {exp: true, who: 'lucia', nsLimit: 5000}), page = () => A.panelNpcSwap({file: 'f', applied: null});
+  const act = (a, id, x = {}) => A.onNpcSwap(a, {dataset: {who: 'lucia', id, ...x}}), pick = () => A.clEdit(ctx.D.charLooks).lucia;
+  const tiles = h => [...h.matchAll(/<li class="ns-card ([^"]*)" data-nsid="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)].map(m => ({cls: m[1], id: m[2], html: m[3]})), tile = id => tiles(page()).find(t => t.id === id);
+  let h = page();
+  out.groups = [...h.matchAll(/class="ns-grid" role="list" data-g="([a-z]+)"/g)].map(m => m[1]);
+  out.on = tiles(h).map(t => t.id); out.list = R.presets.lucia.map(p => p.id); out.row = h.includes('ns-one');
+  const [one, other] = R.presets.lucia.filter(p => p.kind === 'people' && p.kits.face && p.kits.hair).map(p => p.id);
+  await act('ns-use', one);
+  h = page(); out.row2 = h.includes('ns-one'); out.plain = /data-act="ns-use" data-who/.test(tile(other).html);
+  P.press('o:hair', W);
+  out.asks = tile(other).html.includes('data-act="ns-use" data-one="hair"');
+  await act('ns-use', other, {one: 'hair'});
+  out.pick = [pick().preset === one, pick().hairFrom === other, pick().parts];
+  out.gives = [tile(other).cls, tile(other).html.includes('Hair picked')];
+  out.says = [tile(one).cls, tile(one).html.includes('Hair from:'), tile(one).html.includes(R.presets.lucia.find(p => p.id === other).name.replace(/&/g, '&amp;'))];
+  await act('ns-from-x', other, {one: 'hair'});
+  out.gone = [pick().hairFrom ?? null, tile(other).cls];
+  P.press('o:', W);
+  await act('ns-use', 'cm_k1');
+  const wear = () => [...tile('cm_k1').html.matchAll(/ns-card-wear" data-act="([^"]+)" data-who="lucia" data-key="([^"]+)"[\s\S]*?<b>([^<]*)<\/b>/g)].map(m => m.slice(1));
+  out.wear = wear();
+  await A.onNpcSwap('ns-wear', {dataset: {who: 'lucia', key: out.wear[0][1]}});
+  out.worn = wear();
+  console.log(JSON.stringify(out));
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        js = NS.PAGE_JS[:NS.PAGE_JS.index('  // Experimental options off: the switch')] + cls.STEPS
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'read.json'
+            f.write_text(json.dumps(L.read(CL.save())), encoding='utf-8')
+            r = subprocess.run([NODE, '-e', js, str(UI / 'app.js'), str(f), str(UI / 'extras-people.js'), str(UI / 'art' / 'people' / 'people.json')],
+                               capture_output=True, text=True, encoding='utf-8', timeout=180)
+        assert r.returncode == 0, r.stderr[-3000:]
+        cls.out = json.loads(r.stdout)
+
+    def test_everybody_is_on_it(self):
+        self.assertEqual(sorted(self.out['on']), sorted({*self.out['list']} - {'own'}))
+        self.assertLessEqual({i for who, i in L.library() if who == 'lucia'}, set(self.out['on']))
+        self.assertEqual(self.out['groups'], ['proven', 'players', 'story', 'whole', 'people'])
+
+    def test_the_face_or_the_hair_of_the_next_one(self):
+        o = self.out
+        self.assertEqual((o['row'], o['row2'], o['plain'], o['asks']), (False, True, True, True))    # once somebody is picked
+        self.assertEqual(o['pick'], [True, True, ['face']])
+        self.assertEqual(o['gives'], ['is-untested is-giving', True])
+        self.assertEqual(o['says'], ['is-untested is-picked', True, True])
+        self.assertEqual(o['gone'], [None, 'is-untested'])
+
+    def test_their_clothes(self):
+        self.assertEqual([x[::2] for x in self.out['wear']][:1], [['ns-wear', 'Put it on']])
+        self.assertEqual([x[::2] for x in self.out['worn']][:1], [['ns-wear-x', 'Take off']])
+
 
 class Page(unittest.TestCase):
     def test_the_page_has_it(self):
@@ -245,7 +334,7 @@ class Page(unittest.TestCase):
         self.assertLess(html.index('src="extras-people.js'), html.index('src="app.js'))
         self.assertIn('href="extras-people.css', html)
         self.assertEqual(app.count('morph, nsGrow}'), 1)
-        for hook in ('SGPeople?.want()', 'SGPeople?.keep(main, morph)', 'P.card(p, {', 'P.tools(W, who, list, f)', 'P.match(p, W, f)', 'P.says(p.id)', 'P.key(W, who, f)', 'P.folds(opts, after', 'P?.shows(p.id)'):
+        for hook in ('SGPeople?.want()', 'SGPeople?.keep(main, morph)', 'P.card(p, {', 'P.tools(W, who, list, f, ', 'P.one(S.wd)', 'Object.keys(NS_RANK).sort(', 'P.match(p, W, f)', 'P.says(p.id)', 'P.key(W, who, f)', 'P.folds(opts, after', 'P?.shows(p.id)'):
             self.assertIn(hook, app)
 
 

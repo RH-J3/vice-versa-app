@@ -320,6 +320,7 @@ export function create(ctx = {}) {
       return null;
     }
     view = v;
+    view.vvReady = () => !!base && !bare() && !loading.size;      // EXTRAS: Vice Studio takes the character once dressed
     if (quality !== 'simple' && view.quality === 'simple') quality = 'simple';      // a software driver: Simple unless picked
     syncBar();                                                                   // (the idle switch's default knows the driver now)
     built++;

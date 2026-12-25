@@ -249,6 +249,8 @@
   }
   const hid = el => !!el.closest('#panel') && !el.closest(INTRO) && (!!el.closest('[data-vm-off]') || (NARROW.matches && document.body.classList.contains('vm-has') && !document.body.classList.contains('vm-detail')));
 
+  // how long a title is, in letters of ours: on a phone a long one is set smaller, so it doesn't run into the cash next to it
+  const wide = s => [...s].reduce((n, c) => n + (c > '\u2e7f' ? 2.2 : 1), 0).toFixed(1);
   const put = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; return true; } return false; };
   // big words get smaller until the longest of them fits its box: none is cut or broken over two lines
   let sizes = new WeakMap();
@@ -266,7 +268,7 @@
     const here = own.find(b => b.getAttribute('aria-selected') === 'true');
     const title = here ? words($('.ga-tab-lbl', here) || here) : nameOf(tab);
     const risk = $('#panel .mx-eyebrow .risk, #panel > .section-head > .risk, #panel .pp3-adv-head .risk, #panel .section-head > .risk')?.outerHTML.replace(/ id="[^"]*"/g, '') || '';
-    put(ui.ti, `<button type="button" class="vm-crumb" data-vm="back">${ic('chevron-right')}<span>${esc(title === tr(g.name) ? tr('Home') : tr(g.name))}</span></button><p class="vm-t">${esc(title)}</p>${risk}`);
+    put(ui.ti, `<button type="button" class="vm-crumb" data-vm="back">${ic('chevron-right')}<span>${esc(title === tr(g.name) ? tr('Home') : tr(g.name))}</span></button><p class="vm-t" style="--n: ${wide(title)}">${esc(title)}</p>${risk}`);
     const d = h.draftOf(s.file), it = k => (s.items || []).find(x => x.kind === k), val = x => { const e = d.money[`${x.inv}:${x.idx}`]; return e ? e.newValue : x.value; };
     put(ui.cash, [['bank', 'Bank'], ['savings', 'Savings']].map(([k, n]) => [it(k), n]).filter(x => x[0]).map(([x, n]) => `<div><small>${esc(tr(n))}</small> <b data-no-i18n>$${nf.format(val(x))}</b></div>`).join(''));
     fit($('.vm-t', ui.ti), 17);

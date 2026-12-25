@@ -160,7 +160,8 @@ class Source(unittest.TestCase):
         self.assertIn("if (b.closest('dialog')) setTimeout(supportClose);", h)
 
     def test_the_nudge_and_the_question_keep_their_timing(self):
-        self.assertIn("const supportNudgeShow = () => { const v = S.state?.version, p = prefs(); return !!(v && p && "
+        # EXTRAS: the version without the build number of the live updates, or each of them would ask again (supportVer)
+        self.assertIn("const supportNudgeShow = () => { const v = supportVer(), p = prefs(); return !!(v && p && "
                       "!firstRun() && !running() && p.nudged !== v && p.asked !== v); };", APP)
         self.assertIn('const SUPPORT_WAIT = 3800;', APP)
         # only the support nudge itself must stay free of VIP; the separate vipNudge bar that follows it is the VIP one

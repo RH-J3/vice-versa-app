@@ -55,8 +55,8 @@
   const WHY = {o: 'This look has no face of its own, so the face in the picture stays. It changes the body.', s: 'There is no picture here, because it would give away some of the story.'};
   const note = p => (url(p.id) ? WHY[tags(p.id).how] || LIKE[tags(p.id).like] : p.custom ? '' : WHY[tags(p.id)?.how] || 'There is no 3D model of this person, so there is no picture.');
   // someone on the wall: a tile that is one button, or, picked, everything app.js has to say about them
-  function card(p, {st, picked, now, from, tag, notes, cov, act}) {
-    const head = `<li class="ns-card is-${st}${picked ? ' is-picked' : ''}" data-nsid="${esc(p.id)}" data-key="ns-${esc(p.id)}">${pic(p)}`, mark = now ? '<span class="ns-card-now">Look now</span>' : '';
+  function card(p, {st, picked, gives = [], now, from, tag, notes, cov, act}) {
+    const head = `<li class="ns-card is-${st}${picked ? ' is-picked' : gives.length ? ' is-giving' : ''}" data-nsid="${esc(p.id)}" data-key="ns-${esc(p.id)}">${pic(p)}`, mark = now ? '<span class="ns-card-now">Look now</span>' : '';
     if (!picked) return `${head}<span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(short(p))}</b>${mark}${st === 'untested' ? '' : `<span class="ns-card-tag">${tag}</span>`}</span><span class="ns-card-act">${act}</span></li>`;
     const say = note(p);
     return `${head}<span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(p.name)}</b>${mark}<span class="ns-card-by">${from}</span><span class="ns-card-tag">${tag}</span></span>
@@ -76,9 +76,14 @@
     const t = tags(id);
     return t ? ` ${nameOf(data.tones, t.tone)} ${t.cut} ${nameOf(data.groups, t.group)}${t.beard ? ' beard' : ''}` : '';
   }
-  // the rows under the filters: where the other people are met, and everyone's hair
-  function tools(W, who, list, f) {
+  // somebody is picked: what the next one pressed gives, the whole look or only the face or the hair (app.js clCombine)
+  const ONE = [['', 'Everything'], ['face', 'Only the face'], ['hair', 'Only the hair']];
+  const one = W => (ONE.some(([k]) => k && k === W.nsOne) ? W.nsOne : '');
+  // the rows under the filters: where the other people are met, and everyone's hair; mix: somebody is picked who can take
+  // another one's face or hair
+  function tools(W, who, list, f, mix) {
     if (!data) return '';
+    if (!mix) W.nsOne = '';
     const now = f === 'people' ? list.filter(p => p.kind === 'people') : list, n = x => x.toLocaleString('en-US');
     const pill = (go, on, label, count) => `<button type="button" class="ga-pill${on ? ' is-on' : ''}" data-ns-go="${go}" aria-pressed="${!!on}"><span>${esc(label)}</span>${count == null ? '' : `<span class="n" data-no-i18n>${n(count)}</span>`}</button>`;
     const kinds = f !== 'people' ? '' : `<div class="wd-mode-bar ns-filters ns-kinds" role="group" aria-label="Where they are met">${KINDS.map(([k, label]) =>
@@ -87,7 +92,7 @@
     return `${kinds}<div class="ns-hair" role="group" aria-label="Find by hair">
         <label class="ns-sel"><span>Hair</span><select data-ns-hair><option value="">Any</option>${data.groups.filter(([l]) => has.has(l)).map(([l, name]) => `<option value="${esc(l)}"${W.nsHair === l ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
         <span class="ns-tones" role="group" aria-label="Hair colour">${data.tones.map(([l, name]) => `<button type="button" class="ns-tone is-${esc(l)}${W.nsTone === l ? ' is-on' : ''}" data-ns-go="t:${esc(l)}" aria-pressed="${W.nsTone === l}" aria-label="${esc(name)}" title="${esc(name)}"></button>`).join('')}</span>
-        ${who === 'jason' ? pill('b:', W.nsBeard, 'With a beard') : ''}${chosen(W) ? '<button type="button" class="link" data-ns-go="x:">Show everyone</button>' : ''}</div>`;
+        ${who === 'jason' ? pill('b:', W.nsBeard, 'With a beard') : ''}${chosen(W) ? '<button type="button" class="link" data-ns-go="x:">Show everyone</button>' : ''}</div>${!mix ? '' : `<div class="ns-one" role="group" aria-label="Take from the next one you tap"><b>Take from the next one you tap</b><span class="wd-mode-bar">${ONE.map(([k, label]) => pill('o:' + k, one(W) === k, label)).join('')}</span></div>`}`;
   }
   // a press on one of those: true when it changed what the list shows
   function press(go, W) {
@@ -96,6 +101,7 @@
     else if (k === 't') W.nsTone = W.nsTone === v ? '' : v;
     else if (k === 'h') W.nsHair = v;
     else if (k === 'b') W.nsBeard = !W.nsBeard;
+    else if (k === 'o') W.nsOne = v;
     else if (k === 'x') { W.nsTone = W.nsHair = ''; W.nsBeard = false; } else return false;
     return true;
   }
@@ -128,7 +134,7 @@
       if (more) { e.preventDefault(); e.stopPropagation(); grow(); return; }
       if (!b || !H() || !press(b.dataset.nsGo, H().S.wd)) return;
       const go = b.dataset.nsGo;
-      redraw();
+      if (go[0] === 'o') H().redraw(); else redraw();            // (the same people stay in view)
       document.querySelector(`[data-ns-go="${CSS.escape(go)}"]`)?.focus({preventScroll: true});
     }, true);
     // nobody can be picked before the switch at the top of the page is on: a tap on a face goes there and says so
@@ -192,7 +198,7 @@
       };
       return put;
     }
-    window.SGPeople = {want, on: () => !!data, url, pic, shows, order, card, match, says, tools, key, folds, keep, tags};
+    window.SGPeople = {want, on: () => !!data, url, pic, shows, order, card, match, says, tools, one, key, folds, keep, tags};
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = {read, use(doc) { data = read(doc); return data; }, url, shows, pic, short, order, note, card, match, says, tools, press, key, folds, tags, kindOf, KINDS};
+  if (typeof module !== 'undefined' && module.exports) module.exports = {read, use(doc) { data = read(doc); return data; }, url, shows, pic, short, order, note, card, match, says, tools, one, press, key, folds, tags, kindOf, KINDS};
 })();

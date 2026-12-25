@@ -42,14 +42,14 @@ def lan_address():
 def phone_token():
     f = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'extras-phone-token.txt'
     try:
-        t = f.read_text('ascii').strip()
+        t = f.read_text('utf-8').strip()
         if TOKEN_RE.fullmatch(t):
             return t
     except (OSError, UnicodeDecodeError):
         pass
     t = secrets.token_hex(32)
     try:
-        f.write_text(t, 'ascii')
+        f.write_text(t, 'utf-8')
     except OSError:
         pass
     return t

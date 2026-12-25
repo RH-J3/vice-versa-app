@@ -79,6 +79,23 @@ body #panel#panel .ns-wall .ns-card.is-picked { grid-column: span 3; grid-row: s
 .ns-wall .ns-card.is-picked > .ns-card-act { grid-area: act; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin: 0; padding: .7rem 1rem 1rem; }
 .ns-wall .ns-card.is-picked > .ns-card-act > .pa-tile-s { flex: 1 0 100%; font-weight: 600; color: var(--sg-sign-green-text); }
 .ns-wall .ns-card.is-picked > .ns-card-act > .btn { flex: 1 1 auto; justify-content: center; min-height: 2.75rem; }
+/* one of them gives the picked one a face or hair: marked, with a button that lets it go; those who can't give that part stand back */
+.ns-one { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .9rem; }
+.ns-one > b { font: 600 1.05rem/1.1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .04em; text-transform: uppercase; color: var(--sg-text-2); }
+.ns-wall .ns-card.is-giving { outline: 3px solid var(--vv-on-bg); outline-offset: -3px; }
+body #panel#panel .ns-wall .ns-card.is-giving:not(.is-picked) .ns-card-act { inset: 0 0 auto; display: grid; gap: .3rem; justify-items: start; padding: .55rem; }
+.ns-wall .ns-card.is-giving .pa-tile-s { padding: .2rem .5rem; background: var(--vv-on-bg); color: var(--vv-on-fg); font: 600 .95rem/1.2 var(--sg-font-display); font-stretch: 62%; letter-spacing: .04em; text-transform: uppercase; }
+.ns-wall .ns-card.is-giving .pa-tile-s .icon { color: inherit; }
+body #panel#panel .ns-wall .ns-card.is-giving:not(.is-picked) .ns-card-act > .btn { position: static; inline-size: auto; block-size: auto; min-height: 2.25rem; padding: .3rem .6rem; background: rgb(12 7 19 / .84); color: #fff; font-size: .95rem; }
+.ns-wall .ns-card:has(> .ns-card-act > .btn[data-one]:disabled) > .ns-pic { opacity: .3; }
+.ns-card-mix { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .4rem; }
+.ns-card-mix > b { color: var(--sg-text-1); }
+body #panel#panel .ns-wall .ns-card-act > .cl-bodyskin { flex: 1 0 100%; box-sizing: border-box; min-inline-size: 0; gap: .6rem; margin: 0; padding: .45rem .7rem; border: 1px solid var(--sg-line-2, rgb(255 255 255 / .25)); border-radius: 0; background: none; font-size: 1rem; line-height: 1.2; }
+@media (min-width: 900px) { body #panel#panel .ns-wall .ns-card.is-picked:has(.cl-bodyskin) { min-block-size: 27rem; } }
+body #panel#panel .ns-wall .ns-card.is-picked > .ns-card-act > .ns-card-wear { flex: 1 0 100%; justify-content: space-between; gap: .6rem; padding-inline: .75rem; border: 1px solid var(--sg-line-2, rgb(255 255 255 / .25)); font-size: 1rem; }
+.ns-card-wear > * { white-space: nowrap; } .ns-card-wear > b { color: var(--vv-pop, var(--sg-text-accent)); }
+.ns-page.is-wall .cl-hairmix-note { display: none; }      /* (the wall asks it itself) */
+.ns-page.is-wall .ns-fold > summary > h3 { margin: 0; font: 600 1.2rem/1.1 var(--sg-font-display); font-stretch: 62%; letter-spacing: .035em; text-transform: uppercase; }
 @media (max-width: 899.98px) {
   body #panel#panel .ns-sel > select { max-width: 7rem; } .ns-hair { gap: .5rem; } .ns-tone { inline-size: 2.3rem; }
   .ns-wall .ns-grid { grid-template-columns: repeat(auto-fill, minmax(max(6.5rem, 30%), 1fr)); }
