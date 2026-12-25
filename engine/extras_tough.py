@@ -33,7 +33,7 @@ HEALTH_LIMIT = 100000.0          # far above anything the game writes; the lab's
 MAXHEALTH_LIMIT = 100000.0
 EDGE_LOW, EDGE_HIGH = -1000000.0, 1e39   # what the lab's edge steps may write (the page's normal steps stay within the limits)
 CAPACITY_LIMIT = 1000            # growth.py's MAX is 100; a real save held 110
-VEST_LIMIT = 100000.0
+VEST_LIMIT = float(2 ** 40)      # the largest a player kept through a game save on a PS5; a normal hit rounds away at that size
 WHO = ('lucia', 'jason')
 LOOK_KEY = {h: w for w, h in player.OUTFIT_KEY.items()}
 HEALTH_COMPONENT = '$0x2b1468f0'    # bHasHealthComponent
@@ -161,6 +161,9 @@ def read(b):
         out['problems'].append('vest: %s' % type(e).__name__)
     try:
         lt = secs[money._sec(ents, LOOKS)]
+        for w, (entry, _) in _all_parts(lt).items():        # bCachedArmourValues: the save's armour is the one to use
+            if w in out['vest']:
+                out['vest'][w]['cached'] = je.get(lt, entry + [CACHED]).strip() == b'true'
         out['parts'] = {w: [{'armour': a, 'max': m, 'flag': je.get(lt, base + [player.K_PART_FLAG]).strip() == b'true'}
                             for base, a, m in ps] for w, (_, ps) in _all_parts(lt).items()}
     except Exception as e:
@@ -458,16 +461,20 @@ def apply(b, edit):
         if vest:
             i = money._sec(ents, LOOKS)
             t = secs[i]
-            parts = _vest_parts(t)
+            parts, every = _vest_parts(t), _all_parts(t)
             for who, v in vest.items():
                 if who not in parts:
                     raise ToughError('no_vest_part')
                 base, a, m = parts[who]
                 if m <= 0:
                     raise ToughError('no_vest')              # get the vest in the game (or World tab) first
-                if (a, m) != (v, v):
+                cached = every[who][0] + [CACHED]
+                off = je.get(t, cached).strip() != b'true'
+                if (a, m) != (v, v) or off:
                     t = je.put(t, base + [world.MAX_ARMOUR], je.fmt_float(v))
                     t = je.put(t, base + [world.ARMOUR], je.fmt_float(v))
+                    if off:                                  # true in every game-written save whose vest has armour
+                        t = je.put(t, cached, b'true')
                     log.append({'what': 'extras', 'label': 'Tough lab: vest armour (%s)' % who.title(), 'from': a, 'to': v})
                     changed = True
             secs[i] = t
@@ -521,7 +528,8 @@ def apply(b, edit):
         if mx is not None and float(after['maxHealth']) != float('%.6f' % mx):
             raise ToughError('verify_failed')
         for who, v in (vest or {}).items():
-            if (after['vest'].get(who) or {}).get('max') != float('%.6f' % v):
+            x = after['vest'].get(who) or {}
+            if x.get('max') != float('%.6f' % v) or x.get('armour') != x['max'] or x.get('cached') is not True:
                 raise ToughError('verify_failed')
         for who, v in (allp or {}).items():
             if any(x['max'] != float('%.6f' % v) for x in after['parts'].get(who) or [None]):

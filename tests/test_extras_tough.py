@@ -36,7 +36,7 @@ class Tough(unittest.TestCase):
         r = T.read(save())
         self.assertEqual((r['health'], r['maxHealth']), (200.0, 100.0))
         self.assertEqual(r['capacity']['lucia']['value'], 100)
-        self.assertEqual(r['vest']['jason'], {'armour': 150.0, 'max': 150.0})
+        self.assertEqual(r['vest']['jason'], {'armour': 150.0, 'max': 150.0, 'cached': True})
         self.assertTrue(any(x['raw'] == '7' for x in r['ped']))
 
     def test_past_the_limits(self):
@@ -45,8 +45,8 @@ class Tough(unittest.TestCase):
         r = T.read(b)
         self.assertEqual((r['health'], r['maxHealth']), (1000.0, 1000.0))
         self.assertEqual(r['capacity']['jason']['copies'], [150] * 4)
-        self.assertEqual(r['vest']['lucia'], {'armour': 1000.0, 'max': 1000.0})
-        self.assertEqual(r['vest']['jason'], {'armour': 150.0, 'max': 150.0})
+        self.assertEqual(r['vest']['lucia'], {'armour': 1000.0, 'max': 1000.0, 'cached': True})
+        self.assertEqual(r['vest']['jason'], {'armour': 150.0, 'max': 150.0, 'cached': True})
         self.assertEqual(growth.MAX, 100)                     # the upstream limit is back
         self.assertEqual(len(log), 5)
 
@@ -62,6 +62,36 @@ class Tough(unittest.TestCase):
     def test_same_value_changes_nothing(self):
         s = save()
         self.assertEqual(T.apply(s, {'experimental': True, 'health': 200}), (s, []))
+
+
+class StrongerVest(unittest.TestCase):
+    def test_every_choice_writes_the_three_fields_only(self):
+        import synth
+        import test_vest_state as V
+        b = V.save(V.character('lucia', outfit=[player.VEST['lucia']], **V.WORN), V.character('jason'),
+                   [V.vest_row('lucia', True)], [V.vest_row('jason')])
+        for v in (10000, 10000000, 2 ** 40):
+            out, log = T.apply(b, {'experimental': True, 'vest': {'lucia': v}})
+            self.assertEqual(T.read(out)['vest']['lucia'], {'armour': float(v), 'max': float(v), 'cached': True})
+            self.assertEqual(V.vest_of(out, 'lucia')['state'], 'worn')
+            self.assertEqual(len(log), 1)
+            old, new = synth.sections(b), synth.sections(out)
+            self.assertEqual({k for k in old if old[k] != new[k]}, {player.LOOKS})
+            self.assertEqual(new[player.LOOKS].replace(b'%d.000000' % v, b'150.000000'), old[player.LOOKS])
+            back, _ = T.apply(out, {'experimental': True, 'vest': {'lucia': 150}})
+            self.assertEqual(synth.sections(back), old)
+
+    def test_the_cached_switch_is_put_on(self):
+        import test_vest_state as V
+        b = V.save(V.character('lucia', armour=150.0, top=150.0, cached=False), V.character('jason'),
+                   [V.vest_row('lucia')], [V.vest_row('jason')])
+        self.assertIs(T.read(b)['vest']['lucia']['cached'], False)
+        out, _ = T.apply(b, {'experimental': True, 'vest': {'lucia': 150}})
+        self.assertIs(T.read(out)['vest']['lucia']['cached'], True)
+
+    def test_a_vest_past_the_limit_is_refused(self):
+        with self.assertRaises(T.ToughError):
+            T.apply(save(), {'experimental': True, 'vest': {'lucia': 2 ** 41}})
 
 
 class GameWayAndZones(unittest.TestCase):
@@ -116,7 +146,7 @@ class WearTheVest(unittest.TestCase):
         self.assertEqual(T.read(b)['wear']['lucia'], {'state': 'stored', 'canWear': True})
         out, log = T.apply(b, {'experimental': True, 'wearVest': ['lucia'], 'vest': {'lucia': 300}})
         self.assertEqual(V.vest_of(out, 'lucia')['state'], 'worn')
-        self.assertEqual(T.read(out)['vest']['lucia'], {'armour': 300.0, 'max': 300.0})
+        self.assertEqual(T.read(out)['vest']['lucia'], {'armour': 300.0, 'max': 300.0, 'cached': True})
         with self.assertRaises(T.ToughError):
             T.apply(b, {'experimental': True, 'wearVest': 'lucia'})
 
@@ -175,7 +205,7 @@ class OutfitLock(unittest.TestCase):
                    [V.vest_row('lucia')], [])
         out, log = T.apply(b, {'experimental': True, 'outfitLock': ['lucia'], 'wearVest': ['lucia'], 'vest': {'lucia': 300}})
         self.assertEqual(V.vest_of(out, 'lucia')['state'], 'worn')
-        self.assertEqual(T.read(out)['vest']['lucia'], {'armour': 300.0, 'max': 300.0})
+        self.assertEqual(T.read(out)['vest']['lucia'], {'armour': 300.0, 'max': 300.0, 'cached': True})
         lt = fl.Save(out).text(player.LOOKS)
         (ks, ke), _ = player._active_kits(lt, 'lucia')
         self.assertEqual(lt[ks:ke].count(b'0xc54160ca'), 1)
