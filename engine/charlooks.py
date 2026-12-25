@@ -3153,17 +3153,27 @@ def plan(t, who, choice, mine=None):
             if new != was:
                 out.append((slot, span, was, new))
             continue
-        if kind == 'preset' and 'body' in parts and _stranger(kits):     # the tattoos of someone no look here holds go
-            kits = [(k, st) for k, st in kits if not LK.mark(k)]         # with the rest of them (lookkits.py)
-        if kind == 'preset' and preset.get('kept'):    # PUT IT BACK ANYWAY: the copy's groups of this record, or its base
-            pp = {**preset, **by[slot]} if slot in by else preset
-            new = body_shape(who, reskin(who, kits, pp, parts if slot in by else [g for g in parts if preset[g]]), pick)
-        else:
-            new = body_shape(who, reskin(who, kits, preset, parts) if kind == 'preset' else kits, pick)
-        if kind == 'preset' and preset.get('hashes'):  # 1.62.0 (anyhash-162): the custom hashes of these parts come out
-            new = hashes_out(who, new, preset, parts)
-        if kind == 'preset' and preset.get('skins'):   # Extras (bodymatch.py): the skin of the body for this face
-            new = BM().put(who, new, preset, parts)
+
+        def picked(kits):
+            if kind == 'preset' and 'body' in parts and _stranger(kits):     # the tattoos of someone no look here holds go
+                kits = [(k, st) for k, st in kits if not LK.mark(k)]         # with the rest of them (lookkits.py)
+            if kind == 'preset' and preset.get('kept'):    # PUT IT BACK ANYWAY: the copy's groups of this record, or its base
+                pp = {**preset, **by[slot]} if slot in by else preset
+                new = body_shape(who, reskin(who, kits, pp, parts if slot in by else [g for g in parts if preset[g]]), pick)
+            else:
+                new = body_shape(who, reskin(who, kits, preset, parts) if kind == 'preset' else kits, pick)
+            if kind == 'preset' and preset.get('hashes'):  # 1.62.0 (anyhash-162): the custom hashes of these parts come out
+                new = hashes_out(who, new, preset, parts)
+            if kind == 'preset' and preset.get('skins'):   # Extras (bodymatch.py): the skin of the body for this face
+                new = BM().put(who, new, preset, parts)
+            return new
+        new = picked(kits)
+        # Extras: a look's body stands where the player's own did, after the hair in many a save, and a slider before the
+        # hair (body_shape). The same pick again took the slider for the body and moved the rest of it there, so a look
+        # with a slider on top was refused (apply's read-back). It goes there at once
+        if kind == 'preset' and pick:
+            again = picked(new)
+            new = again if again != new and picked(again) == again else new
         if new != was:
             out.append((slot, span, was, new))
     for slot, (span, was) in _slots(t, who).items() if gone else ():     # Extras: and what is left of the lost person in
