@@ -521,8 +521,8 @@
     const canWear = ['lucia', 'jason'].some(w => ((T.wear || {})[w] || {}).canWear && T.wear[w].state !== 'worn');
     const anyVest = ['lucia', 'jason'].some(w => vest(w) && vest(w).max > 0);
     const off = ['lucia', 'jason'].filter(w => vest(w) && vest(w).max > 0 && ((T.wear || {})[w] || {}).state !== 'worn');
-    const vestNote = `<p class="detail">Sets the armor of the vest Lucia and Jason own. Reported to work on a PS5. On Xbox a vest of 300 went back to 150, but that vest was not on in the game when the save was made, so try it again with the vest on. Buying a new vest puts 150 back.</p>
-      ${off.length ? note('', `<strong>${off.map(W).join(' and ')}: the vest is off in this save.</strong> For a fair test, put it on in the game, make a new manual save and use that one.`) : ''}`;
+    const vestNote = `<p class="detail">Put the vest on in the game before you make the save. A PS5 player says this works; on Xbox it isn’t known yet. A vest of 300 went back to 150 there, but that vest was off when the save was made. Buying a new vest puts 150 back.</p>
+      ${off.length ? note('', `<strong>${off.map(W).join(' and ')}: the vest is off in this save. Put it on in the game, make a new manual save and use that one.</strong>`) : ''}`;
     const body = `${note('danger', '<strong>Use a spare manual save, one step per save.</strong> These are untested. The game may set a value back, or a bad value could stop the save loading. Keep your backup.')}
       <ul class="rx-list" role="list">${rows.map(([a, b]) => `<li><div><b>${esc(a)}</b><p class="detail">${esc(b)}</p></div></li>`).join('')}</ul>
       ${(T.problems || []).length ? note('', esc(T.problems.join('; '))) : ''}
