@@ -481,6 +481,9 @@ export async function take(viewer) {
     hubs[m[1]] = [e0[0] * x + e0[4] * y + e0[8] * z + e0[12], e0[1] * x + e0[5] * y + e0[9] * z + e0[13], e0[2] * x + e0[6] * y + e0[10] * z + e0[14]];
   });
   root.userData.snHubs = hubs;
+  // where a person's head is, for the camera
+  const head = viewer.base?.bones?.get('SKEL_Head');
+  root.userData.snHead = head ? new THREE.Vector3().setFromMatrixPosition(m4.fromArray(head.matrixWorld.elements).premultiply(inv)).toArray() : null;
   // WHERE THE EXHAUSTS END. The car's file marks each pipe's end with a point (exhaust, exhaust_2…, side pipes too) that
   // looks out of the pipe along its own -Z. The showroom puts the exhaust flames there, in the colour the car's
   // Exhaust flames pick gives them (app.js mmHqSpec look.flame). Points of hidden pieces don't count; two at one place are one

@@ -75,6 +75,33 @@ console.log(JSON.stringify({none: [of(shirt), of(skin)], same: of(jeans) === t, 
         self.assertEqual(off, 0)
         self.assertLess(got['most'][0], got['most'][1])                # never further in than the piece was in its file
 
+    def test_the_face_is_in_the_middle_of_the_picture(self):
+        """Who stands at ease has the head beside the middle of the body: on a phone's narrow picture half the face was cut off."""
+        text = (UI / 'studio-next.js').read_text('utf-8')
+        code = 'import * as THREE from %s;\nconst V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); let S, camera;\nexport const set = (s, c) => { S = s; camera = c; };\n' \
+            % json.dumps((UI / 'vendor' / 'three' / 'build' / 'three.module.min.js').as_uri()) \
+            + cut('function viewOf(name) {', '  if (!car) return null;', text) + '  return null;\n}\nexport {THREE, V3, viewOf};\n'
+        got = self.node(code, '''
+const {THREE, V3} = M, said = {};
+for (const [who, head] of [['at ease', [0.09, 1.62, 0.06]], ['a file', null]]) for (const wide of [0.46, 1.7]) {
+  const camera = new THREE.PerspectiveCamera(32, wide, 0.01, 50), root = new THREE.Group(), m = new THREE.Group(); root.add(m); m.position.set(-0.02, 0.01, 0.03); m.userData.snHead = head;
+  root.position.set(1, 0, 2); root.rotation.y = 0.8; root.updateMatrixWorld(true);
+  M.set({show: 'person', person: {root, size: V3(0.7, 1.8, 0.4)}}, camera);
+  const say = {};
+  for (const name of ['face', 'portrait', 'body']) { const v = M.viewOf(name); camera.position.copy(v.p); camera.lookAt(v.t); camera.updateMatrixWorld(true);
+    const at = V3(...(head || [0, 1.62, 0])).add(V3(0, 0.06, 0)).applyMatrix4(m.matrixWorld).project(camera); say[name] = [at.x, at.y, v.p.distanceTo(v.t)]; }
+  said[who + ' ' + wide] = say;
+}
+console.log(JSON.stringify(said));''')
+        phone, desk = got['at ease 0.46'], got['at ease 1.7']
+        for x in (phone, desk):
+            self.assertLess(abs(x['face'][0]), 0.02)
+            self.assertLess(abs(x['face'][1]), 0.05)
+            self.assertLess(abs(x['portrait'][0]), 0.2)
+        self.assertAlmostEqual(desk['face'][2], 1.8 * 0.42, 3)
+        self.assertGreater(phone['face'][2], desk['face'][2])               # a whole face wide
+        self.assertLess(abs(got['a file 0.46']['face'][0]), 0.35)           # (a model without that point: the middle of the body, as before)
+
 
 if __name__ == '__main__':
     unittest.main()
