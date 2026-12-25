@@ -72,11 +72,11 @@
   // weapon and vehicle pictures (art/pictures.js, from the art manifests; credited in the Credits view and art/CREDITS.md)
   const ART = window.SG_ART || {weapons: {}, vehicles: {}, credits: {weapons: [], vehicles: []}};
   const WEAPON_BY_NAME = Object.fromEntries(Object.values(ART.weapons).map(w => [w[0].toLowerCase(), w]));
-  const weaponArt = (spec, label) => ART.weapons[spec] || WEAPON_BY_NAME[String(label || '').toLowerCase()];
+  const weaponArt = (spec, label, id) => ART.weapons[spec] || ART.weapons[id] || WEAPON_BY_NAME[String(label || '').toLowerCase()];   // EXTRAS: id, for a weapon known by its number only (art/extras-weapons.js)
   // a weapon's picture, by its weaponspec or else by the name the page shows; without one, a matching class icon
   const weaponIcon = spec => /^weaponspec_melee_/.test(spec || '') ? 'knife' : /^weaponspec_thrown_/.test(spec || '') ? 'grenade' : 'gun';
-  const weaponPic = (spec, label) => {
-    const w = weaponArt(spec, label);
+  const weaponPic = (spec, label, id) => {
+    const w = weaponArt(spec, label, id);
     return w ? `<img src="art/weapons/${esc(w[1])}" width="${w[2]}" height="${w[3]}" alt="" loading="lazy" decoding="async">` : ic(weaponIcon(spec));
   };
   // 1.57.0 (Discord: a player looking for "Donnie's revolver" didn't find Donnie's H&L .38): each weapon's type, from
@@ -13838,11 +13838,11 @@
         const ge = X.byId.get(g), availN = wdGear(s.file, who, g).length;
         const pN = wdPicks(s.file, who).filter(x => x.gun === g).length;
         return `<button type="button" class="wd-gun-card${g === W.gun ? ' is-on' : ''}${pN ? ' has-picks' : ''}" data-act="wd-gun" data-gun="${esc(g)}" aria-pressed="${g === W.gun}">
-          <span class="wd-gun-pic">${weaponPic(ge?.n, ge?.t || ge?.name)}</span>
+          <span class="wd-gun-pic">${weaponPic(ge?.n, ge?.t || ge?.name, ge?.id)}</span>
           <span class="wd-gun-nm" data-no-i18n>${esc(ge?.name || g)}</span>
           <span class="wd-gun-n" data-no-i18n>${pN ? `<b>${nf.format(pN)}</b> / ` : ''}${nf.format(availN)}</span></button>`;
       }).join('');
-      const selE = X.byId.get(W.gun), selArt = selE && weaponArt(selE.n, selE.t || selE.name);
+      const selE = X.byId.get(W.gun), selArt = selE && weaponArt(selE.n, selE.t || selE.name, selE.id);
       const selBanner = selE ? `<div class="wd-gun-banner">
         ${selArt ? `<button type="button" class="wd-gun-hero pic-btn" data-act="art-preview" data-kind="weapon" data-src="art/weapons/${esc(selArt[1])}" data-title="${esc(selE.name)}" aria-label="${esc(T(`Preview ${selE.name}`))}"><img src="art/weapons/${esc(selArt[1])}" width="${selArt[2]}" height="${selArt[3]}" alt="" decoding="async"></button>` : `<span class="wd-gun-hero is-fallback">${ic(weaponIcon(selE.n))}</span>`}
         <div class="wd-gun-banner-txt"><span class="nm" data-no-i18n>${esc(selE.name)}</span>${wtTag(selE.wt)}</div>${gn3Button(W.gun)}</div>` : '';
@@ -13904,7 +13904,7 @@
     if (cat === 'weapons' && W.view !== 'list') {
       const cards = shown.map(e => {
         const on = !!d.items[wdKey(who, e.id, '')] || ammoTab.has(e.id), lock = ammoTab.has(e.id);
-        const w = weaponArt(e.n, e.t);
+        const w = weaponArt(e.n, e.t, e.id);
         const media = w
           ? `<button type="button" class="wd-wcard-pic pic-btn" data-act="art-preview" data-kind="weapon" data-src="art/weapons/${esc(w[1])}" data-title="${esc(e.name)}" aria-label="${esc(T(`Preview ${e.name}`))}"><img src="art/weapons/${esc(w[1])}" width="${w[2]}" height="${w[3]}" alt="" loading="lazy" decoding="async"></button>`
           : `<span class="wd-wcard-pic is-fallback">${ic(wdItemIcon(e))}</span>`;
@@ -13917,13 +13917,13 @@
       }).join('');
       return `<ul class="wd-wgrid">${cards}</ul>${more}`;
     }
-    const anyArt = cat === 'weapons' || shown.some(e => e.k === 'weapon_kit' && weaponArt(e.n, e.t));
+    const anyArt = cat === 'weapons' || shown.some(e => e.k === 'weapon_kit' && weaponArt(e.n, e.t, e.id));
     const rows = shown.map(e => {
       const gun = cat === 'gear' ? W.gun : e.k === 'weapon_kit' ? e.g?.[0] : '';
       const on = !!d.items[wdKey(who, e.id, gun)] || (e.k === 'weapon' && ammoTab.has(e.id));
       const lock = e.k === 'weapon' && ammoTab.has(e.id);
       const name = e.k === 'weapon_kit' && e.b ? 'Standard kit, with its default parts' : e.name;
-      const w = (e.k === 'weapon' || e.k === 'weapon_kit') ? weaponArt(e.n, e.t) : null;
+      const w = (e.k === 'weapon' || e.k === 'weapon_kit') ? weaponArt(e.n, e.t, e.id) : null;
       const thumb = w
         ? `<span class="pic"><img src="art/weapons/${esc(w[1])}" width="${w[2]}" height="${w[3]}" alt="" loading="lazy" decoding="async"></span>`
         : anyArt
