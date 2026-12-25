@@ -135,7 +135,7 @@ class Page(unittest.TestCase):
           'Turn on Experimental options to pick a character. The same switch is at the top of Wardrobe and gear.',
           'Look now', 'Save your edits, then send the save back.',
           'Jason’s own look goes back', 'Lucia’s own look goes back', 'Lucia will look like {0}', 'Jason will look like {0}',
-          'Play as Mandy, Vicki, Sexyy Red or Valentina: Lucia takes on their face, hair, body and clothes:',
+          'Play as Mandy, Vicki, Sexyy Red or Valentina',
           'NPC swap, playing as Mandy, Vicki or another character, is one of them. It has the same switch, so you can turn it on there.',
           'How do I play as Mandy, Vicki or another character?',
           'Lucia can take the face, hair, body and clothes of Mandy, Vicki, Sexyy Red or Valentina. Each look matches a save that players confirmed working on PS5 and Xbox. It is experimental: keep a backup of your save.',
@@ -185,7 +185,7 @@ class Page(unittest.TestCase):
         self.assertNotIn('go.playas', APP)
         self.assertIn('.concat(clReview(d.charLooks, s.file))', APP)
         self.assertIn('const cl = clSent(c);', APP)
-        self.assertIn('data-act="pa-open">Play as another character</button>', APP)   # the Experimental options list
+        self.assertIn('data-act="pa-open"><span>Play as Mandy, Vicki, Sexyy Red or Valentina</span><small>Play as another character</small></button>', APP)   # the Experimental options list
         self.assertIn("['play-as', 'How do I play as Mandy, Vicki or another character?',", APP)
 
     def test_find_words(self):

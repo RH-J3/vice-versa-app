@@ -86,7 +86,7 @@ body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pr
 
 /* ================================================================ the list on the left has these already */
 .vm-on #panel :is(.ga-subtabs, .wd3-tabs, .wd3-what-h) { display: none; }
-.vm-has #panel :is(.ms-road, .rx-subs, .wd3-views, .gtr-rail, .pp3-jump, .gp-groups, #wd-stage > .wd-mode-bar) { display: none; }
+.vm-has #panel :is(.ms-road, .rx > .rx-subs, .wd3-views, .gtr-rail, .pp3-jump, .gp-groups, #wd-stage > .wd-mode-bar) { display: none; }
 .vm-has #panel .wd-layout > nav { display: none; }
 .vm-has #panel#panel .wd-layout, .vm-has #panel#panel .gtr-wrap { display: block; }
 .vm-has #panel#panel .ms-ch-head h3 { font-size: 2.4rem; }
@@ -118,6 +118,8 @@ body #panel#panel :is(.wd-who-card.is-on, .ns-who-card.is-on, .ga3-gcard[aria-pr
 
 /* ================================================================ Missions: the mission's own picture is the screen's */
 .vm-on #panel#panel .ms-hero { display: block; } .vm-on #panel#panel .ms-hero-art { display: none; }
+.vm-on #panel#panel .ms-dial { display: flex; align-items: center; gap: var(--sg-space-3); width: auto; margin-top: var(--sg-space-3); padding: 0; text-align: start; }
+.vm-on #panel#panel .ms-ring { width: 4.5rem; height: 4.5rem; } .vm-on #panel#panel .ms-dial figcaption { position: static; height: auto; place-content: start; } .vm-on #panel#panel .ms-dial-l { position: static; padding: 0; background: none; }
 
 /* ================================================================ the map fills the page */
 body[data-vv-tab="teleport"] #panel#panel :is(.tp3d, .tp3d .lm3) { height: calc(100vh - var(--vm-top) - var(--vm-bar) - 6.5rem); min-height: 26rem; }
@@ -184,6 +186,22 @@ body:not(.vv-edit) #main { padding-top: var(--sg-space-6); }
 body #panel#panel :is(.wd3-bulk, .wd3-fold-body) { grid-template-columns: minmax(0, 1fr); }
 .vm-on:not(.vm-full, .vm-wide) #panel#panel :is(.pp3-stat, .cp3-line) { grid-template-columns: minmax(0, 1fr); }
 .vm-on:not(.vm-full, .vm-wide) #panel#panel .pp3-stat:not(:has(.cell + .cell)) { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.vm-on:not(.vm-full, .vm-wide) #panel#panel .pp3-stat:not(:has(.cell + .cell)) .pp3-stat-vals { grid-template-columns: auto; }
+.vm-on:not(.vm-full, .vm-wide) #panel#panel .cp3-card { display: flex; flex-direction: column; align-items: stretch; }
+.vm-on:not(.vm-full, .vm-wide) #panel#panel .cp3-card .cp3-act { align-self: start; justify-content: flex-start; text-align: start; }
+/* a badge that holds a sentence stands under the name, not in a sliver next to it */
+.vm-on:not(.vm-full, .vm-wide) #panel#panel .section-head { display: flex; flex-wrap: wrap; align-items: baseline; }
+.vm-on:not(.vm-full, .vm-wide) #panel#panel .section-head > :is(p, .note) { flex: 1 0 100%; }
+.vm-on #panel#panel .section-head > :is(p, .note, .more-help) { grid-column: 1 / -1; }
+/* an outfit's buttons stand under it, so its name and the pieces it holds keep the width */
+.vm-on #panel#panel :is(.of-slot, .of-srow).wd3-has-pics { grid-template-columns: auto minmax(0, 1fr); }
+.vm-on #panel#panel :is(.of-slot, .of-srow).wd3-has-pics > .of-slot-acts { grid-column: 2; }
+.vm-on:not(.vm-full, .vm-wide) #panel#panel .of-slot:not(.wd3-has-pics) > .of-slot-ctl { flex: 1 0 100%; }
+@media (max-width: 600px) { .vm-on #panel#panel :is(.of-slot, .of-srow).wd3-has-pics > .of-slot-acts { grid-column: 1 / -1; } }
+body.vm-on #panel#panel[aria-labelledby="tab-completion"] .callout { margin-block-end: 1rem; }
+/* why a garage stays: under its name */
+.vm-on #panel#panel .ga-unown .ga-prop-card label { height: auto; }
+.vm-on #panel#panel .ga-unown .ga-prop-card > .note { margin: 0; padding: 0 .9rem .8rem 2.85rem; }
 .shell-main .search { min-width: 0; max-width: 100%; }
 :root[data-text-size] details.note-fold > summary span { white-space: normal; }
 body #panel#panel .pp3-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

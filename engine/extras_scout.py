@@ -2,20 +2,22 @@
 """Scout: a read-only look at the save sections that aren't editable yet, with readable key names, so a real save can show
 what they hold before anything is built on them. Nothing here writes. The page can copy the report.
 
-Sections (names from the community GTA 6 hash database): ScriptTemperament (a second relationship store), ScriptLaw
-(heat), ScriptFence, ScriptShops (shops shut after robberies), ScriptCachedTimer (waits and deliveries),
-ScriptInitialSpawn (last weather), ScriptOutfits and ScriptAppearanceDirector (likely home of forced looks).
+Sections (names from the community GTA 6 hash database): SimpleVariables (clock, date, season and weather plan),
+ScriptTemperament (time spent in each mood; the relationship itself is the World tab's), ScriptLaw (police),
+ScriptFence, ScriptShops, ScriptCachedTimer (story steps that wait), ScriptInitialSpawn (last spot), ScriptOutfits and
+ScriptAppearanceDirector (likely home of forced looks).
 """
 import jsonedit as je
 import money
 import savebrowse
 
-SECTIONS = [(0x930cf081, 'temper', 'Second relationship store (ScriptTemperament)'),
-            (0x138c815f, 'law', 'Heat and police (ScriptLaw)'),
+SECTIONS = [(0x765fb4e3, 'world', 'Clock, date and season (SimpleVariables)'),
+            (0x930cf081, 'temper', 'Time in each mood (ScriptTemperament)'),
+            (0x138c815f, 'law', 'Police (ScriptLaw)'),
             (0xdd2f5bec, 'fence', 'Fences (ScriptFence)'),
             (0x7459c1a4, 'shops', 'Shops (ScriptShops)'),
-            (0x82d20a80, 'timers', 'Timers (ScriptCachedTimer)'),
-            (0xec2a7ce9, 'spawn', 'Last spot and weather (ScriptInitialSpawn)'),
+            (0x82d20a80, 'timers', 'Story waits (ScriptCachedTimer)'),
+            (0xec2a7ce9, 'spawn', 'Last spot (ScriptInitialSpawn)'),
             (0xe20d2759, 'outfits', 'Story outfits (ScriptOutfits)'),
             (0x20c37cf5, 'appearance', 'Appearance director (ScriptAppearanceDirector)')]
 MAX_LEAVES = 600

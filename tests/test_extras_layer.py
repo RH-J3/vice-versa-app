@@ -1,4 +1,4 @@
-"""Extras layer: the one door (extras_layer), the scout, the second relationship store reader and the recap. Synthetic."""
+"""Extras layer: the one door (extras_layer), the scout and the recap. Synthetic."""
 import pathlib
 import sys
 import unittest
@@ -7,12 +7,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import synth  # noqa: E402
 import test_encounters_193 as T  # noqa: E402
 import featurelib as fl  # noqa: E402
+import gamelabels  # noqa: E402
 import money  # noqa: E402
 import extras_layer as L  # noqa: E402
 import extras_scout  # noqa: E402
-import extras_temper  # noqa: E402
 import extras_vault as V  # noqa: E402
-import savebrowse  # noqa: E402
 import savedit  # noqa: E402
 
 TEMPER = {'$0xe333f7bf': {'$0x4dd72bd6': 61, '$0x3ad16e12': 58, '$0x650b110b': 2, '$0x12345678': True}}
@@ -20,7 +19,7 @@ TEMPER = {'$0xe333f7bf': {'$0x4dd72bd6': 61, '$0x3ad16e12': 58, '$0x650b110b': 2
 
 def save(rel=TEMPER):
     return synth.container([(money.SEC_STAT, synth.stats_section([('int32', 'completionstate', 'x', fl.STORY, 1)])),
-                            (T.E.SEC, T.cooldowns()), (extras_temper.SEC, synth.code_section(extras_temper.SEC, rel))])
+                            (T.E.SEC, T.cooldowns()), (0x930cf081, synth.code_section(0x930cf081, rel))])
 
 
 class Layer(unittest.TestCase):
@@ -41,22 +40,6 @@ class Layer(unittest.TestCase):
             L.apply(save(), {'money': 1})
 
 
-class Temper(unittest.TestCase):
-    def test_read_and_sync_by_raw(self):
-        b = save()
-        r = extras_temper.read(b)
-        got = {f['what']: f['value'] for f in r['fields']}
-        self.assertEqual(got, {'jason': 61, 'lucia': 58, 'level': 2})
-        edits = [{'section': r['section'], 'path': f['path'], 'value': f['raw'], 'newValue': 100}
-                 for f in r['fields'] if f['what'] != 'level']
-        out, log = savebrowse.apply(b, edits)
-        self.assertEqual({f['what']: f['value'] for f in extras_temper.read(out)['fields']}, {'jason': 100, 'lucia': 100, 'level': 2})
-
-    def test_missing(self):
-        b = synth.container([(money.SEC_STAT, synth.stats_section([('int32', 'completionstate', 'x', fl.STORY, 1)]))])
-        self.assertTrue(extras_temper.read(b)['missing'])
-
-
 class Scout(unittest.TestCase):
     def test_leaves(self):
         r = extras_scout.read(save())
@@ -74,6 +57,17 @@ class Recap(unittest.TestCase):
         self.assertIn({'kind': 'cars', 'label': 'Cars kept', 'from': 4, 'to': 5, 'change': 1}, d)
         self.assertIn('Kills', [x['label'] for x in d])
         self.assertNotIn('Time played', [x['label'] for x in d])
+
+    def test_the_games_own_labels(self):
+        key = {lab: k for k, lab in gamelabels.GAME_LABELS.items()}
+        rows = [(t, *key[lab], v) for t, lab, v in (('int64', 'TIME PLAYED', 7_260_000), ('float', '100% COMPLETION', 52.5),
+                                                    ('int32', 'CARS STOLEN', 90), ('u32', 'MOD SHOP', 1257411694))]
+        s = V.summary(synth.container([(money.SEC_STAT, synth.stats_section(rows))]))
+        self.assertEqual(s['headline'], {'TIME PLAYED': 7_260_000, '100% COMPLETION': 52.5, 'CARS STOLEN': 90})
+        self.assertEqual(s['times'], ['TIME PLAYED'])
+        self.assertNotIn('MOD SHOP', s['stats'])                  # a code, not an amount
+        t = dict(s, stats=dict(s['stats'], **{'TIME PLAYED': 7_300_000, 'SHOTS FIRED': 4000}))
+        self.assertEqual([x['label'] for x in V.diff(s, t)], ['TIME PLAYED', 'SHOTS FIRED'])
 
     def test_summary_never_throws(self):
         s = V.summary(save())

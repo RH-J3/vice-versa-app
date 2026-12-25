@@ -404,9 +404,10 @@ export class Viewer {
   // quality: 'hd' (full pixel ratio, sharper shadows) or 'web' (phones). spin: turn slowly on its own (a turntable)
   // backdrop: 'wardrobe', 'garage' or null, the game room drawn around the subject (BACKDROPS below); a viewer with a
   // floor gets the wardrobe unless it says otherwise
-  constructor(host, {onChange, view = [0.55, 0.28, 1], quality, spin = false, lights = 'studio', floor = true, backdrop, hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true, maxRatio = 0, maxTexture = 0} = {}) {
+  constructor(host, {onChange, view = [0.55, 0.28, 1], quality, spin = false, lights = 'studio', floor = true, backdrop, hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true, maxRatio = 0, maxTexture = 0, msaa = true} = {}) {
     this.host = host;
-    // EXTRAS: a view with its own limits (the character views): the most pixels per CSS pixel, the largest picture a side
+    // EXTRAS: a view with its own limits (the character views): the most pixels per CSS pixel, the largest picture a side;
+    // msaa false: it smooths its own edges (wardrobe/viewer-film.js)
     this.maxRatio = Number(maxRatio) || 0;
     this.maxTexture = Number(maxTexture) || 0;
     this.hairMaker = typeof hair === 'function' ? hair : null;
@@ -424,13 +425,13 @@ export class Viewer {
     this.quality = quality === 'simple' || quality === 'web' ? quality : quality !== 'hd' && lowEnd() ? 'web' : 'hd';
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({antialias: this.quality !== 'simple', alpha: true, powerPreference: this.quality === 'hd' ? 'default' : 'low-power'});
+      renderer = new THREE.WebGLRenderer({antialias: msaa && this.quality !== 'simple', alpha: true, powerPreference: this.quality === 'hd' ? 'default' : 'low-power'});
     } catch (e) { throw new ModelError('webgl', String(e?.message || e)); }
     if (!renderer.getContext()) throw new ModelError('webgl');
     // a driver that draws in software: Simple, unless the player picked a quality themselves
     this.gpu = gpuName(renderer.getContext());
     this.software = !!Q3()?.softwareGpu(this.gpu);
-    if (this.software && this.quality === 'web' && !Q3()?.picked()) this.quality = 'simple';
+    if (this.software && this.quality !== 'simple' && !Q3()?.picked()) this.quality = 'simple';   // (EXTRAS: people start on High, so High counts too)
     // the context taken away (graphics memory ran out): stop drawing and tell the page (CONTEXT LOSS above)
     this.lost = false;
     this.onLost = e => {
@@ -703,6 +704,7 @@ export class Viewer {
       }
       const y = st[b.name];
       if (y && Array.isArray(y.r) && y.r.length === 4) b.quaternion.multiply(q.fromArray(y.r).normalize());
+      if (y && Array.isArray(y.t) && y.t.length === 3) b.position.add(new THREE.Vector3().fromArray(y.t));
     }
   }
   async setSlot(slot, src, {tint = null, layer = '', hides = [], defer = false, ...opts} = {}) {
@@ -798,6 +800,8 @@ export class Viewer {
     const owners = [{root: this.base?.root, base: true}, ...[...this.slots.entries()].filter(([, s]) => !s.hidden).map(([k, s]) => ({...s, key: k}))];
     for (const own of owners) {
       if (!own.root) continue;
+      let whole = 0, gone = 0, looked = false;
+      const parts = [];
       for (const o of meshesOf(own.root)) {
         const g = o.geometry, layer = o.userData.sgLayer;
         if (!g.index) continue;
@@ -806,30 +810,39 @@ export class Viewer {
         const U = g.userData;
         if (!U.sgAll) U.sgAll = g.index.array.slice();
         const all = U.sgAll, keep = g.index.array, reg = g.getAttribute('color_1');
+        // EXTRAS: sgHide keeps the masks' regions for the new Wardrobe, which looks at what they hide and marks the
+        // vertices (sgShow) of what can still be seen past the outer pieces: that much stays drawn
+        const show = o.userData.sgShow instanceof Uint8Array && o.userData.sgShow.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgShow : null;
+        o.userData.sgHide = null;
         const masks = layer && reg && !o.userData.sgNoMask ? owners.filter(x => x !== own && !underLeg(x, own, layer)).flatMap(x => (x.hides || []).filter(h => Array.isArray(h) && h[0] === layer).map(h => h[1])) : [];
         // sgCover (the new Wardrobe): per vertex, 1 where another worn piece's surface lies over it; a triangle with all
         // three covered goes too (where the masks stop short), but doesn't count towards hiding the whole piece
         const cov = o.userData.sgCover instanceof Uint8Array && o.userData.sgCover.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgCover : null;
         o.visible = o.userData.sgHidden !== true;
+        whole += all.length / 3; parts.push(o); looked ||= !!show;
         if (!masks.length && !cov) {
           if (U.sgCount != null) { keep.set(all); g.index.needsUpdate = true; g.setDrawRange(0, Infinity); U.sgCount = null; }
           continue;
         }
         const hide = new Uint8Array(256);
         for (const m of masks) { const b = maskBits(m); for (let n = 1; n < 256; n++) hide[n] |= b[n]; }
+        if (masks.length) o.userData.sgHide = hide;
         const r = reg ? i => Math.round(reg.getX(i) * 255) : () => 0;
         let k = 0, byMask = 0;
         for (let t = 0; t < all.length; t += 3) {
           const a = all[t], b = all[t + 1], c = all[t + 2];
-          if (masks.length && hide[r(a)] && hide[r(b)] && hide[r(c)]) { byMask++; continue; }
+          if (masks.length && hide[r(a)] && hide[r(b)] && hide[r(c)]) { byMask++; if (!show || !(show[a] && show[b] && show[c])) continue; }
           if (cov && cov[a] && cov[b] && cov[c]) continue;
           keep[k++] = a; keep[k++] = b; keep[k++] = c;
         }
         g.index.needsUpdate = true;
         g.setDrawRange(0, k);
         U.sgCount = k;
-        if (!own.base && (all.length / 3 - byMask) * 3 < all.length * 0.5) o.visible = false;
+        gone += byMask;
       }
+      // mostly gone: the rest goes too, counted over all the meshes a piece comes in (its full-detail file has many). Not
+      // when the new Wardrobe looked at it (sgShow): what is left of it then can be seen
+      if (!own.base && !looked && gone * 2 > whole) for (const o of parts) o.visible = false;
     }
     if (draw) this.render();
   }
@@ -1110,7 +1123,8 @@ export class Viewer {
   }
   // the drawing's pixel ratio: 1 on Simple, else the screen's, up to 1.5 (Normal) or 2 (High, not on a weak graphics
   // chip). The car views draw finer on High (Showroom.mmRatio)
-  mmRatio() { return this.quality === 'simple' ? 1 : this.maxRatio && this.quality === 'hd' ? Math.min(window.devicePixelRatio || 1, this.maxRatio) : Math.min(window.devicePixelRatio || 1, this.quality === 'hd' && !lowEnd() ? 2 : 1.5); }
+  // EXTRAS: without a graphics card at most as many dots as that computer turns in good time, however large the view is
+  mmRatio() { return this.quality === 'simple' ? (this.software ? Math.min(1, Math.sqrt(5e5 / Math.max(1, this.host.clientWidth * this.host.clientHeight))) : 1) : this.maxRatio && this.quality === 'hd' ? Math.min(window.devicePixelRatio || 1, this.maxRatio) : Math.min(window.devicePixelRatio || 1, this.quality === 'hd' && !lowEnd() ? 2 : 1.5); }
   resize() {
     if (!this.renderer) return;
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);

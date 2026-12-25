@@ -73,6 +73,16 @@ eval(part('  const GA_BUILD = {', '  // PARTS FROM OTHER CARS (1.55.0') + fn('ge
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js not installed')
 class AddBuild(unittest.TestCase):
+    # EXTRAS: here this car goes in as a plain one (extras_plaincars.py), without the livery these look at, so they look at
+    # the build it has otherwise; the plain one is looked at on its own below
+    @classmethod
+    def setUpClass(cls):
+        cls.plain = garage.xpc.PLAIN.pop(YOUGA2)
+
+    @classmethod
+    def tearDownClass(cls):
+        garage.xpc.PLAIN[YOUGA2] = cls.plain
+
     def page(self, do, hq=True):
         build = garage.added_build(garage.fl.hexid(YOUGA2))
         words = build['words']
@@ -134,6 +144,13 @@ class AddBuild(unittest.TestCase):
         o, _ = self.page('')
         self.assertIsNone(o['swap'])
         self.assertEqual(o['toast'].count('changes'), 0)
+
+
+class PlainBuild(unittest.TestCase):
+    def test_the_plain_car_has_no_livery(self):           # EXTRAS
+        words = garage.added_build('3d29cd2b')['words']
+        self.assertGreater(len(words), 50)
+        self.assertNotIn(garage.fl.hexid(LIVERY), words)
 
 
 if __name__ == '__main__':

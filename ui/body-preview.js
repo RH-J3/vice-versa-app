@@ -1,6 +1,7 @@
 // Save Garage - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 import * as THREE from 'three';
 import * as hair from './wardrobe/viewer-hair.js';
+import * as fit from './wardrobe/viewer-fit.js';
 import * as look from './wardrobe/viewer-look.js';
 import {greenUp} from './wardrobe/avatar-stream.js';
 import * as npc from './wardrobe/viewer-npc.js';
@@ -187,7 +188,8 @@ async function resolveCharacter(character, who, assets, model) {
   if (!url.startsWith(assets.base)) return null;
   if (indexCache?.url !== url) {
     const data = fetch(url, {credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout?.(20000)})
-      .then(r => { if (!r.ok) throw new Error('No NPC index'); return r.json(); }).then(doc => ({doc, parsed: npc.readIndex(doc, assets.base)}));
+      .then(r => { if (!r.ok) throw new Error('No NPC index'); return r.json(); })
+      .then(async doc => ({doc, parsed: npc.withMore(npc.readIndex(doc, assets.base), await npc.loadMore(), assets.base)}));       // (EXTRAS: withMore)
     indexCache = {url, data};
   }
   const current = indexCache;
@@ -200,10 +202,10 @@ async function resolveCharacter(character, who, assets, model) {
     const hash = model.slice(1).toLowerCase().replace(/^0x/, '');
     id = Object.keys(parsed?.[who] || {}).find(k => doc.looks[who][k].hash === hash);
   }
-  const selected = npc.charFor(character, parsed?.[who]?.[id]);
+  const selected = npc.charFor(character, parsed?.[who]?.[id]), file = doc.looks[who][id];
   // Several NPC exports have only eyebrows. Keep those and attach just the
   // player's scalp strands in that case.
-  if (selected && !doc.looks[who][id].hair?.pieces?.some(p => p.slot === 'hair')) {
+  if (selected && file && !selected.hairs && !file.hair?.pieces?.some(p => p.slot === 'hair')) {
     selected.scalp = character.hair;
   }
   return selected;
@@ -376,6 +378,7 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
     pending.add(obj);
     signal.throwIfAborted();
     look.fixNormals(obj, greenUp(src.url));
+    look.fixTangents(THREE, obj);
     return obj;
   }
   try {
@@ -385,6 +388,8 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
     look.weldSeams(THREE, root);
     look.markInset(THREE, root);
     look.patchTree(THREE, root, look.pieceUniforms(THREE), {base: true});
+    look.closeFace(THREE, root);
+    if (C.npc) { look.dropCaps(root); if (C.base.web?.sit) look.seat(THREE, root, C.base.web.sit); look.tintIris(THREE, root, C.hue); }
     const heels = fitFeet(root, clothes.filter((_, i) => pieces[i].slot === 'feet'));
     viewer.useBase(root, {meshLayers: baked ? {} : C.layers});
     pending.delete(root);
@@ -425,14 +430,21 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
     // Parent strand files to the head in bind space so they follow stance and idle.
     const strands = baked ? baked.hair : C.hair;
     const face = strands?.hdp && tier(strands) === strands.hdp && strands.hdpFace;
-    for (const files of [C.scalp, face && {web: face}, strands]) {
+    const more = (!baked && C.hairs || []).map(x => ({web: x.src.web, only: x.only, cut: x.slot === 'base-cut', onto: x.onto, full: x.full}));        // EXTRAS: a person made of two files
+    let skin = null;
+    for (const files of [C.scalp, face && {web: face}, strands, ...more]) {
       if (!files || !head) continue;
       try {
         const src = tier(files), obj = await open(src);
-        if (files === C.scalp) {
+        const only = files === C.scalp ? ['hair'] : files.only;
+        if (only) {
           const remove = [];
-          obj.traverse(o => { if (o.isLine && hair.slotOf(o) !== 'hair') remove.push(o); });
+          obj.traverse(o => { if (o.isLine && !only.includes(hair.slotOf(o))) remove.push(o); });
           for (const line of remove) { line.removeFromParent(); disposeTree(line); }
+        }
+        if (C.npc && files !== C.scalp) {                      // (laid on this head: viewer-fit.js moveOnto)
+          skin ||= fit.skinOf(THREE, viewer.base.root, look.isSkin, {inside: o => look.insideOf(THREE, o, look.hairline(who))});
+          await fit.moveOnto(THREE, obj, files.onto || null, skin, hair.lineIndex, hair.slotOf, undefined, {full: files.full || fit.isBare(src.url)});
         }
         const shared = hair.sharedUniforms(THREE);
         viewer.renderer.getDrawingBufferSize(shared.sgRes.value);
@@ -440,6 +452,7 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
           phone: viewer.quality !== 'hd', msaa: viewer.quality !== 'simple'});
         signal.throwIfAborted();
         look.patchTree(THREE, obj, look.pieceUniforms(THREE), {shared, lod: hair.hairLod(THREE)});
+        if (!baked && files !== C.scalp) obj.traverse(o => { if (o.userData.sgHair && o.isMesh) hair.setRamp(THREE, o, npc.rampFor(C.ramps, o.userData.sgHair, files.cut, o.geometry.userData.sgTold)); });
         head.attach(obj);
         pending.delete(obj);
       } catch { signal.throwIfAborted(); } // Hair is optional.

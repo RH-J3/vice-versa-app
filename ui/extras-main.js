@@ -310,9 +310,14 @@
     }
     return card('Compare two saves', badge('read'), 'Shows every value that is different between two of your saves. Use it to find where the game remembers something, like a standout car you already took.', body);
   }
+  // the game's own label in ordinary letters: "TIMES WANTED (Jason)" -> "Times wanted (Jason)"
+  const statName = k => { const [a, ...b] = String(k).split(' ('), low = a === a.toUpperCase() ? (a[0] + a.slice(1).toLowerCase()).replace(/\b(vc|k9|cctv|noose|atvs|atv|ufo)\b/gi, x => x.toUpperCase()) : a; return [low, ...b].join(' ('); };
   function vaultHtml() {
     const V = R.vault, Rc = R.recap;
-    const money = (n, m) => n == null ? '?' : (m ? '$' : '') + nf.format(Math.round(n));
+    // a value of the recap: money, a time (the save counts it in milliseconds), a percentage or a plain number
+    const val = (n, r) => n == null ? '?' : r.kind === 'money' ? '$' + nf.format(Math.round(n))
+      : r.time ? (n >= 3.6e6 ? `${nf.format(Math.floor(n / 3.6e6))} h ` : '') + `${Math.floor(n / 6e4) % 60} min`
+      : / COMPLETION$/.test(r.label) ? `${Math.round(n * 100) / 100}%` : nf.format(Math.round(n));
     let body = `<div class="row"><button type="button" class="btn small" data-ra="vault">${ic('list')}Show my timeline</button></div>`;
     if (V && V.error) body = `<p class="detail">Can’t list kept saves (${esc(V.error)}).</p>`;
     else if (V) {
@@ -325,8 +330,8 @@
         : '<p class="detail">No kept saves yet. Every Xbox download is kept on this PC.</p>';
     }
     if (Rc && Rc.error) body += note('danger', `Couldn’t compare: ${esc(Rc.error)}`);
-    else if (Rc) body += `<h4>What changed</h4>${Rc.rows.length ? `<ul class="rx-list" role="list">${Rc.rows.map(r => `<li><div><b>${esc(r.label)}</b><small>${esc(money(r.from, r.kind === 'money'))} → ${esc(money(r.to, r.kind === 'money'))}</small></div>
-      <span class="rx-tag ${r.change > 0 ? 'rx-ok' : 'rx-warn'}">${r.change > 0 ? '+' : '−'}${esc(money(Math.abs(r.change), r.kind === 'money'))}</span></li>`).join('')}</ul>` : '<p class="detail">Nothing changed.</p>'}`;
+    else if (Rc) body += `<h4>What changed</h4>${Rc.rows.length ? `<ul class="rx-list" role="list">${Rc.rows.map(r => `<li><div><b>${esc(statName(r.label))}</b><small>${esc(val(r.from, r))} → ${esc(val(r.to, r))}</small></div>
+      <span class="rx-tag ${r.change > 0 ? 'rx-ok' : 'rx-warn'}">${r.change > 0 ? '+' : '−'}${esc(val(Math.abs(r.change), r))}</span></li>`).join('')}</ul>` : '<p class="detail">Nothing changed.</p>'}`;
     const sc = R.scout;
     let sbody = `<div class="row"><button type="button" class="btn small" data-ra="scout">${ic('eye')}Scout this save</button></div>`;
     if (sc && sc.problem) sbody = `<p class="detail">Couldn’t scout (${esc(sc.problem)}).</p>`;
@@ -337,12 +342,12 @@
       + card('Scout', badge('read'), 'Looks inside parts of the save that aren’t editable yet: heat, fences, shops, timers, weather and story outfits. Copy the report to share what’s in it.', sbody);
   }
   function diffSum(a, b) {
-    const rows = [], head = ['Time played', 'Total play time', '100% completion', 'Missions passed', 'Story missions passed', 'Vehicles stolen', 'Cars stolen', 'People killed', 'Kills', 'Times wanted', 'Distance traveled'];
+    const rows = [], head = Object.keys({...a.headline, ...b.headline}), times = new Set([...(a.times || []), ...(b.times || [])]);
     if (a.total !== b.total) rows.push({kind: 'money', label: 'All money', from: a.total, to: b.total, change: (b.total || 0) - (a.total || 0)});
     for (const k of new Set([...Object.keys(a.money || {}), ...Object.keys(b.money || {})])) { const x = (a.money || {})[k] || 0, y = (b.money || {})[k] || 0; if (x !== y) rows.push({kind: 'money', label: k, from: x, to: y, change: y - x}); }
     if (a.cars != null && b.cars != null && a.cars !== b.cars) rows.push({kind: 'cars', label: 'Cars kept', from: a.cars, to: b.cars, change: b.cars - a.cars});
     const st = [];
-    for (const k of new Set([...Object.keys(a.stats || {}), ...Object.keys(b.stats || {})])) { const x = (a.stats || {})[k] || 0, y = (b.stats || {})[k] || 0; if (x !== y) st.push({kind: 'stat', label: k, from: x, to: y, change: y - x}); }
+    for (const k of new Set([...Object.keys(a.stats || {}), ...Object.keys(b.stats || {})])) { const x = (a.stats || {})[k] || 0, y = (b.stats || {})[k] || 0; if (x !== y) st.push({kind: 'stat', label: k, time: times.has(k), from: x, to: y, change: y - x}); }
     st.sort((p, q) => (!head.includes(p.label)) - (!head.includes(q.label)) || Math.abs(q.change) - Math.abs(p.change));
     return rows.concat(st.slice(0, 40));
   }
@@ -459,7 +464,7 @@
       <textarea id="rx-recipe" rows="4" spellcheck="false" placeholder='[{"section":"765fb4e3","path":[...],"value":"6000","newValue":60000}]' style="width:100%">${esc(R.recipe)}</textarea>
       <div class="row"><button type="button" class="btn small" data-ra="recipe">${ic('plus')}Add the recipe</button></div>${R.recipeMsg ? `<p class="detail">${esc(R.recipeMsg)}</p>` : ''}`;
     return card('Clock lab', '<span class="rx-tag rx-warn">Experimental test</span>',
-      'Looks for a slow or stopped clock in the save itself, so saving stays on (the Pause time of day cheat turns saving off). Not proven yet: scan the save to see what it holds.', body)
+      'Looks for a slow or stopped clock in the save itself, so saving stays on (the Pause time of day cheat turns saving off). None of the Xbox and PS5 saves looked at so far holds a clock speed, so expect an empty list. The scan is here for saves from a later game version.', body)
       + card('Cheat already on', '<span class="rx-tag rx-warn">Experimental test</span>',
         'Typing a cheat turns saving off. This marks Pause time of day as already on inside the save, so the game may start with a stopped clock and saving still on. The effect in the game is unknown.', onHtml())
       + card('Deep scan', badge('read'), 'Reads the shape of the whole save: every section, every key and the small tables. Use it to look for clock settings outside the six clock sections.', deepHtml())

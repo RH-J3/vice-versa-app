@@ -317,7 +317,7 @@ def test_vice_studio_stands_in_for_the_car_editor_studio():
     for i in ('sn-undo', 'sn-redo', 'sn-save', 'sn-edit-cars', 'sn-edit-plain', 'sn-save-picture'):
         assert f'id="{i}"' in html
     assert "strip: () => document.querySelector('.st aside.st-strip')" in ex and 'src.click()' in ed
-    assert "S.place = 'cove'" in js                                   # use the waterfront in the editor too
+    assert "S.place = 'workshop'" in js                               # the editor opens in the night workshop
 
 
 def test_shadow_is_drawn_again_only_when_something_that_casts_one_changed():
@@ -344,8 +344,8 @@ def test_cabin_lamps_are_dim_and_the_light_above_has_a_slider():
     js = (UI / 'studio-next.js').read_text('utf-8')
     html = (UI / 'studio-next.html').read_text('utf-8')
     # the roof lamp hangs half a metre from the dash: bright values would wash the cabin out
-    assert 'const DOME = 1;' in js
-    assert 'stage.cabin.intensity = on ? 0.03 : 0;' in js
+    assert 'const DOME = 1.8;' in js
+    assert 'stage.cabin.intensity = on ? 0.16 : 0;' in js
     assert 'dome.shadow.mapSize.set(2048, 2048)' in js and 'dome.shadow.filterNode = smoothShadow' in js
     # the player can turn the light above the car (and the roof lamp) down or up; lamps are switched by brightness only
     assert 'id="sn-top"' in html and "localStorage.setItem('vv-sn-top'" in js
@@ -427,8 +427,8 @@ def test_photo_studio_light_is_a_choice():
 def test_panes_see_through_once_cabin_is_shaded():
     # with the shade bake on, the panes are tinted glass
     js = (UI / 'studio-next.js').read_text('utf-8')
-    assert "PANE_SHADED = +(QS.get('glass') || 0.8)" in js
-    assert 'mix(float(0.004), float(1 - PANE_SHADED), shadeU.on).mul(film).mul(film)' in js
+    assert "+(QS.get('glass') || PANE_SHADED[kind] || 0.45)" in js     # the windscreen nearly clear, the back windows darker
+    assert 'mix(float(0.004), float(1 - paneShut(kind)), shadeU.on).mul(film).mul(film)' in js
 
 
 def test_headlight_cover_is_clear_not_an_olive_film():
@@ -495,7 +495,7 @@ def test_the_randomizers_small_view_shows_over_the_showroom():
 def test_pane_mirror_is_faint_not_a_pale_arch():
     # envMapIntensity is ignored under scene.environmentNode; a pane's face-on mirror is scaled by specularIntensity
     js = (UI / 'studio-next.js').read_text('utf-8')
-    assert "const PANE_ENV = +(QS.get('paneenv') || 0.3)" in js
+    assert "const PANE_ENV = +(QS.get('paneenv') || 0.75)" in js
     assert 'new THREE.MeshPhysicalNodeMaterial({specularIntensity: PANE_ENV})' in js
 
 
@@ -621,7 +621,7 @@ def test_emerald_hall_is_a_place_of_its_own_and_leaves_the_others_alone():
     assert "if (S.place === 'emerald') for (const card of stage.emeraldCards) card.visible = true;" in js
     assert 'if (stage.emeraldCards) for (const card of stage.emeraldCards) card.visible = false;' in js
     # Photo mode traces the geometry it started with: entering or leaving the hall goes back to the live view
-    assert "(place === 'emerald' || S.place === 'emerald')" in js and 'await photoOff();' in js
+    assert "['emerald', 'cove', 'workshop'].some(x => x === place || x === S.place)" in js and 'await photoOff();' in js
     # the hall is made from code: no new files to fetch
     body = js[js.index('function emeraldHall()'):js.index('function areaPool(')]
     assert 'load(' not in body and 'fetch(' not in body

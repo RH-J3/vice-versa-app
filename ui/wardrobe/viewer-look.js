@@ -60,14 +60,160 @@ const INSET_PROJECT = `#include <project_vertex>
     }
   }`;
 
+// EXTRAS: the other people's files have two thin sheets over the eyes (the wet edge of the lids and the shade under them), which the
+// game draws in a way of its own: drawn like the rest they are a white line across the eye. Taken out of a file, in place. So is the
+// monster suit one man has round his body: it stood out of every shirt
+const SPARE = /_0b220a0d$|^(6a7a1966cdaa912e|cc9b7ce66a920805)\//;
+export function dropCaps(root) {
+  const out = [];
+  root.traverse(o => { if (o.isMesh && [].concat(o.material).every(m => SPARE.test(m?.name || ''))) out.push(o); });
+  for (const o of out) o.removeFromParent();
+  return out.length;
+}
+
+// EXTRAS: the picture of Jason's skin has a spot under the left of his neck where something was painted over: hard corners of light and
+// dark skin that show in every open collar. box: where on the picture (0 to 1). It gets the colours round it, evened out between them
+const SPOTS = [{of: /^84f9e7fa4e1f616d\//, box: [0.504, 0.4535, 0.5715, 0.5605]}];
+export function mendSkin(root) {
+  let n = 0;
+  root.traverse(o => {
+    for (const m of o.isMesh ? [].concat(o.material) : []) for (const {of, box} of SPOTS) {
+      const map = of.test(m?.name || '') && m.map, im = map && map.image;
+      if (!im?.width || map.source.data !== im || map.source.sgMended) continue;
+      const c = document.createElement('canvas'), W = c.width = im.width, H = c.height = im.height, g = c.getContext('2d', {willReadFrequently: true});
+      const x = Math.round(box[0] * W) - 1, y = Math.round(box[1] * H) - 1, w = Math.round(box[2] * W) + 1 - x, h = Math.round(box[3] * H) + 1 - y;
+      try { g.drawImage(im, 0, 0); mend(g, x, y, w, h); } catch { continue; }
+      map.image = c; map.source.sgMended = true; map.needsUpdate = true; n++;
+    }
+  });
+  return n;
+}
+// the inside of a piece of a picture made anew from its rim: every dot ends up as the middle of the four beside it
+function mend(g, x, y, w, h) {
+  const d = g.getImageData(x, y, w, h), px = d.data;
+  for (let k = 0; k < 3; k++) {
+    const v = new Float32Array(w * h);
+    let sum = 0, rim = 0;
+    for (let i = 0; i < v.length; i++) { v[i] = px[i * 4 + k]; const a = i % w, b = i / w | 0; if (!a || !b || a === w - 1 || b === h - 1) { sum += v[i]; rim++; } }
+    for (let b = 1; b < h - 1; b++) v.fill(sum / rim, b * w + 1, b * w + w - 1);
+    for (let t = 0; t < 120; t++) for (let b = 1; b < h - 1; b++) for (let i = b * w + 1; i < b * w + w - 1; i++) v[i] += 1.9 * ((v[i - 1] + v[i + 1] + v[i - w] + v[i + w]) / 4 - v[i]);
+    for (let b = 1; b < h - 1; b++) for (let i = b * w + 1; i < b * w + w - 1; i++) px[i * 4 + k] = v[i];
+  }
+  g.putImageData(d, x, y);
+}
+
+// EXTRAS: two of the files have no normals for their head (all but a few look down) and its triangles turned after them: a face full of holes. A
+// head has every triangle wound one way on the skin's picture, that tells which way each one goes. The normals are made from them
+function newNormals(THREE, o) {
+  const g = o.geometry, p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv'), I = g.index, [v, a, b] = [0, 1, 2].map(() => new THREE.Vector3());
+  if (!n || !uv || !I) return false;
+  let same = 0, all = 0;
+  for (let i = 97; i < n.count; i += 97) { all++; same += Math.abs(n.getX(i) - n.getX(i - 97)) + Math.abs(n.getY(i) - n.getY(i - 97)) + Math.abs(n.getZ(i) - n.getZ(i - 97)) < 0.01; }
+  if (same * 2 < all) return false;
+  const at = new Map(), sum = Array.from({length: p.count}, (_, i) => { const k = `${p.getX(i)},${p.getY(i)},${p.getZ(i)}`; return at.get(k) || at.set(k, new THREE.Vector3()).get(k); });      // (corners at one place share theirs)
+  for (let t = 0; t < I.count; t += 3) {
+    const i = I.getX(t); let j = I.getX(t + 1), k = I.getX(t + 2);
+    if ((uv.getX(j) - uv.getX(i)) * (uv.getY(k) - uv.getY(i)) > (uv.getY(j) - uv.getY(i)) * (uv.getX(k) - uv.getX(i))) { [j, k] = [k, j]; I.setX(t + 1, j); I.setX(t + 2, k); }
+    v.fromBufferAttribute(p, i); a.fromBufferAttribute(p, j).sub(v).cross(b.fromBufferAttribute(p, k).sub(v));
+    for (const c of [i, j, k]) sum[c].add(a);
+  }
+  sum.forEach((q, i) => { v.copy(q).normalize(); n.setXYZ(i, v.x, v.y, v.z); });
+  n.needsUpdate = I.needsUpdate = true;
+  return true;
+}
+// EXTRAS: what lies inside a head came through the skin of some faces as a black speck beside the nose. The gum over the upper teeth ends
+// in a rim that nobody ever sees, eight millimetres high: down and in with it. And the walls of the nose, seen from behind: a head is
+// drawn from outside only. Answers how many corners it moved
+export function closeFace(THREE, root) {
+  const v = new THREE.Vector3(), back = new THREE.Matrix4(); let n = 0;
+  root.traverse(o => {
+    const m = [].concat(o.material || [])[0], p = o.isSkinnedMesh && o.geometry?.getAttribute?.('position');
+    if (p && /_379efcef$/.test(m?.name || '')) { m.side = THREE.FrontSide; m.shadowSide = THREE.DoubleSide; newNormals(THREE, o); }
+    if (!p || !isSkin(m) || !m.aoMap || o.geometry.userData.sgTucked) return;
+    const at = Array.from({length: p.count}, (_, i) => v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix).toArray()), rim = Math.max(...at.map(c => c[1])) - 0.008;
+    back.copy(o.bindMatrix).invert();
+    at.forEach(([x, y, z], i) => { if (y > rim) { v.set(x * 0.95, rim + (y - rim) * 0.2, z - 0.004).applyMatrix4(back); p.setXYZ(i, v.x, v.y, v.z); n++; } });
+    p.needsUpdate = true; o.geometry.userData.sgTucked = true;
+  });
+  return n;
+}
+
+// EXTRAS: the two eyeballs of a mesh, from the points on them: [the left one's middle and radius, the right one's], in the
+// place the files have them (metres)
+export function eyeballs(THREE, o) {
+  const p = o.geometry.getAttribute('position'), v = new THREE.Vector3(), at = o.bindMatrix || new THREE.Matrix4();
+  return [1, -1].map(side => {
+    // a ball through many points: x2 + y2 + z2 = 2ax + 2by + 2cz + d, by least squares
+    const A = Array.from({length: 4}, () => new Float64Array(5));
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(at);
+      if (v.x * side <= 0) continue;
+      const r = [2 * v.x, 2 * v.y, 2 * v.z, 1, v.lengthSq()];
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 5; b++) A[a][b] += r[a] * r[b];
+    }
+    for (let a = 0; a < 4; a++) {
+      let k = a; for (let b = a + 1; b < 4; b++) if (Math.abs(A[b][a]) > Math.abs(A[k][a])) k = b;
+      [A[a], A[k]] = [A[k], A[a]];
+      if (Math.abs(A[a][a]) < 1e-12) return new THREE.Vector4(side * 0.03, 0.65, 0.085, 0.014);
+      for (let b = 0; b < 4; b++) if (b !== a) { const f = A[b][a] / A[a][a]; for (let c = a; c < 5; c++) A[b][c] -= f * A[a][c]; }
+    }
+    const [x, y, z, d] = A.map((r, i) => r[4] / r[i]);
+    return new THREE.Vector4(x, y, z, Math.sqrt(Math.max(0, d + x * x + y * y + z * z)));
+  });
+}
+
+// EXTRAS: a person's eyes and mouth, moved to where that face has them. The files give all the men one man's eyes, and everybody one mouth, at
+// one place; lids and lips are up to a centimetre from there, so eyes stared or sank behind their lids and teeth came through
+// lips. to: the middle of the left ball, of the right one, how far the mouth goes (nine numbers in metres, npc-more.json sits)
+export function seat(THREE, root, to) {
+  const v = new THREE.Vector3(), back = new THREE.Matrix4(); let moved = 0;
+  if (to?.length === 9) root.traverse(o => {
+    const m = [].concat(o.material || [])[0], p = o.isSkinnedMesh && o.geometry?.getAttribute?.('position'), eye = /_89a1cf72$/.test(m?.name || '');
+    if (!p || !(eye || (isSkin(m) && m.aoMap))) return;
+    const by = eye ? eyeballs(THREE, o).map((b, i) => [to[i * 3] - b.x, to[i * 3 + 1] - b.y, to[i * 3 + 2] - b.z]) : [to.slice(6), to.slice(6)], out = new Float32Array(p.count * 3);
+    back.copy(o.bindMatrix).invert();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix); const d = by[v.x > 0 ? 0 : 1]; v.set(v.x + d[0], v.y + d[1], v.z + d[2]).applyMatrix4(back).toArray(out, i * 3); }
+    o.geometry.setAttribute('position', new THREE.BufferAttribute(out, 3));                                // (the files' whole numbers have no room for a step)
+    o.geometry.boundingBox = o.geometry.boundingSphere = null; moved++;
+  });
+  return moved;
+}
+
+// EXTRAS: the iris in another colour than its picture's, for the small preview (viewer-coat.js has it in its eyes). hue: hueOf
+export function tintIris(THREE, root, hue) {
+  root.traverse(o => { for (const m of o.isMesh ? [].concat(o.material) : []) {
+    if (!hue || !/_89a1cf72$/.test(m?.name || '')) continue;
+    const was = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m);
+    m.onBeforeCompile = (sh, r) => {
+      was.call(m, sh, r);
+      sh.uniforms.sgIrisHue = {value: hue.map(x => new THREE.Vector3(...x))};
+      sh.fragmentShader = 'uniform vec3 sgIrisHue[ 5 ];\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { float sgR = length( vMapUv - 0.499 ), sgF = clamp( ( sgR - 0.085 ) / 0.028, 0.0, 3.999 ); int sgI = int( sgF ); if ( sgR > 0.09 && sgR < 0.212 ) diffuseColor.rgb *= mix( sgIrisHue[ sgI ], sgIrisHue[ sgI + 1 ], fract( sgF ) ); }`);
+    };
+    m.customProgramCacheKey = () => key() + 'iris';
+    m.needsUpdate = true;
+  } });
+}
+
 // one piece's uniforms, shared by all its materials: fade (1 shown), fadeSide (0 fades in as fade goes 0 to 1, 1 fades
 // out), rim (the glow colour, black for none)
 // inset: how far under other pieces it is drawn (metres, viewer.js sets it from the game's layer masks)
 export function pieceUniforms(THREE, {scalp = false} = {}) {
-  return {...(scalp ? {sgScalpCol: {value: new THREE.Color(0.02, 0.014, 0.01)}, sgBrow: {value: 0}} : {}), sgFade: {value: 1}, sgFadeSide: {value: 0}, sgRim: {value: new THREE.Color(0, 0, 0)}, sgInset: {value: 0}};
+  return {...(scalp ? {sgScalpCol: {value: new THREE.Color(0.02, 0.014, 0.01)}, sgBrow: {value: 0}, sgEven: {value: 0}, sgCrop: {value: 0}, sgFore: {value: new THREE.Vector2()}, sgIrisHue: {value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3(1, 1, 1))}} : {}), sgFade: {value: 1}, sgFadeSide: {value: 0}, sgRim: {value: new THREE.Color(0, 0, 0)}, sgInset: {value: 0}};
 }
 // the skin's wrap width per colour channel (red light travels furthest)
 export const SKIN_WRAP = Object.freeze([0.3, 0.14, 0.1]);
+export const COAT_WRAP = Object.freeze([0.2, 0.13, 0.1]);      // (EXTRAS: the same under lamps with a size, which soften an edge themselves)
+// EXTRAS: what the players' own skin and eyes are in the game against the files' pictures of them (measured on pictures of the game).
+// body: the skin below the neck, and how high that is (metres); iris: at five places from the pupil out
+export const OWN = Object.freeze({lucia: {body: [1, 0.88, 0.84, 0.47], iris: null}, jason: {body: [1, 1, 1, 0.57], iris: null}});
+// these or, for one of the game's people, their eyes (C.hue), into the uniforms of a body (U) and the skin's of the view
+export function ownColours(THREE, U, who, C, body) {
+  const own = C.npc ? null : OWN[who], hue = C.hue || own?.iris;
+  U.sgEven.value = C.npc ? (C.paint ? 2 : 1) : 0;                                  // (2: the hair painted on the skin is somebody else's)
+  U.sgIrisHue.value = [0, 1, 2, 3, 4].map(i => new THREE.Vector3(...(hue?.[i] || [1, 1, 1])));
+  body?.set(...(own?.body || [1, 1, 1, 0]));
+}
 
 // a mesh material patched with the piece's uniforms (and the skin's light when skin): compiled once per kind and shared
 export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
@@ -138,33 +284,57 @@ export function markInset(THREE, root) {
 // SCALP.near metres of it, so a parting, a short cut and the hairline fade into the skin as they do on a head, instead
 // of bare skin between black roots. roots: [Float32Array of points in the bind space]; answers the vertices shaded
 export const SCALP = Object.freeze({near: 0.007, full: 26});
+const OVER = 60;                                               // EXTRAS: as thick as hair lies on a full head (covered)
 // attr, near and full: the brows' own (BROW), which marks the skin of the brows the same way
 export const BROW = Object.freeze({near: 0.02, full: 3});
-export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.near, full = SCALP.full} = {}) {
-  const C = near, grid = new Map(), key = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0;
-  let hits = 0, n = 0;
-  for (const {points} of roots) n += points.length / 3;
-  for (const {points, scale = 1} of roots) for (let i = 0; i < points.length; i += 3) {
-    const k = key(Math.floor(points[i] / C), Math.floor(points[i + 1] / C), Math.floor(points[i + 2] / C));
-    let l = grid.get(k); if (!l) grid.set(k, l = []);
-    l.push(points[i], points[i + 1], points[i + 2], scale);
-  }
+// EXTRAS: where the hair of a head ends. All heads of the game share the places on the picture of their skin, and the hair painted there
+// stops at the same line on each: how far down that is, in 256ths of the picture, at every 64th of its width from the left edge to the
+// middle (the right half is the same the other way round). hairline(who)(u, v): how far inside it a place is, in metres, less than nothing outside
+const LINE = Object.freeze({lucia: [137, 137, 137, 137, 137, 136, 134, 132, 129, 112, 82, 76, 74, 75, 76, 79, 82, 86, 81, 74, 70, 63, 56, 49, 44, 42, 40, 39, 39, 40, 40, 39, 39],
+  jason: [137, 136, 136, 136, 134, 134, 132, 128, 120, 91, 79, 74, 72, 72, 72, 75, 79, 85, 83, 74, 69, 64, 57, 43, 38, 38, 38, 38, 37, 37, 37, 37, 37]}), ACROSS = 0.47;
+export function hairline(who) {
+  const at = LINE[who] || LINE.jason, n = at.length - 1, w = 0.5 / n;
+  return (u, v) => {
+    const x = Math.min(u, 1 - u), k = Math.min(n - 1, Math.max(0, Math.floor(x / w))), y = (at[k] + (at[k + 1] - at[k]) * (x / w - k)) / 256;
+    let near = 1;
+    for (let i = 0; i < n; i++) {
+      const a = x - i * w, b = v - at[i] / 256, h = (at[i + 1] - at[i]) / 256, t = Math.max(0, Math.min(1, (a * w + b * h) / (w * w + h * h)));
+      near = Math.min(near, Math.hypot(a - t * w, b - t * h));
+    }
+    return ACROSS * (v < y ? near : -near);
+  };
+}
+// the same for the corners of a mesh, by the picture its material has: inside(i), or null without one
+export function insideOf(THREE, o, line) {
+  const uv = o.geometry?.getAttribute('uv'), map = [].concat(o.material)[0]?.map, v = new THREE.Vector2();
+  if (!uv || !map?.matrix) return null;
+  if (map.matrixAutoUpdate !== false) map.updateMatrix?.();
+  return i => { v.fromBufferAttribute(uv, i).applyMatrix3(map.matrix); return line(v.x, v.y); };
+}
+// crop: how much of a cropped cut it is, 0 to 1 (covered); fore: for one of the game's people, whose own cut may be painted on the skin:
+// takes the place of the forehead in the skin's picture, and the attribute says how near the hair a corner is as well (its lowest twelfth);
+// line: the hairline, when what is painted is somebody else's cut: then that twelfth says how far inside it a corner is. whole: hair goes
+// all the way to it, also where the strands start further back (a woman's; some men's cuts leave the temples or the sides bare)
+export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.near, full = SCALP.full, crop = 0, fore = null, line = null, whole = false} = {}) {
+  let hits = 0;
+  const n = roots.some(r => r.points.length), at = sown(roots, near), laid = roots.filter(r => r.over && !crop).map(({over, scale = 1}) => ({points: over, scale: scale * over.step})), over = laid.length && sown(laid, 0.008);
   const v = new THREE.Vector3();
   root.traverse(o => {
     const a = o.isSkinnedMesh && o.geometry?.getAttribute(attr), p = o.geometry?.getAttribute('position');
     if (!a || !p) return;
     let any = false;
+    const part = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) {
       let w = 0;
       if (n) {
         v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix);
-        const x = Math.floor(v.x / C), y = Math.floor(v.y / C), z = Math.floor(v.z / C);
-        for (let dx = -1; dx < 2; dx++) for (let dy = -1; dy < 2; dy++) for (let dz = -1; dz < 2; dz++) {
-          const l = grid.get(key(x + dx, y + dy, z + dz));
-          if (l) for (let j = 0; j < l.length; j += 4) { const d = Math.hypot(l[j] - v.x, l[j + 1] - v.y, l[j + 2] - v.z); if (d < C) w += (1 - d / C) * l[j + 3]; }
-        }
+        w = at(v.x, v.y, v.z);
       }
-      const s = Math.round(255 * Math.min(1, w / full));
+      part[i] = Math.min(1, w / full);
+    }
+    if (crop || fore || over) covered(THREE, o, part, crop, fore, over, line, whole);
+    for (let i = 0; i < p.count; i++) {
+      const s = Math.round(255 * part[i]);
       if (s) hits++;
       if (a.array[i] !== s) { a.array[i] = s; any = true; }
     }
@@ -173,10 +343,123 @@ export function scalpShade(THREE, root, roots, {attr = 'sgscalp', near = SCALP.n
   return hits;
 }
 
+// EXTRAS: points strewn in space, asked how thick they lie round one: each counts as much as its scale, less the further off it is,
+// none from `near` on
+function sown(lists, near) {
+  const grid = new Map(), key = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0, C = near;
+  for (const {points, scale = 1} of lists) for (let i = 0; i < points.length; i += 3) {
+    const k = key(Math.floor(points[i] / C), Math.floor(points[i + 1] / C), Math.floor(points[i + 2] / C));
+    let l = grid.get(k); if (!l) grid.set(k, l = []);
+    l.push(points[i], points[i + 1], points[i + 2], scale);
+  }
+  return (px, py, pz) => {
+    const x = Math.floor(px / C), y = Math.floor(py / C), z = Math.floor(pz / C);
+    let w = 0;
+    for (let dx = -1; dx < 2; dx++) for (let dy = -1; dy < 2; dy++) for (let dz = -1; dz < 2; dz++) {
+      const l = grid.get(key(x + dx, y + dy, z + dz));
+      if (l) for (let j = 0; j < l.length; j += 4) { const d = Math.hypot(l[j] - px, l[j + 1] - py, l[j + 2] - pz); if (d < C) w += (1 - d / C) * l[j + 3]; }
+    }
+    return w;
+  };
+}
+
+// EXTRAS: how much of these points is on the skin of the head under root, 0 to 1 (a braid is made of short hairs too, few of them there)
+export function onSkin(THREE, root, points, {near = 0.006, most = 1500} = {}) {
+  const v = new THREE.Vector3(), cells = new Map(), key = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0, at = x => Math.floor(x / near), n = points.length / 3, step = Math.max(1, Math.ceil(n / most));
+  root.traverse(o => {
+    const p = o.isSkinnedMesh && o.geometry?.getAttribute('sgscalp') && o.geometry.getAttribute('position');
+    for (let i = 0; p && i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix); const k = key(at(v.x), at(v.y), at(v.z)); (cells.get(k) || cells.set(k, []).get(k)).push(v.x, v.y, v.z); }
+  });
+  let on = 0, all = 0;
+  for (let i = 0; i < n; i += step) {
+    const x = points[i * 3], y = points[i * 3 + 1], z = points[i * 3 + 2];
+    let hit = false;
+    for (let a = -1; a < 2 && !hit; a++) for (let b = -1; b < 2 && !hit; b++) for (let c = -1; c < 2 && !hit; c++) {
+      const l = cells.get(key(at(x) + a, at(y) + b, at(z) + c)) || [];
+      for (let j = 0; j < l.length && !hit; j += 3) hit = (l[j] - x) ** 2 + (l[j + 1] - y) ** 2 + (l[j + 2] - z) ** 2 < near * near;
+    }
+    all++; if (hit) on++;
+  }
+  return all ? on / all : 0;
+}
+// EXTRAS: a cropped cut covers the top of a head whole. Its file has few strands there, or none in some places (the game paints
+// them on the skin): from a little inside the hairline on, all of it is hair. part: what scalpShade found for each corner of a
+// mesh, 0 to 1, raised in place, on the skin that faces up; by: how much.
+// Longer hair combed back leaves skin without roots under it, which shows from the front, where one looks along the hair. over
+// tells how thick it lies at a spot: inside the hairline (gaps of 2 cm in it don't count) that skin is dark too
+export function covered(THREE, o, part, by, fore = null, over = null, line = null, whole = false) {
+  const g = o.geometry, p = g.getAttribute('position'), nor = g.getAttribute('normal'), idx = g.index?.array, n = p.count;
+  if (!idx || !nor || !part.some(x => x > 0.3)) return;
+  // corners in one place are one: the picture's seams cut the mesh there
+  const v = new THREE.Vector3(), P = new Float32Array(n * 3), one = new Uint32Array(n), at = new Map();
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix).toArray(P, i * 3);
+    const k = `${Math.round(v.x * 2e4)},${Math.round(v.y * 2e4)},${Math.round(v.z * 2e4)}`;
+    if (!at.has(k)) at.set(k, i);
+    one[i] = at.get(k);
+  }
+  const edges = [], up = Array.from({length: n}, () => []);
+  for (let t = 0; t + 2 < idx.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+    const x = one[idx[t + a]], y = one[idx[t + b]];
+    if (x === y) continue;
+    edges.push(x, y); up[x].push(y); up[y].push(x);
+  }
+  // the bare skin: the largest piece of it is the face and the neck, any other is a hole in the cut
+  const seen = new Uint8Array(n);
+  const largest = free => {
+    let most = [];
+    seen.fill(0);
+    for (let i = 0; i < n; i++) {
+      if (one[i] !== i || seen[i] || !free(i)) continue;
+      const all = [i]; seen[i] = 1;
+      for (let q = 0; q < all.length; q++) for (const j of up[all[q]]) if (!seen[j] && free(j)) { seen[j] = 1; all.push(j); }
+      if (all.length > most.length) most = all;
+    }
+    return most;
+  };
+  const bare = largest(i => part[i] < 0.3);
+  const long = new Float32Array(edges.length / 2);
+  for (let e = 0; e < long.length; e++) { const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3; long[e] = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]); }
+  const farFrom = (is, turns) => {                             // how far each corner is from these, over the skin (metres)
+    const far = new Float32Array(n).fill(1);
+    for (const i of is) far[i] = 0;
+    for (let turn = 0; turn < turns; turn++) for (let e = 0; e < long.length; e++) { const a = edges[e * 2], b = edges[e * 2 + 1]; if (far[a] + long[e] < far[b]) far[b] = far[a] + long[e]; else if (far[b] + long[e] < far[a]) far[a] = far[b] + long[e]; }
+    return far;
+  };
+  const s = THREE.MathUtils.smoothstep, turn = new THREE.Matrix3().getNormalMatrix(o.bindMatrix), hair = [];
+  for (let i = 0; i < n; i++) if (one[i] === i && part[i] >= 0.3) hair.push(i);
+  if (by) { const far = farFrom(bare, 9); for (let i = 0; i < n; i++) part[i] = Math.max(part[i], by * s(far[one[i]], 0.005, 0.015) * s(v.fromBufferAttribute(nor, i).applyMatrix3(turn).normalize().y, 0.1, 0.45)); }
+  if (over) {
+    const near = farFrom(hair, 9), far = farFrom(largest(i => near[i] > 0.012), 16);
+    for (let i = 0; i < n; i++) if (part[i] < 0.95 && far[one[i]] > 0.012) part[i] = Math.max(part[i], 0.95 * s(far[one[i]], 0.012, 0.02) * Math.min(1, over(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]) / OVER));
+  }
+  const uv = fore && g.getAttribute('uv'), map = [].concat(o.material)[0]?.map, inside = line && insideOf(THREE, o, line);
+  if (!uv) return;
+  // where the paint of another cut goes, a parting would be as light as the face: short hairs grow there as well
+  if (inside && !by) {
+    const near = whole ? null : farFrom(hair, 9), off = whole ? null : farFrom(largest(i => near[i] > 0.012), 16);
+    for (let i = 0; i < n; i++) part[i] = Math.max(part[i], 0.72 * (whole ? 1 : s(off[one[i]], 0.012, 0.022)) * s(inside(i), 0.002, 0.01));
+  } else if (!by) {
+    // on their own face: a bare spot in the middle of longer hair, no wider than a thumb (a bald crown stays bald)
+    const near = farFrom(hair, 9), off = farFrom(largest(i => near[i] > 0.012), 16);
+    for (let i = 0; i < n; i++) part[i] = Math.max(part[i], 0.97 * s(off[one[i]], 0.012, 0.022) * (1 - s(near[one[i]], 0.013, 0.02)));
+  }
+  const far = farFrom(hair, 14);
+  let top = -Infinity, front = -1;
+  for (let i = 0; i < n; i++) top = Math.max(top, P[i * 3 + 1]);
+  // (longer hair: not in front of the ears below the eyes, where a beard may be painted that is there)
+  // (on the forehead the first hairs painted reach further down than beside the ears, where the beard begins)
+  const out = i => { const y = 0.009 * s(P[i * 3 + 1], top - 0.09, top - 0.07); return s(inside(i), -0.014 - y, -0.004 - y); };
+  for (let i = 0; i < n; i++) part[i] = 0.08 * (inside ? 0.5 * (out(i) + s(inside(i), -0.012, 0.002)) : (1 - s(far[one[i]], 0.02, 0.032)) * Math.max(by, s(P[i * 3 + 1], top - 0.13, top - 0.105), s(-P[i * 3 + 2], 0.015, 0.03))) + 0.92 * part[i];
+  for (let i = 0; i < n; i++) if (Math.abs(P[i * 3]) < 0.012 && Math.abs(P[i * 3 + 1] - top + 0.066) < 0.008 && (front < 0 || P[i * 3 + 2] > P[front * 3 + 2])) front = i;
+  if (front >= 0) { if (map?.matrixAutoUpdate) map.updateMatrix(); fore.fromBufferAttribute(uv, front); if (map?.matrix) fore.applyMatrix3(map.matrix); }
+}
+
 // every material of a copy patched with its piece's uniforms; hair materials (ShaderMaterial) get the piece's and the
 // view's uniform objects (a material's copy has copies of its uniforms). base: the body (its skin is lit as skin);
 // raycast and lod: strand hair's pointer test and level of detail (a copy keeps neither)
-export function patchTree(THREE, root, U, {base = false, shared = null, raycast = null, lod = null} = {}) {
+// paint(o, m): another way to patch a mesh's material (EXTRAS: viewer-coat.js)
+export function patchTree(THREE, root, U, {base = false, shared = null, raycast = null, lod = null, paint = null} = {}) {
   root.traverse(o => {
     if (!o.material) return;
     if (raycast && o.userData?.sgHair && o.geometry?.userData?.sgLine) o.raycast = raycast;
@@ -184,7 +467,8 @@ export function patchTree(THREE, root, U, {base = false, shared = null, raycast 
     for (const m of [].concat(o.material)) {
       if (m.isShaderMaterial && m.userData?.sgHair) {
         Object.assign(m.uniforms, {sgFade: U.sgFade, sgFadeSide: U.sgFadeSide, sgRim: U.sgRim}, shared || {});
-      } else if (o.isMesh) patchMaterial(THREE, m, U, {skin: base && isSkin(m), base});
+      } else if (o.isMesh && paint) paint(o, m);
+      else if (o.isMesh) patchMaterial(THREE, m, U, {skin: base && isSkin(m), base});
     }
   });
 }
@@ -200,6 +484,57 @@ export function fixNormals(root, greenUp) {
     }
   });
   return n;
+}
+
+// the tangents of the full-detail clothes are the game's own: their bitangent runs down the picture, while a glTF normal
+// map's green points up it, and in places both directions are back to front. Folds, seams and hems were lit from the wrong
+// side. Made again from the surface where more than a few are off: the tangent along the picture's right, the bitangent up
+// it. Answers how many meshes changed
+export function fixTangents(THREE, root) {
+  let changed = 0;
+  root.traverse(o => {
+    const g = o.geometry, map = [].concat(o.material || []).find(m => m?.normalMap)?.normalMap, was = map && g?.getAttribute?.('tangent');
+    const p = was && g.getAttribute('position'), nor = was && g.getAttribute('normal'), uv = was && g.getAttribute(map.channel ? `uv${map.channel}` : 'uv');
+    if (!was || !nor || !uv || g.userData.sgTangents) return;
+    g.userData.sgTangents = true;
+    if (map.matrixAutoUpdate) map.updateMatrix();
+    const n = p.count, m = map.matrix.elements, ix = g.index?.array, count = ix ? ix.length : n, P = new Float64Array(n * 3), U = new Float64Array(n * 2), T = new Float64Array(n * 3), B = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const u = uv.getX(i), v = uv.getY(i);
+      P[i * 3] = p.getX(i); P[i * 3 + 1] = p.getY(i); P[i * 3 + 2] = p.getZ(i);
+      U[i * 2] = m[0] * u + m[3] * v; U[i * 2 + 1] = m[1] * u + m[4] * v;
+    }
+    const at = k => (ix ? ix[k] : k), t = [0, 0, 0], b = [0, 0, 0];
+    let off = 0, all = 0;
+    for (let k = 0; k + 2 < count; k += 3) {
+      const i = at(k), j = at(k + 1), l = at(k + 2), u1 = U[j * 2] - U[i * 2], v1 = U[j * 2 + 1] - U[i * 2 + 1], u2 = U[l * 2] - U[i * 2], v2 = U[l * 2 + 1] - U[i * 2 + 1], det = u1 * v2 - u2 * v1;
+      if (Math.abs(det) < 1e-14) continue;
+      let tt = 0, bb = 0, x = 0, y = 0;
+      for (let c = 0; c < 3; c++) {
+        const e = P[j * 3 + c] - P[i * 3 + c], f = P[l * 3 + c] - P[i * 3 + c];
+        t[c] = (e * v2 - f * v1) / det; b[c] = (e * u2 - f * u1) / det;                      // (up the picture: against v)
+        tt += t[c] * t[c]; bb += b[c] * b[c]; x += e * e; y += f * f;
+      }
+      if (!(tt > 0) || !(bb > 0)) continue;
+      const w = Math.sqrt(x * y), a = w / Math.sqrt(tt), d = w / Math.sqrt(bb);
+      for (const q of [i, j, l]) for (let c = 0; c < 3; c++) { T[q * 3 + c] += t[c] * a; B[q * 3 + c] += b[c] * d; }
+    }
+    const out = new Int16Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i), k = i * 3, s = nx * T[k] + ny * T[k + 1] + nz * T[k + 2];
+      let x = T[k] - nx * s, y = T[k + 1] - ny * s, z = T[k + 2] - nz * s, r = Math.hypot(x, y, z);
+      const fx = was.getX(i), fy = was.getY(i), fz = was.getZ(i), fw = was.getW(i);
+      if (!(r > 1e-12)) { x = fx; y = fy; z = fz; r = Math.hypot(x, y, z) || 1; }              // (no picture there: as it was)
+      x /= r; y /= r; z /= r;
+      const up = (a, c, e, h) => ((ny * e - nz * c) * B[k] + (nz * a - nx * e) * B[k + 1] + (nx * c - ny * a) * B[k + 2]) * h, w = up(x, y, z, 1) < 0 ? -1 : 1;
+      if (B[k] || B[k + 1] || B[k + 2]) { all++; if (x * fx + y * fy + z * fz < 0 || up(fx, fy, fz, fw) < 0) off++; }
+      out[i * 4] = Math.round(x * 32767); out[i * 4 + 1] = Math.round(y * 32767); out[i * 4 + 2] = Math.round(z * 32767); out[i * 4 + 3] = w * 32767;
+    }
+    if (off * 50 <= all) return;
+    g.setAttribute('tangent', new THREE.BufferAttribute(out, 4, true));
+    changed++;
+  });
+  return changed;
 }
 
 // the body's skin meshes meet at the neck, wrists and ankles at duplicated vertices: each such vertex takes the mean of

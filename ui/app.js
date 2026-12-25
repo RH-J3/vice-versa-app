@@ -6189,7 +6189,7 @@
         <p class="mg3-lead">Give Lucia or Jason guns they don’t have yet. Tick the ones you want.</p></div>
         <details class="mg3-about" data-keep="mg3AboutGuns" ${S.keep.mg3AboutGuns ? 'open' : ''}><summary>${ic('chevron-down')}<span>How adding guns works</span></summary><div class="mg3-about-body">
         <p>Adds guns a character doesn’t have yet, each with the kit and default parts the game gives a gun you buy. Tested on a PS5: a Duke 1922 added this way was in the car’s trunk, and Jason took it and carried it. Only guns whose parts Save Garage has seen the game write are offered, and nothing a character already has is changed. Each gun takes a few inventory slots, up to ${nf.format((G?.itemMax ?? ITEM_SEEN) + (G?.itemHeadroom ?? ITEM_HEADROOM))} in all.</p>
-        <p>Guns come without ammo: buy some in the game, or pick some up, and refill it here next time.${amounts.length === 2 ? ` Grenades and sticky bombs come with ${nf.format(amounts[0])} and ${nf.format(amounts[1])}, as many as the game gave when they were bought.` : ''} A gun the compendium doesn’t list yet is added to it too, as the game does, which can raise STANDARD ISSUE WEAPONS and the 100% figure.</p></div>`;
+        <p>Guns come without ammo: buy some in the game, or pick some up, and refill it here next time.${amounts.length === 2 ? ` Grenades and sticky bombs come with ${nf.format(amounts[0])} and ${nf.format(amounts[1])}, as many as the game gave when they were bought.` : ''} A gun the compendium doesn’t list yet is added to it too, as the game does, which can raise STANDARD ISSUE WEAPONS and the 100% figure.</p></div></details>`;
     if (!G) return head + '<div class="callout">This part of the save can’t be read yet.</div></div>';
     const gearUp = sbLeft(s.file, 'jason').some(m => m.id === 'gearup')
       ? `<div class="callout info sb-note" role="note"><p>${esc('Gear Up isn’t finished in this save. Pick all and the other bulk picks leave out the longarms the gun shop sells, so Jason has one to buy in that mission. Pick one on its own if you want it now.')}</p></div>` : '';
@@ -16964,6 +16964,8 @@
       const gv = S.models3d.manifest.garage?.[v.model], words = v.mods?.words;
       if (gv && words?.length && G3D_MOD_SYNC) { const n = G3D_MOD_SYNC.closestConfig(gv, words); if (n != null && C.configs[v.model]?.has(String(n))) return `${v.model}/${n}`; }
     }
+    // EXTRAS: the picture of the build the car goes in as, not just any car of the model (engine/extras_plaincars.py)
+    if (!v && m?.pictureConfig != null && C.configs[m.model]?.has(String(m.pictureConfig))) return `${m.model}/${m.pictureConfig}`;
     return C.models[m?.model || v?.model] || '';
   }
   // what the picture is shown at, by its box (the browser takes the 640 picture where 320 would be blurred)
@@ -16997,7 +16999,7 @@
     const x = gaArt(m); return x ? `<img class="ge-card-pic" src="art/vehicles/${esc(x[1])}" alt="" width="${x[2]}" height="${x[3]}" loading="lazy" decoding="async">` : `<span class="ge-card-pic is-fallback">${ic(gaIcon(m))}</span>`; };
   // a vehicle's View in 3D button (the Save Garage assets' model of that model hash), or ''
   // car (EXTRAS): the save's own car it is (v:<key>); any other opens in the Car Editor Studio as a model to try on
-  const gaM3d = (m, config = null, car = '') => (m?.model ? m3dBtn('vehicle', m.model, {title: m.label || m.name || m.model, sub: m.class ? T(gaClass(m.class)) : '', config, car: car || 'm:' + m.model}) : '') || '';
+  const gaM3d = (m, config = m?.pictureConfig ?? null, car = '') => (m?.model ? m3dBtn('vehicle', m.model, {title: m.label || m.name || m.model, sub: m.class ? T(gaClass(m.class)) : '', config, car: car || 'm:' + m.model}) : '') || '';
   const gaVehicles = (file, plan) => (S.garage[file].vehicles || []).length + Object.keys(gaDraft(file).add).length - Object.keys(gaDraft(file).remove || {}).length
     + Object.values(gaDraft(file).shared || {}).filter(x => x.spot).length;
 
@@ -17474,6 +17476,8 @@
       const cur = gaTrunkState(file, v);
       g.trunks[v.guid] = {guid: v.guid, size: cur.size, slots: structuredClone(cur.slots)};
     }
+    // EXTRAS: a size-only edit (ui/extras-garage.js, Max trunk) gets the bags the car has once one is edited by hand
+    if (!Array.isArray(g.trunks[v.guid].slots)) g.trunks[v.guid].slots = structuredClone(gaTrunkState(file, v).slots);
     return g.trunks[v.guid];
   }
   // a size picked: the bags in the slots the new size still has stay where they are (a bigger trunk keeps every one)
@@ -20665,12 +20669,15 @@
     if (r?.garage) {
       const gv = r.garage, E = S.ga.ge, words = stBuildOf(car);
       const pick = E.cfg[car.id], s = slotOf(S.slot);
+      const own = car.kind !== 'car' && s && !car.a?.police && !car.a?.standout ? gaIndex(S.garage[s.file]).byId.get(car.model)?.pictureConfig : null;
       // a police look being added shows its own game configuration (the Police & emergency card's)
       const look = car.kind === 'add' && car.a.police && s ? gpLooks(S.garage[s.file]).find(x => x.model === car.model && (car.a.variant ? x.variant === car.a.variant : !x.variant))
         // a game configuration look being added shows its own configuration (GAME CONFIGURATION LOOKS)
         : car.kind === 'add' && car.a.standout && s ? gaIndex(S.garage[s.file]).standouts.get(car.model + ':' + car.a.standout) : null;
       const cfg = pick != null && gv.configs[pick] ? String(pick) : look?.config != null && gv.configs[look.config] ? String(look.config)
-        : words?.length && G3D_MOD_SYNC ? G3D_MOD_SYNC.closestConfig(gv, words) : Object.keys(gv.configs).find(k => !gv.configs[k].emergency) ?? Object.keys(gv.configs)[0];
+        : words?.length && G3D_MOD_SYNC ? G3D_MOD_SYNC.closestConfig(gv, words)
+        // EXTRAS: a plain car shows the build it goes in as (engine/extras_plaincars.py)
+        : own != null && gv.configs[own] ? String(own) : Object.keys(gv.configs).find(k => !gv.configs[k].emergency) ?? Object.keys(gv.configs)[0];
       return {gv, cfg};
     }
     if (r?.src) return {one: r.src};                     // our own plain model of the car, without its parts
@@ -28018,7 +28025,7 @@
         <p class="cp3-sub">${exp ? 'Experiments are on, so this picks them too. Turn off Experimental at the top of this tab to pick only what is tested.'
           : 'Safe means tested on a PS5. Experiments stay off unless you turn on Experimental at the top of this tab.'}</p>
         ${P.data && !P.data.ok && !P.busy ? previewFailureCallout(failed, P.data.detail, d) : ''}
-        <p class="note clamp comp-notes"><span>Each pick marks things found and completed the way the game records them, sets the counters to match, and works the 100% figure out again. Prize money, rewards and trophies aren’t given.</span> <span>Tested on a PS5 with every pick at once: the save loads and plays, and the game’s 100% screen shows every line as written. Gym memberships and map discoveries show in the game’s stats too. The game shows the 100% figure about one point higher than the one worked out here. Not checked yet: gold on each shooting-range course, the stunt icons and the Fleeca - Tequesta vault on the map, and the compendium’s own pages.</span> <span>Experiments marked “Try it” are what the 100% saves show: collectible tables marked found in bulk (the underwater and WAiNK scan targets, the unnamed ones, Kenton’s sets) and counters set with no tasks or operations behind them (optional tasks, gang operations). They make the checklist read 100% but play nothing: no rewards, items or unlocks come with them.</span> <span>The underwater and WAiNK scan targets are left out until the story is complete, and the unnamed collectibles (cocaine flamingos and playlists) until all five of Wyman’s cars are collected too: among the unnamed ones are the wrecks Wyman’s Classic Car Collection waits for, and marking those found leaves that mission stuck.</span> <span>The game records each underwater and WAiNK scan (such as billboards and utility markings) on the map as you play. Save Garage can’t set that per scan, so those targets can still show as unscanned on the in-game map, and can’t be rescanned once that activity is over.</span><span>Unique Playlists is the same: the game unlocks its tab in the Collections menu only once you scan one of its posters in the game. Save Garage can set the line to done but can’t set that poster scan, so the Unique Playlists tab can stay locked until you scan a poster in the game.</span></p>
+        <p class="note clamp comp-notes"><span>Each pick marks things found and completed the way the game records them, sets the counters to match, and works the 100% figure out again. Prize money and rewards aren’t given. A trophy or achievement can still unlock in the game for what is now done.</span> <span>Tested on a PS5 with every pick at once: the save loads and plays, and the game’s 100% screen shows every line as written. Gym memberships and map discoveries show in the game’s stats too. The game shows the 100% figure about one point higher than the one worked out here. Not checked yet: gold on each shooting-range course, the stunt icons and the Fleeca - Tequesta vault on the map, and the compendium’s own pages.</span> <span>Experiments marked “Try it” are what the 100% saves show: collectible tables marked found in bulk (the underwater and WAiNK scan targets, the unnamed ones, Kenton’s sets) and counters set with no tasks or operations behind them (optional tasks, gang operations). They make the checklist read 100% but play nothing: no rewards, items or unlocks come with them.</span> <span>The underwater and WAiNK scan targets are left out until the story is complete, and the unnamed collectibles (cocaine flamingos and playlists) until all five of Wyman’s cars are collected too: among the unnamed ones are the wrecks Wyman’s Classic Car Collection waits for, and marking those found leaves that mission stuck.</span> <span>The game records each underwater and WAiNK scan (such as billboards and utility markings) on the map as you play. Save Garage can’t set that per scan, so those targets can still show as unscanned on the in-game map, and can’t be rescanned once that activity is over.</span><span>Unique Playlists is the same: the game unlocks its tab in the Collections menu only once you scan one of its posters in the game. Save Garage can set the line to done but can’t set that poster scan, so the Unique Playlists tab can stay locked until you scan a poster in the game.</span></p>
       </div>`;
   }
 
@@ -30006,40 +30013,36 @@
 
   function relationshipGroup(P, d) {
     if (!P) return '';
-    const R = P.relationship || {};
-    // the save counts the levels from 0, the game shows them from 1 (top: 3 in the save, 4/4 in the game)
-    const top = P.relationshipForceLevel ?? 3, lvl = top + 1, got = (R.forceLevel ?? top) + 1;   // got: what this save's own cap gives (69: 3/4)
-    const maxed = relMaxed(R, top), tooHigh = R.level != null && R.level > top;
-    // when the story has locked or switched the relationship off, the value can't be set, but the override can max it out
-    // unless it is already maxed and locked (keeping the story lock prevents decay)
-    const canForce = (R.problem === 'relationship_locked' || R.problem === 'relationship_disabled') && R.value != null && !maxed;
+    const R = P.relationship || {}, known = R.value != null && R.level != null, shown = (R.forceLevel ?? 3) + 1;
+    // The save counts the levels from 0: its 3 is the 4 of 4 the game shows. The engine says when nothing is left to do
+    // (maxed) and when an older Max left a level the game never writes (levelOff), which it can show as 1 of 4.
+    const canForce = known && !R.maxed && (R.problem === 'relationship_locked' || R.problem === 'relationship_disabled' || R.levelOff);
+    const force = (label, what) => d.relationshipForce ? pp3Waiting(what, 'data-act="world-undo" data-what="relationshipForce"')
+      : `<button class="btn small" data-act="world-fill" data-what="relationshipForce">${label}</button>`;
     let help, ctl = '';
-    if (R.problem) {
+    if (R.levelOff) {
+      help = `Now ${R.value}. An older Max set a level the game doesn’t use, and the game can show it as 1 of 4. Put it right sets the score to ${R.cap} with the level that goes with it, ${shown} of 4. The story’s own lock stays as it is.`;
+      ctl = pp3Problem('An older Max left the relationship at a level the game doesn’t use.', `Put it right sets ${shown} of 4 again.`)
+        + force('Put it right', `Will be put right, at ${shown} of 4.`);
+    } else if (R.problem) {
       help = (R.value != null ? `Now ${R.value}. ` : '') + (ERR['save_' + R.problem] || ERR.save_layout_changed);
       if (canForce) {
-        help += ` Save Garage can override that and max the relationship out to ${got}/${lvl}. It stays unlocked until the game re-locks it (replaying the final mission locks it back in). Warning: unlocking a lower relationship lets it decay during normal play until you replay the finale.`;
-        ctl = pp3Problem(ERR['save_' + R.problem] || ERR.save_layout_changed, `Max it out overrides that and sets ${got}/${lvl}. Warning: unlocking it lets the relationship decay until you replay the finale.`)
-          + (d.relationshipForce
-            ? pp3Waiting(`Will be maxed out to ${got}/${lvl}.`, 'data-act="world-undo" data-what="relationshipForce"')
-            : `<button class="btn small" data-act="world-fill" data-what="relationshipForce">Max it out (${got}/${lvl})</button>`);
-      } else if (R.problem === 'relationship_locked' && maxed) {
-        help += ` Already maxed at the cap (${R.cap}) and ${got}/${lvl}, so Save Garage keeps the story lock intact to prevent decay.`;
-        ctl = pp3Problem(ERR['save_' + R.problem] || ERR.save_layout_changed, `Already maxed at ${got}/${lvl}; Save Garage keeps the story lock so it won’t decay.`)
-          + `<button class="btn small" data-act="world-fill" data-what="relationshipForce" disabled>Already maxed (${got}/${lvl})</button>`;
+        help += ` Max it out sets the score to ${R.cap}, the most this part of the story allows, with the level that goes with it: ${shown} of 4. The story’s lock stays on, so it can’t drop again.`;
+        ctl = pp3Problem(ERR['save_' + R.problem] || ERR.save_layout_changed, `Max it out sets ${shown} of 4 and leaves the story’s lock on.`)
+          + force(`Max it out (${shown}/4)`, `Will be maxed out to ${shown}/4.`);
+      } else if (R.maxed) {
+        help += ` It is already full (${shown}/4), and the lock keeps it there.`;
+        ctl = pp3Problem(ERR['save_' + R.problem] || ERR.save_layout_changed, `Already full at ${shown}/4, and the lock keeps it there.`)
+          + `<button class="btn small" data-act="world-fill" data-what="relationshipForce" disabled>Already maxed (${shown}/4)</button>`;
       }
     } else {
-      help = `Now ${R.value}. At this point in the story the game keeps it from ${R.lowerCap} to ${R.cap}, so that is the range here. The relationship level the game shows is stored on its own and isn’t changed.`;
+      help = `Now ${R.value}. At this point in the story the game keeps it from ${R.lowerCap} to ${R.cap}, so that is the range here. The level the game shows goes with the score: 4 of 4 from 90, 3 of 4 from 69.`;
       ctl = worldCell({what: 'relationship', label: 'Score', min: R.lowerCap, max: R.cap, step: 1, value: d.relationship ?? R.value, init: R.value, was: String(R.value), changed: d.relationship != null,
         bar: barPct(d.relationship ?? R.value, R.cap), extra: `<button class="btn small" data-act="pp3-max" data-for="w-relationship-both">Max</button>`});
-      // relationship level 4 in the save, which only Save Garage before 1.69.0 wrote (GitHub #640, #671)
-      if (tooHigh) ctl = pp3Problem('An older Save Garage set the relationship level higher than the game knows, so the game can show it at its lowest.', 'Repair it, and the relationship goes to the top level the game uses.')
-        + (d.relationshipForce ? pp3Waiting('The relationship level will be repaired.', 'data-act="world-undo" data-what="relationshipForce"')
-          : '<button class="btn small" data-act="world-fill" data-what="relationshipForce">Repair the relationship level</button>' + ctl);   // the repair sets the score too, so no score beside it
     }
-    return `<section class="group pp3-group" aria-labelledby="pp3-rel-h"><div class="section-head"><h3 id="pp3-rel-h">Jason and Lucia</h3></div><div class="pp3-cards">${worldField('Relationship', canForce || tooHigh ? 'experimental' : 'tested', help, ctl,
+    return `<section class="group pp3-group" aria-labelledby="pp3-rel-h"><div class="section-head"><h3 id="pp3-rel-h">Jason and Lucia</h3></div><div class="pp3-cards">${worldField('Relationship', canForce ? 'experimental' : 'tested', help, ctl,
       `How close Jason and Lucia are. A higher score is closer.${R.value != null ? ` Now ${R.value}.` : ''}`)}</div></section>`;
   }
-  const relMaxed = (R, top) => !!R && !R.disabled && R.value != null && R.cap != null && R.value >= R.cap && R.level === (R.forceLevel ?? top);
 
   // the criminal profile (player.py): the pick now covers all six profile states (P.profiles) by choosing a score and
   // a breaking-point level together, with a free score field and a level menu under it for hand-set testing. Professional
@@ -33599,8 +33602,8 @@
         const c = now?.growth?.characters?.find(x => x.key === k), name = c?.name || (k === 'lucia' ? 'Lucia' : 'Jason');
         return Object.entries(ch || {}).map(([q, v]) => ({label: `${CAPACITY_REVIEW[q] || q} (${name})`, value: c?.capacities?.[q]?.value ?? '', newValue: v}));
       }),
-      w.relationship != null && {label: 'Relationship', value: P?.relationship?.value ?? '', newValue: w.relationship},
-      w.relationshipForce && {label: 'Relationship level', value: P?.relationship?.level != null ? P.relationship.level + 1 : '', newValue: (P?.relationship?.forceLevel ?? P?.relationshipForceLevel ?? 3) + 1}].filter(Boolean);
+      w.relationshipForce && {label: 'Relationship', value: P?.relationship?.value ?? '', newValue: `${P?.relationship?.cap ?? 100} (${(P?.relationship?.forceLevel ?? 3) + 1}/4)`},
+      w.relationship != null && {label: 'Relationship', value: P?.relationship?.value ?? '', newValue: w.relationship}].filter(Boolean);
     const cp = d.completion || {};
     const compList = [cp.compendium && {label: 'Compendium: ' + cp.compendium.groups.join(' and '), value: '', newValue: 'discovered'},
       cp.discovery && {label: 'Map: every shop and place', value: '', newValue: 'discovered'},
@@ -35212,7 +35215,7 @@
       else if (what === 'fogLeave') { const r = $('#w-fog-leave')?.value; if (r) d.fog = {leave: r}; }   // fog.py's leave-one choice
       else if (what === 'teleport') { delete d.teleport; const st = tpx(s.file); st.m = st.res = st.problem = st.mode = st.raw = null; }
       else if (what === 'relationshipForce') {
-        if (a === 'world-fill' && !relMaxed(w.player?.relationship, w.player?.relationshipForceLevel ?? 3)) { d.relationshipForce = true; delete d.relationship; } else delete d.relationshipForce;
+        if (a === 'world-fill' && !w.player?.relationship?.maxed) { d.relationshipForce = true; delete d.relationship; } else delete d.relationshipForce;
       }
       else if (what === 'health') d.health = w.healthMax;
       else if (a === 'world-fill') d.armour = 'full';
@@ -35956,7 +35959,7 @@
   openHash();
   // EXTRAS: what ui/extras-main.js (the Extras section) uses of this page; nothing here changes without it
   window.SGExtrasHost = {S, slotOf, draftOf, draftList, wdKey, rawKey, api, toast, ic, esc, sign, isAuto: s => !!s && (s.sizeLimit != null || /sdmemory|SARC0015/i.test(s.file || '') || s.inner === 'SARC0015'),
-    gaDraft, redraw: () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); }, go: tab => { S.tab = tab; S.mainKey = ''; renderMain(); renderCounts(); window.scrollTo(0, 0); },
+    gaDraft, gaTidy, redraw: () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); }, go: tab => { S.tab = tab; S.mainKey = ''; renderMain(); renderCounts(); window.scrollTo(0, 0); },
     find: FIND, findGo, TASKS, MORE_TOOLS, SECTIONS, view: () => (S.state ? viewFor(S.state) : ''), T, onState, xboxUI, counts: renderCounts,
     // the home page (ui/extras-home.js)
     nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR, morph, nsGrow};   // EXTRAS: the frame (ui/extras-nav.js)

@@ -38,6 +38,7 @@ import {preview as fitPreview, end as fitPreviewEnd} from './studio-preview.js';
 import {initMore} from './studio-more.js';
 import {take, tidy, fingerprint, lookKey} from './studio-direct.js';
 import {bakeShade} from './studio-shade.js';
+import {loadShop, buildShop, ROOM as SHOP, DOOR as SHOP_DOOR} from './studio-shop.js';
 
 const $ = id => document.getElementById(id);
 // a message that ends in '…' (or a %) is work going on: it gets a turning ring, drawn by the browser itself, so it keeps
@@ -53,11 +54,13 @@ const QS = new URLSearchParams(location.search || (() => { try { return window.p
 
 // the places. garage: the hillside garage at a time of day; the others are open stages
 const PLACES = {
+  // the night workshop (studio-shop.js): own: lit by its own lamps only; box: its walls; fov: a wide lens, close to the car
+  workshop: {bg: 0x06070c, own: true, box: SHOP, door: SHOP_DOOR, fov: 43, env: 0.78, exp: 1, hot: 0},
   cove: {hdr: 'studio', bg: 0x172640, amb: .35, env: 1.04, exp: 1, hot: 0},
   emerald: {bg: 0x031513, hdr: 'studio', amb: 0.14, env: 0.93, exp: 0.88, hot: 0},
   'garage-sunset': {garage: 'sunset'}, 'garage-night': {garage: 'night'}, 'garage-day': {garage: 'day'},
   studio: {bg: 0x050608, hdr: 'studio', amb: 0.3}, neon: {bg: 0x030208, hdr: 'studio', amb: 0.12, env: 0.41, exp: 0.95, hot: 0}, sunset: {hdr: 'sunset'}};
-const PLACE_NAME = {cove: 'Bahia House', emerald: 'Emerald hall', 'garage-sunset': 'Coastal dusk', 'garage-night': 'City night', 'garage-day': 'Bay daylight', studio: 'Photo studio', neon: 'Neon night', sunset: 'Open sunset'};
+const PLACE_NAME = {workshop: 'Night workshop', cove: 'Bahia House', emerald: 'Emerald hall', 'garage-sunset': 'Coastal dusk', 'garage-night': 'City night', 'garage-day': 'Bay daylight', studio: 'Photo studio', neon: 'Neon night', sunset: 'Open sunset'};
 // a time of day in the garage: the sky's colours, the sun, the ceiling strips, the city and the accent lamps
 const TOD = {
   sunset: {zen: 0x1a1f5e, mid: 0xc8387a, hor: 0xff7a35, low: 0x241a33, sun: 0xffa45c, dir: [0.9, 0.075, 0.42], glow: 1, sunI: 2.1, sunC: 0xff8a50,
@@ -246,7 +249,8 @@ async function start() {
       });
     }).catch(error => ({error})));
   }
-  if (STUDIO || QS.get('place') === 'cove') loadBay();
+  if (QS.get('place') === 'cove') loadBay();
+  if (STUDIO || QS.get('place') === 'workshop') loadShop(PHONE);
   // WEBGPU FIRST. It builds a car's looks in about 2 seconds where
   // WebGL 2 takes 7 to 9, and draws the same picture. It is used wherever the browser has it, unless this computer was
   // sent back before (it lost its device, drew only black, or the box was unticked): that is remembered as gpu '0'.
@@ -323,7 +327,7 @@ async function start() {
   // nothing else to tick. Bounce light and reflections in the paint are on at Full and their switches show, so a slower card can turn them off
   if (S.level === 'full') { S.res = 1.5; $('fx-res').value = '1.5'; }
   if (STUDIO) {
-    S.place = 'cove';
+    S.place = 'workshop';
     carWorkspace();
   }
   cabin(false);   // the cabin's lamps exist from the start, dark: a lamp added later would rebuild every lit material
@@ -1254,12 +1258,17 @@ async function setPlace(place) {
     if (request !== bayRequest) return;
     if (!files) place = 'studio';
   }
+  if (place === 'workshop' && !stage.shop) {
+    files = await loadShop(PHONE || S.level === 'lite');
+    if (request !== bayRequest) return;
+    if (!files) place = 'studio';
+  }
   const P = PLACES[place];
   if (!P) return;
   keepShaders();             // this place's shaders are kept before the next is made
   // A running path tracer captures geometry at setup. Return to the live
   // view when entering or leaving this room so the old walls cannot persist.
-  if (S.photo && place !== S.place && ((place === 'emerald' || S.place === 'emerald') || place === 'cove' || S.place === 'cove')) {
+  if (S.photo && place !== S.place && ['emerald', 'cove', 'workshop'].some(x => x === place || x === S.place)) {
     await photoOff();
     $('sn-photo-note').textContent = 'Scene changed. Start Photo again for this room.';
   }
@@ -1276,6 +1285,14 @@ async function setPlace(place) {
   }
   if (stage.garage) stage.garage.visible = !!P.garage;
   if (place === 'cove' && !stage.cove) bahia(files);
+  if (place === 'workshop' && !stage.shop) {
+    const grain = await new THREE.TextureLoader().loadAsync(TEX + 'concrete_floor_worn_001_rough_2k.jpg');
+    grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+    stage.shop = buildShop(files, {foot: footprint(), shaded: () => !!S.car && S.car.root.visible && S.show !== 'person', lightMirror, mirrorScale: Math.min(0.5, LEVELS[S.level].mirror), grain});
+    scene.add(stage.shop.group);
+  }
+  if (stage.shop) stage.shop.group.visible = place === 'workshop';
+  stage.blob.material.visible = place !== 'workshop';      // that floor carries the car's shade itself
   if (stage.cove) stage.cove.visible = place === 'cove';
   stage.neon.visible = place === 'neon';
   stage.soft.visible = place === 'studio';
@@ -1283,7 +1300,8 @@ async function setPlace(place) {
   if (stage.emerald) stage.emerald.visible = place === 'emerald';
   areaPool(place);
   stage.floor.visible = place === 'studio' || place === 'neon' || place === 'emerald';
-  stage.catcher.visible = place === 'sunset';
+  catcherOn();
+  stage.catcher.material.opacity = place === 'workshop' ? 0.42 : 0.55;
   if (stage.sky) { scene.remove(stage.sky); stage.sky.geometry.dispose(); stage.sky = null; }
   noFog();
   scene.environmentRotation.y = 0;
@@ -1308,7 +1326,7 @@ async function setPlace(place) {
     scene.background = new THREE.Color(P.bg);
     // the same fog each time, its colour changed: a new one is a new shader for every material (a place switch was
     // 70+ shaders made again for a fog that differs only in colour)
-    if (place !== 'cove') fogOf(P.bg);
+    if (place !== 'cove' && !P.own) fogOf(P.bg);
     stage.key.color.set(0xffffff);
     stage.keyBase = place === 'emerald' ? 1.13 : place === 'neon' ? 0.8 : 1.6; topLight();   // neon: one soft light from above on bonnet and roof, the sides fall into shade
     stage.key.position.set(0.6, 10, 0.8);   // overhead: its highlight on the glossy floor stays under the car
@@ -1319,6 +1337,12 @@ async function setPlace(place) {
       stage.fill.color.set(0xe2edff);
       stage.fill.groundColor.set(0x9996a1);
       stage.fill.intensity = .88;
+    }
+    if (place === 'workshop') {              // the tubes over the car, a little to one side: one clear shadow on the floor
+      envRT ||= pmrem.fromScene(new THREE.Scene(), 0, 0.1, 10, {size: 256});   // something to mirror until the room's own picture is taken
+      stage.key.position.set(-3.4, 8.5, -3.2);
+      stage.keyBase = 0.95; topLight();
+      stage.key.color.set(0xe6eeff);
     }
     if (place === 'emerald') {               // Emerald hall: the key from high behind the left, a soft even fill
       stage.key.position.set(-6.8, 6.8, -5.2);
@@ -1353,6 +1377,9 @@ async function setPlace(place) {
 // small picture gave soft blobs where a real car shows the sharp shape of every lamp. The picture is as large as the
 // level allows (quick: while the sweep light moves it is taken small and often, and once more at full size after)
 const envRTs = {};
+// the plain floor that only takes a shadow: under the real sky, and in the workshop for a person on show alone (its floor
+// carries the car's shade itself)
+function catcherOn() { stage.catcher.visible = S.place === 'sunset' || (S.place === 'workshop' && S.show === 'person'); }
 function lightMap(quick) {
   mark('lightMap' + (quick ? ' quick' : ''));
   const P = PLACES[S.place], size = quick ? 256 : LEVELS[S.level].envSize;
@@ -1362,16 +1389,18 @@ function lightMap(quick) {
   const bayMaterial = stage.bayDeck?.material;
   if (stage.bayDeck) stage.bayDeck.material = stage.bayMatte;
   const blob = stage.blob.visible;
-  subjects.visible = false; beamsOn(false); stage.blob.visible = false;
+  const caught = stage.catcher.visible;
+  subjects.visible = false; beamsOn(false); stage.blob.visible = false; if (S.place === 'workshop') stage.catcher.visible = false;
   stage.floor.material = stage.plain; if (stage.gFloor) stage.gFloor.material = BAKE.live ? stage.gPlain : stage.plain;
   scene.fog = null;
   // the room's own soft light while its picture is taken: the studio photo's, dimmed (the lamps do the rest)
-  if (hdr.studio) { scene.environment = hdr.studio; scene.environmentIntensity = T ? T.amb : P.amb; }
-  if (S.place !== 'cove' && !T && hdr.studio) { scene.background = hdr.studio; scene.backgroundIntensity = P.amb; }
+  if (hdr.studio && !P.own) { scene.environment = hdr.studio; scene.environmentIntensity = T ? T.amb : P.amb; }
+  if (S.place !== 'cove' && !P.own && !T && hdr.studio) { scene.background = hdr.studio; scene.backgroundIntensity = P.amb; }
   try {
     stage.roomEnv.sync();
     if (S.place === 'cove') for (const card of stage.coveCards) card.visible = true;
     if (S.place === 'emerald') for (const card of stage.emeraldCards) card.visible = true;
+    if (S.place === 'workshop') stage.shop.paint(true);
     envRT = envRTs[size] = pmrem.fromScene(scene, 0.012, 0.1, 400, {size, position: V3(0, 0.9, 0), renderTarget: envRTs[size]});
     S.envFull = quick ? performance.now() + 350 : 0;
     scene.environment = envRT.texture;
@@ -1383,6 +1412,7 @@ function lightMap(quick) {
   } catch (e) { console.error('Vice Studio light map', e); }
   if (stage.coveCards) for (const card of stage.coveCards) card.visible = false;
   if (stage.emeraldCards) for (const card of stage.emeraldCards) card.visible = false;
+  if (S.place === 'workshop') { stage.shop.paint(false); stage.catcher.visible = caught; }
   scene.background = bg; scene.backgroundIntensity = bi; scene.fog = fog;
   if (stage.bayDeck) stage.bayDeck.material = bayMaterial;
   stage.floor.material = fm; if (stage.gFloor) stage.gFloor.material = gm;
@@ -1683,7 +1713,7 @@ const smoothShadow = Fn(({depthTexture, shadowCoord}) => {
 // the bonnet where it would in a real garage. Here the mirrored ray is followed to the wall, floor or ceiling of the
 // room's box and the picture is looked up at that point instead (box-projected reflections; one extra line of sums
 // per pixel, no extra pass), so the strips, the walls and the open side land in the right place on each panel
-const roomBox = uniform(0), roomMin = vec3(-8, 0, -7), roomMax = vec3(8, 4.4, 7), roomEye = vec3(0, 0.9, 0);
+const roomBox = uniform(0), roomMin = uniform(V3(-8, 0, -7)), roomMax = uniform(V3(8, 4.4, 7)), roomEye = vec3(0, 0.9, 0);
 function roomDir(dir) {
   const d = normalize(dir), fwd = d.greaterThanEqual(0);
   const safe = fwd.select(max(d, vec3(1e-4)), min(d, vec3(-1e-4)));
@@ -1707,7 +1737,9 @@ class RoomEnv extends THREE.Node {
   sync() {
     const t = scene.environment || envRT?.texture;
     if (!t) return;
-    roomBox.value = QS.get('box') !== '0' && envRT && t === envRT.texture && PLACES[S.place].garage ? 1 : 0;
+    const B = PLACES[S.place].box;
+    roomBox.value = QS.get('box') !== '0' && envRT && t === envRT.texture && (PLACES[S.place].garage || B) ? 1 : 0;
+    roomMin.value.set(...(B ? B.min : [-8, 0, -7])); roomMax.value.set(...(B ? B.max : [8, 4.4, 7]));
     for (const n of this.made) if (n.value !== t) n.value = t;
   }
 }
@@ -1923,6 +1955,11 @@ function lampOf(m, kind, glass, pipe) {
   // metal. A real reflector is polished metal: it shows the room, dark with bright streaks
   if (bowl) {
     p.metalness = 1; p.roughness = 0.14; p.envMapIntensity = 1.4; p.color.multiplyScalar(0.92); p.userData.snBowl = true;
+    // the files give a dash's display the same material: inside the cabin it is dark glass with a little light behind it
+    const dash = step(abs(positionWorld.z), footprint().half.y.mul(0.5));
+    liveNode(p, 'colorNode', mix(materialColor, vec3(0.006, 0.008, 0.011), dash));
+    liveNode(p, 'metalnessNode', float(1).sub(dash));
+    p.emissiveNode = (p.emissiveNode || vec3(0)).add(vec3(0.004, 0.02, 0.028).mul(dash));
   }
   // THE LIGHT BLADE. Some cars draw their daytime running light as part of the lamp's housing, in plain plastic.
   // It is a frosted light guide: pale, soft-glossy, and it lights up with the headlights. ?blade=0: off
@@ -2167,8 +2204,9 @@ function applyPaint() {
 // tinted sheet that is a little see-through face-on and turns into a mirror at a low angle, and wherever it reflects
 // something bright (a lamp, the sky) it shows that at full strength, as real glass does
 // once the car shade is baked the cabin is dark as in a real car, so the panes can be see-through tinted glass again
-const PANE_ENV = +(QS.get('paneenv') || 0.3);
-const PANE_SHADED = +(QS.get('glass') || 0.8);
+const PANE_ENV = +(QS.get('paneenv') || 0.75);
+// how closed each window is face-on: the windscreen nearly clear, the back ones darker (?glass=0.8: all alike)
+const PANE_SHADED = {ws: 0.28, fs: 0.42, rs: 0.6, rw: 0.6}, paneShut = kind => +(QS.get('glass') || PANE_SHADED[kind] || 0.45);
 const glassMade = new WeakMap();
 function glassOf(m, pane, kind = null) {
   const made = glassMade.get(m) || {}, key = (pane ? 'p' : 'l') + (kind || '');
@@ -2196,14 +2234,12 @@ function glassOf(m, pane, kind = null) {
     const t = texture(p.map, uv().mul(p.map.repeat).add(p.map.offset));
     p.colorNode = vec3(dot(t.rgb, vec3(0.3333))).mul(0.12);
   }
-  // a tint film (filmTints) closes whatever the glass lets through, and gives a pane its hue: a pane is all but black
-  // face-on, and opens up once the car's shade is baked (the cabin is dark then)
+  // a tint film (filmTints) closes whatever the glass lets through, and gives a pane its hue. A pane opens up once the
+  // car's shade is baked: until then the room's lamps would light the cabin as if it had no roof
   const film = kind ? filmClear[kind] : float(1), lens0 = Math.min(Math.max(m.opacity, 0.2), 0.5);
-  const paneClear = mix(float(0.004), float(1 - PANE_SHADED), shadeU.on).mul(film).mul(film);
+  const paneClear = mix(float(0.004), float(1 - paneShut(kind)), shadeU.on).mul(film).mul(film);
   const base = lens ? float(1).sub(float(1).sub(texture(p.map, uv().mul(p.map.repeat).add(p.map.offset)).a.mul(Math.min(m.opacity, 1)).mul(0.2)).mul(film))
     : p.map ? float(1).sub(float(1 - lens0).mul(film)) : mix(float(1), QS.get('pane') === 'old' ? float(0.5) : float(1).sub(paneClear), face);
-  // black from outside, as a car's glass is in a dark room: the room's big lamps have no shadows and light a pale cabin
-  // strongly, so the panes are nearly closed from outside
   // from a seat inside (the Interior view) the panes are clear enough to see the room through
   liveNode(p, 'opacityNode', saturate(max(base, shine)).mul(float(1).sub(cabinU.mul(0.82))), base);
   p.userData.snGlass = true; p.userData.snPane = !!pane;
@@ -2305,7 +2341,7 @@ function rubberOf(m, o, wheelRad) {
   if (o.geometry.boundingSphere.radius < wheelRad * 0.97) return m;
   if (rubberMade.has(m)) return rubberMade.get(m);
   const p = m.clone();
-  p.color.set(0x0c0c0d); p.roughness = 0.88; p.envMapIntensity = 0.5;
+  p.color.set(0x262628); p.roughness = 0.82; p.envMapIntensity = 0.8;
   rubberMade.set(m, p);
   return p;
 }
@@ -2365,7 +2401,7 @@ function cabinOf(m) {
   p.sheenColor.set(0x8c8c94);
   const vc = attribute('color', 'vec3'), lum = dot(vc, vec3(0.299, 0.587, 0.114));
   const metal = smoothstep(0.34, 0.5, lum);
-  p.colorNode = vec3(m.color.r, m.color.g, m.color.b).mul(vc).mul(mix(float(0.75), float(0.82), metal));
+  p.colorNode = vec3(m.color.r, m.color.g, m.color.b).mul(vc).mul(mix(float(1.15), float(0.9), metal)).add(float(0.006));
   p.metalnessNode = metal.mul(0.92);
   const q = positionWorld.mul(760);
   // right up against the eye a grain is many pixels wide and reads as blocks: there it fades to an even surface
@@ -2497,7 +2533,7 @@ function prepModel(root) {
       else if (kind !== 'none' && (m.emissive || kind) && (isLamp(m) || (kind && (lens || glows(m))))) { m = list[i] = lampOf(m, kind, lens); o.userData.snLamps = true; }
       else if (!kind && m.map && !m.transparent && !m.alphaTest && !isLamp(m) && !isPaint(m) && /^other$/i.test(m.name || '') && m.color.r + m.color.g + m.color.b > 2.7 && /bumper|trim|strip|chrome|moulding/i.test(o.name || '') && flatPic(m.map) && QS.get('strip') !== '0') m = list[i] = stripOf(m);
       else if (kind === 'none' && !lens && /reversinglight|foglight/i.test(o.name || '') && !m.transparent && !m.alphaTest && !m.map && !isLamp(m) && (m.metalness ?? 0) < 0.2 && m.color.r + m.color.g + m.color.b < 2.4 && QS.get('reflector') !== '0') m = list[i] = reflectorOf(m);
-      if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.05) m.emissiveIntensity = Math.max(m.emissiveIntensity || 1, 3);
+      if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.05) m.emissiveIntensity = kind || /light|lamp|indicator|reflect|neon/i.test(o.name || '') ? Math.max(m.emissiveIntensity || 1, 3) : Math.min(m.emissiveIntensity || 1, 1.2);
       if (isPaint(m)) paints++;
       else if (m.alphaTest > 0 && !m.map && m.normalMap && !m.userData.snLamp && m.isMeshStandardMaterial && !m.isNodeMaterial && QS.get('mesh') !== '0') { m = list[i] = meshOf(m); o.material = Array.isArray(o.material) ? list : m; }
       else if (/headlight|taillight|tail_light|drlight|brakelight/i.test(o.name || '') && !m.transparent && !m.alphaTest && !m.map && !m.userData.snLamp && m.metalness < 0.2 && m.isMeshStandardMaterial && !m.isNodeMaterial && QS.get('bucket') !== '0') m = list[i] = bucketOf(m);
@@ -2510,9 +2546,8 @@ function prepModel(root) {
     }
     o.userData.snOrig = list;
     o.material = Array.isArray(o.material) ? list : list[0];
-    // a lamp's or a dial's glass throws no shadow. The window panes do: without it the lamp above the car would shine
-    // straight into the cabin
-    if (list.some(m => m?.userData.snGlass) && !(QS.get('pane') !== 'old' && list.every(m => !m?.userData.snGlass || m.userData.snPane))) o.castShadow = false;
+    // glass throws no shadow: the lamp over the car shines through the windscreen onto the seats and the dash
+    if (list.some(m => m?.userData.snGlass)) o.castShadow = false;
   });
   filmTints();   // the new glass takes the car's films
   return paints;
@@ -3061,7 +3096,7 @@ function setShow(show, fly = true) {
   place();
   dress();
   S.show = show; lampGlass();
-  stage.blob.visible = !!S.car && show !== 'person';
+  stage.blob.visible = !!S.car && show !== 'person'; catcherOn();
   if (S.car) {
     const z = S.car.size, w = S.car.wheels, F = stage.foot;
     stage.blob.scale.set(z.x + 2, z.z + 2, 1);
@@ -3076,7 +3111,7 @@ function setShow(show, fly = true) {
   // car
   if (S.fxChain && S.fxReach && QS.get('fxkeep') !== '0') { S.fxReach(reach()); restartAA(); poke(); }
   else buildPipeline();
-  view(show === 'person' ? 'body' : 'hero', fly ? 900 : 0);
+  view(show === 'person' ? 'body' : 'hero', fly ? 650 : 0);
   S.home = S.fly ? {p: S.fly.p1.clone(), t: S.fly.t1.clone()} : {p: camera.position.clone(), t: controls.target.clone()};
 }
 // the wardrobe corner stands only while the character is on show alone; the light map is made again when it comes or goes
@@ -3101,6 +3136,8 @@ function fitView() {
   camera.near = Math.max(0.02, big / 200); camera.far = 600;
   if (STUDIO) camera.updateProjectionMatrix(); else frameDock();
   controls.minDistance = Math.max(0.35, big * 0.12);
+  const lens = PLACES[S.place].fov || 32;
+  if (S.inside) { if (S.out) S.out.fov = lens; } else if (camera.fov !== lens) { camera.fov = lens; camera.updateProjectionMatrix(); }
   controls.maxDistance = S.place === 'cove' ? 8.55 : PLACES[S.place].garage ? 9.5 : big * 6;
 }
 
@@ -3123,12 +3160,27 @@ function viewOf(name) {
   const dirs = {hero: [-0.93, 0.16, -0.5], side: [-1, 0.1, -0.02], front: [-0.02, 0.14, -1], rear: [-0.78, 0.2, 0.8], top: [-0.3, 1.25, -0.5], low: [-0.9, 0.03, -0.62]};
   // in the neon room the hero view comes from the other front corner: from the usual one a light bar stands in front of the car
   if (S.place === 'cove' && name === 'hero') dirs.hero = [-.94,.123,-1];
+  if (S.place === 'workshop') Object.assign(dirs, {hero: [-0.66, 0.2, -0.75], side: [1, 0.09, 0.04], rear: [-0.62, 0.22, 0.78], low: [-0.8, 0.02, -0.62]});
   const dir = V3(...(name === 'hero' && S.place === 'neon' ? [0.7, 0.16, -0.7] : dirs[name] || dirs.hero)).normalize();
   // the car's outline as seen from that side: its length and width turned to the view
   const wide = Math.abs(dir.x) * s.z + Math.abs(dir.z) * s.x + extra, d = fit(wide, s.y * 1.25 + (per ? 0.5 : 0)) + Math.max(s.x, s.z) * 0.32;
   const tgt = V3(per ? -0.35 : 0, per ? Math.max(ty, 0.75) : ty, 0);
-  if (STUDIO && !per) { const fd = dockFit(dir, tgt, s); if (fd) return {t: tgt, p: tgt.clone().addScaledVector(dir, fd)}; }
+  if (STUDIO && !per) { const fd = dockFit(dir, tgt, s); if (fd) return {t: tgt, p: indoors(tgt.clone().addScaledVector(dir, fd), tgt)}; }
   return {t: tgt, p: tgt.clone().addScaledVector(dir, PLACES[S.place].garage ? Math.min(d, 8.6) : d)};
+}
+// a place with walls keeps the camera inside them: it is brought in along its own line of sight. Only for what fits the
+// room; round a truck or a boat the camera may step back through a wall (a wall is not drawn from behind)
+const roomy = () => { const B = PLACES[S.place]?.box; return B && reach() < 6.6 ? B : null; };
+function indoors(p, t) {
+  const B = roomy();
+  if (!B) return p;
+  const d = p.clone().sub(t);
+  let k = 1;
+  // an open door in the wall to the right: where the line of sight goes through it the camera may stand outside
+  const D = PLACES[S.place].door, u = D && d.x > 0 ? (B.max[0] - t.x) / d.x : 0, z = t.z + d.z * u, y = t.y + d.y * u;
+  const room = u ? THREE.MathUtils.clamp(Math.min(z - D.z[0], D.z[1] - z, D.top - y) / 0.6, 0, 1) * D.out : 0;
+  ['x', 'y', 'z'].forEach((a, i) => { const lo = B.min[i] + 0.2, hi = B.max[i] - 0.2 + (i ? 0 : room); if (p[a] < lo) k = Math.min(k, (lo - t[a]) / d[a]); if (p[a] > hi) k = Math.min(k, (hi - t[a]) / d[a]); });
+  return t.clone().addScaledVector(d, Math.max(0.1, k));
 }
 // THE CAR EDITOR'S VIEWS FIT THE CAR IN THE SPACE BESIDE THE PANEL, whatever its size. The other views take a
 // distance from the car's size and the window's shape, measured to the car's middle: from the front a long car's nose
@@ -3170,7 +3222,7 @@ function dockFit(dir, tgt, s) {
 // player (Scene, "Light above"); the choice is kept in this browser
 // the roof lamp at 100%. It hangs half a metre from the dash, so little is a lot: brighter than this the cabin washes
 // out
-const DOME = 1;
+const DOME = 1.8;
 const topOf = () => { const v = Number(S.top); return Number.isFinite(v) ? Math.min(2, Math.max(0, v)) : 1; };
 function topLight() {
   if (stage.key && stage.keyBase != null) stage.key.intensity = stage.keyBase * topOf();
@@ -3200,8 +3252,8 @@ function cabin(on, at) {
   S.inside = on;
   if (on) S.out = {near: camera.near, fov: camera.fov, min: controls.minDistance, polar: controls.maxPolarAngle};
   cabinU.value = on ? 1 : 0;
-  envDim.value = on && QS.get('cabenv') !== '1' ? 0.14 : 1;
-  stage.cabin.intensity = on ? 0.03 : 0;
+  envDim.value = on && QS.get('cabenv') !== '1' ? 0.5 : 1;
+  stage.cabin.intensity = on ? 0.16 : 0;
   stage.cabDome.intensity = on && QS.get('dome') !== '0' ? DOME * topOf() : 0; stage.cabDome.shadow.autoUpdate = on; stage.cabDome.shadow.needsUpdate = on;   // the lamp is always there and always a shadow caster (switching either rebuilds every lit material): only its light and its shadow's redrawing go on and off
   for (const l of stage.cabStrips) l.intensity = on && QS.get('dome') !== '0' ? 0.3 : 0;
   if (on && QS.get('dome') === '0') stage.cabin.intensity = 1.25;
@@ -3209,7 +3261,7 @@ function cabin(on, at) {
   controls.minDistance = on ? 0.05 : S.out.min; controls.maxPolarAngle = on ? Math.PI * 0.8 : S.out.polar;
   poke();
 }
-function view(name, ms = 900) {
+function view(name, ms = 650) {
   if (name === 'inside' && S.car && S.show !== 'person') {
     // the game's cars name their steering wheel and seats: the eye goes between the seats, a little above the wheel's
     // height and behind the seat cushions, and looks at the wheel's side of the dash. Any other car: from its size
@@ -3225,7 +3277,7 @@ function view(name, ms = 900) {
   const v = viewOf(name);
   if (v) flyTo(v.p, v.t, ms);
 }
-function flyTo(p1, t1, ms = 900) {
+function flyTo(p1, t1, ms = 650) {
   if (S.photo) return;
   controls.autoRotate = false; $('sn-spin').checked = false;
   if (!ms || matchMedia('(prefers-reduced-motion: reduce)').matches) { camera.position.copy(p1); controls.target.copy(t1); controls.update(); S.fly = null; poke(); return; }
@@ -3601,6 +3653,11 @@ function photoRig(on) {
     for (const light of stage.photoRig.children) light.dispose();
     stage.photoRig = null;
   }
+  if (S.place === 'workshop') {
+    stage.shop.trace(on);
+    if (on) { stage.photoRig = new THREE.Group(); stage.photoRig.add(...stage.shop.lampList()); scene.add(stage.photoRig); }
+    return;
+  }
   const cards = S.place === 'cove' ? stage.coveCards : S.place === 'emerald' ? stage.emeraldCards : null;
   if (!cards) return;
   stage.blob.visible = !on && !!S.car && S.show !== 'person';
@@ -3632,11 +3689,12 @@ function photoPrep(on) {
     noFog();
     if (P.garage) { const t = hdr[P.garage === 'night' ? 'studio' : 'sunset']; scene.background = t || scene.background; scene.backgroundIntensity = P.garage === 'night' ? 0.02 : 1; }
     scene.environment = hdr[P.hdr || (P.garage === 'night' ? 'studio' : 'sunset')] || scene.environment;
-    scene.environmentIntensity = P.garage === 'night' ? 0.1 : P.amb ?? 1;
+    scene.environmentIntensity = P.garage === 'night' ? 0.1 : P.own ? 0 : P.amb ?? 1;
+    if (P.own) scene.environment = hdr.studio || null;             // a closed room lights itself
   } else {
     scene.backgroundIntensity = 1;
     if (P.garage) scene.background = new THREE.Color(0x000000);
-    else if (S.place === 'cove') noFog();
+    else if (S.place === 'cove' || P.own) noFog();
     else if (S.place !== 'sunset') fogOf(P.bg);
   }
 }
@@ -3750,6 +3808,7 @@ function frameBody(now) {
   roomLamps();
   q = performance.now();
   if (controls.update()) poke();
+  if (!S.inside && !S.photo && roomy()) { const p = indoors(camera.position, controls.target); if (p !== camera.position && p.distanceToSquared(camera.position) > 1e-6) { camera.position.copy(p); camera.lookAt(controls.target); } }
   if (performance.now() - q > 20) mark('controls ' + Math.round(performance.now() - q));
   if (S.more?.step(now)) poke(2);                 // a move from the More models shelf is playing
   const live = S.photo || S.settle > 0 || controls.autoRotate || !!S.fly || !!S.sweep.play;

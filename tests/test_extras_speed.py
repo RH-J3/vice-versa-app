@@ -16,7 +16,6 @@ import savebrowse  # noqa: E402
 import extras_clock  # noqa: E402
 import extras_compare  # noqa: E402
 import extras_scout  # noqa: E402
-import extras_temper  # noqa: E402
 
 
 def old_scout(txt, path, out, budget):
@@ -59,17 +58,6 @@ def old_clock(txt, path, out, budget):
             out.append({'path': p, 'label': extras_clock._lab(p), 'kind': kind, 'raw': raw.decode('utf-8', 'replace')[:120]})
 
 
-def old_temper(txt, path, out):
-    for k, raw in je.members(txt, path):
-        p = list(path) + [k]
-        kind = savebrowse._kind(raw)
-        if kind in ('object', 'array'):
-            old_temper(txt, p, out)
-        elif k in extras_temper.KEYS and kind in ('int', 'float'):
-            out.append({'what': extras_temper.KEYS[k], 'path': p, 'raw': raw.decode(), 'kind': kind,
-                        'value': float(raw) if kind == 'float' else int(raw)})
-
-
 KEYS = ['$0x4dd72bd6', '$0x3ad16e12', '$0x650b110b', '$data', '$content', '$0x085ee24c']
 
 
@@ -93,7 +81,7 @@ def texts(n, seed):
 
 
 class SameAnswers(unittest.TestCase):
-    def test_scout_clock_temper_match_old_walk(self):
+    def test_scout_and_clock_match_the_old_walk(self):
         for r, t in texts(300, 7):
             budget = r.choice([3, 40, 600, 10 ** 6])
             a, b = [], []
@@ -103,10 +91,6 @@ class SameAnswers(unittest.TestCase):
             a, b = [], []
             old_clock(t, (), a, budget)
             extras_clock._walk(je.members(t), (), b, budget)
-            self.assertEqual(a, b)
-            a, b = [], []
-            old_temper(t, (), a)
-            extras_temper._find(t, (), b)
             self.assertEqual(a, b)
 
     def test_compare_skips_same_sections_but_finds_changes(self):

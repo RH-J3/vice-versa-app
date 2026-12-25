@@ -39,7 +39,8 @@ class MedalInts(unittest.TestCase):
 
     def test_every_challenge_key_is_a_race_challenge(self):
         names = {c for c, _ in A.RACE_CHALLENGES}
-        self.assertLessEqual(set(A.RACE_MEDAL_INT), names)
+        self.assertEqual(set(A.RACE_MEDAL_INT), names)          # EXTRAS: all thirteen are known
+        self.assertTrue(all(lab for _, lab in A.RACE_CHALLENGES))
         self.assertEqual(len(set(A.RACE_MEDAL_INT.values())), len(A.RACE_MEDAL_INT))
 
     @unittest.skipUnless((SAVES / 'SARC0001').is_file() and (SAVES / 'SARC0000 (2)').is_file(), 'game-written saves not here')

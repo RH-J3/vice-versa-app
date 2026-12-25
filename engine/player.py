@@ -33,12 +33,14 @@ WHAT IT CHANGES (each value is replaced in place after its old token is checked;
     picked. Experimental and not tested on a PS5: the game may hold the profile through something not in the save, or
     count the breaking points again. Refused for a character at level 0 (profile_not_held) or with an unreadable level.
   * Relationship: set within relationshipScriptLowerCap..relationshipScriptCap, only while relationshipLocked and
-    relationshipDisabled are false. relationshipLevel is left as it is.
+    relationshipDisabled are false. relationshipLevel goes with it (rel_level): the game's own saves hold level 3 with a
+    score of 90 or more and level 2 with 69 to 85. It counts from 0, so its 3 is the 4 of 4 the game shows.
   * Relationship override ('relationshipForce'): for a save where the story has locked or switched the relationship off
-    (so the value above can't be set), clears relationshipLocked and relationshipDisabled, sets the value to the save's
-    own cap and relationshipLevel to the level the game gives that score (REL_LEVELS; 3 at the top, which the game shows
-    as 4 of 4). At the cap already, it only puts a wrong level right and keeps the lock. Experimental and not tested
-    on a PS5: the game may reset the relationship on load, so it's offered only as a last resort.
+    (so the value above can't be set): the value to the save's own cap and the level that goes with it.
+    relationshipLocked stays as the story left it, because an unlocked relationship drops again in play, and
+    relationshipDisabled is cleared. 95 with level 3 and the lock on shows 4 of 4 on a PS5. The level 4 the override
+    wrote until December 2026 is one no game-written save holds (the game showed it as 1 of 4): the same override puts
+    it back to 3.
   * The vest is the shop's Body Armor in any of its colours (1.57.0, VESTS: Black, Earthy Green, Brown, Brown Camo, one
     model at the same slots); the Black one (VEST) is the one every save on hand holds.
   * Vest: for a character whose six armour parts are all 0/0 and who owns the vest garment, part 1 becomes 150/150
@@ -302,6 +304,13 @@ def _relationship(t, root):
 
 def _rel_problem(r):
     return 'relationship_disabled' if r['disabled'] else 'relationship_locked' if r['locked'] else None
+
+
+def rel_maxed(r):
+    """Nothing left for the override to do: the score is at the story's cap with the level that goes with it, or the
+    story has locked it at the top level (95 or 100 with level 3)."""
+    return (not r['disabled'] and r['level'] == rel_level(r['value'], r['level'])
+            and (r['value'] >= r['cap'] or (r['locked'] and r['level'] == REL_FORCE_LEVEL)))
 
 
 def _in_outfit(t, m, vests):
@@ -699,8 +708,8 @@ def read(b):
     if root is not None:
         try:
             rel, _ = _relationship(t, root)
-            rel['problem'] = _rel_problem(rel)
-            rel['forceLevel'] = rel_level(max(rel['cap'], rel['value']), rel['level'])     # what relationshipForce sets
+            rel.update(problem=_rel_problem(rel), maxed=rel_maxed(rel), levelOff=rel['level'] > REL_FORCE_LEVEL,
+                       forceLevel=rel_level(max(rel['cap'], rel['value']), rel['level']))
         except fl.FeatureError as e:
             rel = {'problem': str(e)}
     return {'feature': FEATURE, 'characters': chars, 'relationship': rel,
@@ -856,16 +865,12 @@ def apply(b, edit):
     if edit.get('relationshipForce'):
         root = _root(t)
         rel, _ = _relationship(t, root)
-        value = max(rel['cap'], rel['value'])                # the most the save's own cap allows (100 late in the story)
-        level = rel_level(value, rel['level'])
-        # at the cap already (and not disabled): keep any story lock so the relationship does not decay (issue #640)
-        full = not rel['disabled'] and rel['value'] >= rel['cap']
-        if not (full and rel['level'] == level):
-            lock = b'true' if rel['locked'] else b'false'
-            targets = ((K_REL_LOCKED, lock, lock if full else b'false'),
-                       (K_REL_OFF, b'true' if rel['disabled'] else b'false', b'false'),
+        if not rel_maxed(rel):
+            value = max(rel['cap'], rel['value'])            # the most the save's own cap allows (100 late in the story)
+            # the story's lock isn't touched: with it on, the relationship can't drop
+            targets = ((K_REL_OFF, b'true' if rel['disabled'] else b'false', b'false'),
                        (K_REL, b'%d' % rel['value'], b'%d' % value),
-                       (K_REL_LEVEL, b'%d' % rel['level'], b'%d' % level))
+                       (K_REL_LEVEL, b'%d' % rel['level'], b'%d' % rel_level(value, rel['level'])))
             spans = []
             for k, old, new in targets:
                 ks, ke = root[k]
@@ -878,16 +883,20 @@ def apply(b, edit):
             if spans:
                 log.append({'what': 'world', 'label': 'Relationship', 'from': rel['value'], 'to': value, 'forced': True})
     elif edit.get('relationship') is not None:
-        rel, (vs, ve) = _relationship(t, _root(t))
+        root = _root(t)
+        rel, (vs, ve) = _relationship(t, root)
         if _rel_problem(rel):
             raise fl.FeatureError(_rel_problem(rel))
         v = edit['relationship']
         if not rel['lowerCap'] <= v <= rel['cap']:
             raise fl.FeatureError('out_of_range')
-        if v != rel['value']:
-            if t[vs:ve] != b'%d' % rel['value']:
+        level = rel_level(v, rel['level'])
+        if v != rel['value'] or level != rel['level']:
+            ls, le = root[K_REL_LEVEL]
+            if t[vs:ve] != b'%d' % rel['value'] or t[ls:le] != b'%d' % rel['level']:
                 raise fl.FeatureError('verify_failed')
-            t = t[:vs] + b'%d' % v + t[ve:]
+            for (a, z), new in sorted((((vs, ve), v), ((ls, le), level)), reverse=True):   # the last span first
+                t = t[:a] + b'%d' % new + t[z:]
             log.append({'what': 'world', 'label': 'Relationship', 'from': rel['value'], 'to': v})
     if t != s.text(CHAR):
         s.set_text(CHAR, t)

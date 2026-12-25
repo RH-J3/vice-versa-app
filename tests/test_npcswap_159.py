@@ -341,7 +341,7 @@ class Wiring(unittest.TestCase):
         mc = block('  function mcBlock(s, who) {', '\n  }\n')
         self.assertIn('${mcModelSwap(s, R, st)}', mc)
         self.assertIn('data-act="ns-open" data-who="${who}" data-adv="1"', mc)
-        self.assertIn('data-act="ns-open">NPC swap</button>', APP)                  # the Experimental options list
+        self.assertRegex(APP, r'data-act="ns-open"><span>[^<]+</span><small>NPC swap</small></button>')                  # the Experimental options list
         self.assertIn("{tab: 'npcswap'}]", APP)                                     # Find a feature
         self.assertIn("{tab: 'npcswap', find: 'Advanced: Player model swap'}]", APP)
         self.assertIn('<span>Open NPC swap</span>', INDEX)
@@ -382,7 +382,7 @@ class Words(unittest.TestCase):
           'More character glitches, any look piece, NPC hair and tattoos, are in Wardrobe and gear, Tools & hair.',
           'Play as another character: give Lucia or Jason the face, hair and body of Mandy, Vicki or one of the game’s other people. Nothing changes in your save until you save your edits.',
           'Experimental options are on: you can select a character.', 'Who should Jason look like?', 'Who should Lucia look like?',
-          'Put another character’s face, hair and body on Lucia or Jason, or swap the player model:',
+          'Another character’s face, hair and body, or the player model',
           'NPC swap, playing as Mandy, Vicki or another character, is one of them. It has the same switch, so you can turn it on there.',
           'In NPC swap, pick Lucia or Jason, turn on Experimental options if it asks, then click Select on a character.',
           'Leave Her clothes, in the outfit she wears ticked to wear her outfit too.',

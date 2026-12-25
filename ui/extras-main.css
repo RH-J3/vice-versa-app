@@ -177,10 +177,13 @@ body.vvs-flow .route, body.vvs-flow .sgxb-nav { display: none; }
 .vv-rs-test { margin-top: .8rem; }
 .vv-rs-test ol { margin: .4rem 0 0 1.2rem; display: grid; gap: .3rem; }
 @media (max-width: 560px) { .vv-rs-list > li { flex-direction: column; align-items: stretch; } .vv-rs-acts { justify-content: flex-start; } }
-/* My garage: Fix up every car (extras-garage.js fleet) */
+/* My garage: Every car at once (extras-garage.js fleet) */
 .vv-fleet { margin: .6rem 0 .8rem; padding: .7rem .9rem; border: 1px solid var(--sg-line-1, rgb(255 255 255 / .08)); border-radius: .7rem; background: rgb(255 255 255 / .025); }
 .vv-fleet h4 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .3rem; }
 .vv-fl span { opacity: .75; margin-left: .25rem; }
+.vv-fl:disabled { opacity: .45; }
+.vv-fleet .rx-subs { flex-wrap: wrap; margin: .6rem 0; }
+.vv-fl-all { border-color: transparent; background: var(--vv-hot, #ff5f8f); color: #221a30; font-weight: 700; }
 /* Factory parts (extras-factory.js): car chips, one-tap factory builds, part tiles, an option sheet */
 .vv-fac h4 { margin: 1rem 0 .45rem; display: flex; align-items: baseline; gap: .5rem; }
 .vv-fac-cars { flex-wrap: wrap; gap: .4rem; }
