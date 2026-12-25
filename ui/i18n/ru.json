@@ -12553,5 +12553,15 @@
 "Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.": "Срок входа Vice Versa в твою учётную запись Microsoft истёк, или Microsoft его не продлил. Вход хранится, только пока Vice Versa открыт.",
 "Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.": "Выбери «Войти через Microsoft» и снова войди в аккаунт, на котором ты играешь в GTA VI.",
 "Sign in with Microsoft": "Войти через Microsoft",
-"Cancel sign-in": "Отменить вход"
+"Cancel sign-in": "Отменить вход",
+"A Mac can’t send to Xbox": "С Mac нельзя отправить на Xbox",
+"Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.": "Microsoft не разрешает входу с Mac записывать в ваше облако Xbox. На вашем Xbox ничего не изменилось.",
+"Press Get my edited saves, and move the file to a Windows PC.": "Нажмите «Получить мои изменённые сохранения» и перенесите файл на ПК с Windows.",
+"Send it from there with Vice Versa.": "Отправьте его оттуда с помощью Vice Versa.",
+"Get my edited saves": "Получить мои изменённые сохранения",
+"Send a file from another computer": "Отправить файл с другого компьютера",
+"Use it from a Mac or phone": "Использовать с Mac или телефона",
+"Turn it on": "Включить",
+"Turn it off": "Выключить",
+"Show a code": "Показать код"
 }

@@ -12556,5 +12556,15 @@
 "Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.": "Vice Versa 对你的 Microsoft 账户的登录已过期，或者 Microsoft 没有续期。登录只在 Vice Versa 打开期间保留。",
 "Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.": "选择“使用 Microsoft 登录”，然后用玩 GTA VI 的账号重新登录。",
 "Sign in with Microsoft": "使用 Microsoft 登录",
-"Cancel sign-in": "取消登录"
+"Cancel sign-in": "取消登录",
+"A Mac can’t send to Xbox": "Mac 无法发送到 Xbox",
+"Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.": "Microsoft 不允许 Mac 上的登录写入你的 Xbox 云存档。你的 Xbox 上没有任何改动。",
+"Press Get my edited saves, and move the file to a Windows PC.": "按“获取我编辑过的存档”，然后把文件转到 Windows 电脑。",
+"Send it from there with Vice Versa.": "在那台电脑上用 Vice Versa 发送。",
+"Get my edited saves": "获取我编辑过的存档",
+"Send a file from another computer": "发送另一台电脑上的文件",
+"Use it from a Mac or phone": "用 Mac 或手机操作",
+"Turn it on": "开启",
+"Turn it off": "关闭",
+"Show a code": "显示配对码"
 }

@@ -12553,5 +12553,15 @@
 "Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.": "Vice Versa’nın Microsoft hesabınızdaki oturumunun süresi doldu veya Microsoft bunu yenilemedi. Oturum yalnızca Vice Versa açıkken saklanır.",
 "Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.": "Microsoft ile oturum aç düğmesini seçin ve GTA VI’ı oynayan hesapla yeniden oturum açın.",
 "Sign in with Microsoft": "Microsoft ile oturum aç",
-"Cancel sign-in": "Oturum açmayı iptal et"
+"Cancel sign-in": "Oturum açmayı iptal et",
+"A Mac can’t send to Xbox": "Mac, Xbox’a gönderemez",
+"Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.": "Microsoft, Mac oturumunun Xbox bulutunuza yazmasına izin vermiyor. Xbox’ınızda hiçbir şey değişmedi.",
+"Press Get my edited saves, and move the file to a Windows PC.": "“Düzenlenen kayıtlarımı al” düğmesine basın ve dosyayı bir Windows bilgisayara taşıyın.",
+"Send it from there with Vice Versa.": "Oradan Vice Versa ile gönderin.",
+"Get my edited saves": "Düzenlenen kayıtlarımı al",
+"Send a file from another computer": "Başka bir bilgisayardan dosya gönder",
+"Use it from a Mac or phone": "Mac veya telefondan kullan",
+"Turn it on": "Aç",
+"Turn it off": "Kapat",
+"Show a code": "Kod göster"
 }

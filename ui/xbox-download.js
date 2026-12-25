@@ -27,7 +27,7 @@
   // revocation check Windows couldn't make, a file that isn't the one expected
   const KEY_FETCH_CODE = c => /^xbox_keys_/.test(c||'') || c==='tls_revocation_check';
   const ACCOUNT_CODES = ['xbox_game_not_played', 'xbox_cloud_not_found', 'xbox_cloud_denied', 'xbox_game_missing'];
-  let requestPending = false, leaving = false;
+  let requestPending = false, leaving = false, mine = false;   // mine: this page had the Xbox editor open itself
   // Open a save from this computer (1.52.0, Pilliwinx): what /api/platform/inspect said of the file, folder or zip
   // (info), the save of it to use (save), the slot of this account to replace (container), and the read in progress
   let place = {};
@@ -50,9 +50,13 @@
       <div class="row">${button('stop-wait','Cancel sign-in')}</div></div>`;
   }
   // a Mac can't send: the edited saves as one file, and how Vice Versa on Windows sends it
-  const macSend = () => `<div class="callout info sgxb-macsend"><p>Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Get your edited saves as a file here, then send them with Vice Versa on a Windows PC.</p>
+  const macSend = () => `<div class="callout info sgxb-macsend"><p>Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. So a Windows PC does the sending, in one of two ways.</p>
+      <p><b>Send from this Mac’s screen:</b> on the PC, open Vice Versa and choose Use it from a Mac or phone on its first page. This Mac then opens the PC’s page in the browser, where you edit and press Send to Xbox.</p>
+      <p><b>Or move a file:</b></p>
       <ol><li>Press Get my edited saves, and move the file to the PC.</li><li>On the PC, open Vice Versa, connect to Xbox and download your saves.</li><li>At the bottom of the editor, press Send a file from another computer. Choose the file and the slot, then Send to Xbox.</li></ol>
       <p>Don’t play on the Xbox in between: the slot you choose is replaced.</p></div>`;
+  // the page of a PC's Vice Versa, open on another device (engine/extras_phone.py): what needs the PC's own files stays there
+  const AWAY = () => !['localhost','127.0.0.1','[::1]'].includes(window.location?.hostname||'localhost');
   const busy = () => requestPending || state.job?.status === 'running';
   function button(action, text, disabled=false) {
     return `<button type="button" class="btn${['next','signin','confirm','download','editor','upload','edited'].includes(action)?' primary':''}" data-xbox-action="${action}" ${disabled?'disabled':''}>${text}</button>`;
@@ -168,7 +172,7 @@
   }
   function editorSend() {
     if(msRoute())return `${macSend()}<div class="sgxb-editor-send">${button('edited','Get my edited saves',busy())}</div>`;
-    return `${uploadNotice()}<div class="sgxb-editor-send">${button('send-edits','Send to Xbox',busy())}<button type="button" class="btn" data-vvs="place" ${busy()?'disabled':''}>Send a file from another computer</button></div>`;
+    return `${uploadNotice()}<div class="sgxb-editor-send">${button('send-edits','Send to Xbox',busy())}<button type="button" class="btn" data-vvs="place" ${busy()?'disabled':''} ${AWAY()?'hidden':''}>Send a file from another computer</button></div>`;
   }
   // Open a save from this computer: someone else's save (or the player's own from another platform) into one of this
   // account's cloud slots. The engine moves it into the slot (platforms.fit_slot); Send to Xbox sends it.
@@ -262,7 +266,10 @@
     state=st;
     const c=cloud();
     revision=JSON.stringify([c,st.job?.id,st.job?.status,st.job?.stage,st.job?.stage==='xbox_lock_wait'?st.job?.wait:null,requestPending,message,understood]);
-    if(!active()&&st.xboxCloudSession&&st.job?.status!=='running'&&!leaving){
+    if(active()&&st.xboxCloudSession)mine=true;
+    // with another device on it (state.devices), a page that isn't on Xbox must not close the editor open on the other one
+    if(!active()&&st.xboxCloudSession&&st.job?.status!=='running'&&!leaving&&(mine||!st.devices)){
+      mine=false;
       leaving=true;
       bridge?.request('/api/xbox-cloud/leave',{}).finally(()=>{leaving=false;});
     }

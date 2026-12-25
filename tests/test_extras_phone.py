@@ -26,12 +26,12 @@ class Phone(unittest.TestCase):
     def test_allowed(self):
         m = mod()
         for p in ('/api/state', '/api/patch', '/extras-main.js', '/api/extras/read', '/api/xbox-cloud/download', '/api/xbox-cloud/upload',
-                  '/api/xbox-cloud/editor', '/api/xbox-cloud/signin'):
+                  '/api/xbox-cloud/editor', '/api/xbox-cloud/signin', '/api/xbox-cloud/restore', '/api/xbox-cloud/putback'):
             self.assertTrue(self.ok(m, p), p)
 
     def test_refused(self):
         m = mod()
-        for p in ('/api/local-library', '/api/local-delete', '/api/xbox-cloud/app', '/api/xbox-cloud/putback', '/api/xbox-cloud/restore',
+        for p in ('/api/local-library', '/api/local-delete', '/api/xbox-cloud/app', '/api/xbox-cloud/place',
                   '/api/xbox-cloud/folder', '/api/xbox/status', '/api/update/install', '/api/quit', '/api/extras/phone', '/api/recover-slot'):
             self.assertFalse(self.ok(m, p), p)
         self.assertFalse(self.ok(m, '/api/outfit-art/x', 'POST'))

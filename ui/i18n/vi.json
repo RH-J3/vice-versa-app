@@ -12553,5 +12553,15 @@
 "Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.": "Phiên đăng nhập của Vice Versa vào tài khoản Microsoft của bạn đã hết hạn, hoặc Microsoft không gia hạn. Phiên này chỉ được giữ khi Vice Versa đang mở.",
 "Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.": "Hãy chọn Đăng nhập bằng Microsoft và đăng nhập lại bằng tài khoản chơi GTA VI.",
 "Sign in with Microsoft": "Đăng nhập bằng Microsoft",
-"Cancel sign-in": "Hủy đăng nhập"
+"Cancel sign-in": "Hủy đăng nhập",
+"A Mac can’t send to Xbox": "Máy Mac không thể gửi đến Xbox",
+"Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.": "Microsoft không cho phép đăng nhập trên Mac ghi vào đám mây Xbox của bạn. Không có gì trên Xbox của bạn thay đổi.",
+"Press Get my edited saves, and move the file to a Windows PC.": "Nhấn “Lấy các bản lưu đã chỉnh sửa” rồi chuyển tệp sang máy tính Windows.",
+"Send it from there with Vice Versa.": "Gửi tệp từ đó bằng Vice Versa.",
+"Get my edited saves": "Lấy các bản lưu đã chỉnh sửa",
+"Send a file from another computer": "Gửi tệp từ máy tính khác",
+"Use it from a Mac or phone": "Dùng từ máy Mac hoặc điện thoại",
+"Turn it on": "Bật",
+"Turn it off": "Tắt",
+"Show a code": "Hiện mã"
 }

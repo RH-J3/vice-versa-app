@@ -121,6 +121,55 @@
     let n = 0; const t = setInterval(() => { if (pick() || ++n > 20) clearInterval(t); }, 300);
   }
 
+  // ---------------------------------------------------------------- use it from a Mac or phone (engine/extras_phone_boot.py)
+  // The PC does the work, with its Xbox app's sign-in; another device on the home network shows the page. Off until it is
+  // turned on here, and each device types a code once.
+  const AWAY = () => !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const D = {open: false, st: null, busy: '', msg: null, code: '', until: 0};
+  const DEV_ERR = {busy: 'Something is still running. Wait until it is done, then try again.', phone_no_network: 'This PC isn’t on a home network right now. Connect it to your Wi-Fi or router first.',
+    phone_outside: 'This was turned on by the way this copy was started, so it can’t be changed here.'};
+  const devLoad = async () => { try { D.st = await H().api('/api/extras/phone'); } catch { D.st = null; } H().redraw(); };
+  async function devDo(label, fn) {
+    if (D.busy) return;
+    D.busy = label; D.msg = null; H().redraw();
+    try { await fn(); } catch (e) { D.msg = {bad: true, text: DEV_ERR[e.code] || e.message || 'Something went wrong.'}; }
+    D.busy = ''; H().redraw();
+  }
+  const devSet = on => devDo(on ? 'Turning it on. Vice Versa starts again…' : 'Turning it off. Vice Versa starts again…', async () => {
+    const out = await H().api('/api/extras/phone', {on});
+    for (let i = 0; i < 90; i++) {                      // the page opens again once the new start answers (403: it wants its key)
+      await new Promise(r => setTimeout(r, 1000));
+      const r = await fetch('/api/extras/phone', {cache: 'no-store'}).catch(() => null);
+      if (r && (r.status === 403 || (r.ok && (await r.json()).on === on))) { try { sessionStorage.setItem('vice-versa-devices', '1'); } catch { /* private window */ } location.replace(out.open); return new Promise(() => {}); }
+    }
+    throw new Error('Vice Versa didn’t start again. Close it and open it by hand.');
+  });
+  const devPair = () => devDo('Making a code…', async () => { const r = await H().api('/api/extras/phone', {pair: true}); D.code = r.code; D.until = Date.now() + r.seconds * 1000; });
+  const devWall = () => devDo('Windows asks for permission now…', async () => {
+    const r = await H().api('/api/extras/phone', {firewall: true});
+    D.msg = r.result === 'added' ? {text: 'Windows lets your devices in now.'} : {bad: true, text: r.result === 'cancelled' ? 'Windows’ question was answered with No, so nothing changed.' : 'Windows didn’t take the change. In Windows Security, open Firewall, then Allow an app, and tick Private for Vice Versa.'};
+  });
+  function devices() {
+    const h = H(), esc = h.esc, st = D.st;
+    if (AWAY() || !D.open || !st?.can) return '';
+    const msg = (D.busy ? `<p class="vvs-busy" role="status">${h.ic('spinner')}<span>${esc(D.busy)}</span></p>` : '')
+      + (D.msg ? `<div class="callout ${D.msg.bad ? 'danger' : 'info'} vvs-msg" role="status"><p>${esc(D.msg.text)}</p></div>` : '');
+    const live = D.code && D.until > Date.now();
+    const off = !!D.busy;
+    const body = !st.on
+      ? `<p>This PC does the work and stays signed in to Xbox. Your Mac or phone shows the page: edit there and press Send to Xbox there. Only devices on your home network that typed a code can use it.</p>
+        ${st.saved ? '<div class="callout danger"><p>It is turned on, but this PC had no home network when Vice Versa started. Connect it, then start Vice Versa again.</p></div>' : ''}
+        <p class="note">Vice Versa starts again, so send or save your edits first.</p>
+        <div class="row">${btn('dev-on', 'Turn it on', true, off)}</div>`
+      : `<ol><li>On the Mac or phone, open this address in the browser: <b class="vvs-addr" data-no-i18n>http://${esc(st.host)}:${esc(st.port)}/pair</b></li>
+          <li>${live ? `Type this code there: <b class="vvs-code-text" data-no-i18n>${esc(D.code.slice(0, 4))} ${esc(D.code.slice(4))}</b>` : 'Press Show a code here, and type it there.'}</li></ol>
+        <p class="note">${live ? 'The code works for one device, for 10 minutes. ' : ''}Keep this PC awake and Vice Versa open while you use it. The device stays paired until you turn this off.</p>
+        <div class="row">${btn('dev-pair', live ? 'Show a new code' : 'Show a code', !live, off)}${st.windows ? btn('dev-wall', 'The address doesn’t open? Let it through Windows’ firewall', false, off) : ''}${st.ours ? btn('dev-off', 'Turn it off', false, off) : ''}</div>`;
+    return `<section class="vvs-row vvs-devices" aria-labelledby="vvs-dev-h"><div class="vvs-t"><h2 id="vvs-dev-h">Use it from a Mac or phone${st.on ? ': on' : ''}</h2>${msg}${body}</div></section>`;
+  }
+  const devLink = () => AWAY() || !D.st?.can ? '' : ` · <button type="button" class="link" data-vvs="devices" aria-expanded="${D.open}">Use it from a Mac or phone</button>`;
+  const awayNote = () => AWAY() ? '<div class="callout info vvs-msg"><p>This is the Vice Versa on your PC. It signs in, downloads and sends there, so keep the PC awake and Vice Versa open on it.</p></div>' : '';
+
   function row(n, state, title, body, action) {
     const mark = state === 'done' ? H().ic('check') : `<span>${n}</span>`;
     return `<li class="vvs-row is-${state}"><span class="vvs-n" aria-hidden="true">${mark}</span><div class="vvs-t"><h2>${title}</h2>${body}</div><div class="vvs-a">${action || ''}</div></li>`;
@@ -160,12 +209,17 @@
     const b3 = got ? `<p>Pick a save and change what you want. When you’re done, ${MS() ? 'Get my edited saves' : 'Send to Xbox'} is at the bottom of the editor.</p>`
       : '<p>Opens right after the download.</p>';
     const a3 = (x.editorActive ? btn('back', 'Back to the editor', true, busy) : btn('open', 'Open the editor', got, !got || busy))
-      + (got && !MS() ? btn('place', 'Send a file from another computer', false, busy) : '');
+      + (got && !MS() && !AWAY() ? btn('place', 'Send a file from another computer', false, busy) : '');
     return `<ol class="vvs-rows">${row(1, s1, 'Connect', b1, a1)}${row(2, s2, 'Download my saves', b2, a2)}${row(3, s3, 'Open the editor', b3, a3)}</ol>
       ${got && newest ? `<p class="vvs-tip">Tip: always edit a manual save (${esc(newest.slot && slotNo(newest) ? 'Manual save ' + slotNo(newest) : 'not the Autosave')}), never the Autosave. The game writes over the Autosave.</p>` : ''}`;
   }
 
   function render(main, st) {
+    if (!D.asked && !AWAY()) {                          // once: whether this computer can do it, and open again after the switch
+      D.asked = true;
+      try { D.open = sessionStorage.getItem('vice-versa-devices') === '1'; sessionStorage.removeItem('vice-versa-devices'); } catch { /* private window */ }
+      devLoad();
+    }
     const h = H(), esc = h.esc, ic = h.ic, p = PC().getPlatform();
     document.body.classList.add('vvs-on');
     const code = R.busy && R.code ? `<div class="callout info vvs-code" role="status"><p>On your phone or this computer, open <a href="https://www.microsoft.com/link" target="_blank" rel="noopener noreferrer">microsoft.com/link</a>, sign in with the Microsoft account that plays GTA VI, and type this code:</p>
@@ -175,14 +229,14 @@
     const msg = R.msg ? `<div class="callout danger vvs-msg" role="alert"><p>${esc(R.msg.text)}</p>${R.msg.detail ? `<details><summary>Details</summary><p data-no-i18n>${esc(R.msg.detail)}</p></details>` : ''}</div>` : '';
     const html = p === 'xbox'
       ? `<section class="vvs"><div class="vvs-head"><h1>Get your saves</h1><span class="risk caution">${h.sign('caution')}${XBOX_TAG()}</span></div>
-          ${status}${msg}${xboxRows()}
-          <p class="vvs-alt"><button type="button" class="link" data-vvs="ps5">Use a PS5 instead</button> · <button type="button" class="link" data-vvs="file">Open a save file on this computer</button> · <button type="button" class="link" data-vvs="classic">Use the step-by-step pages</button></p></section>`
+          ${awayNote()}${status}${msg}${xboxRows()}${devices()}
+          <p class="vvs-alt"><button type="button" class="link" data-vvs="ps5">Use a PS5 instead</button> · ${AWAY() ? '' : '<button type="button" class="link" data-vvs="file">Open a save file on this computer</button> · '}<button type="button" class="link" data-vvs="classic">Use the step-by-step pages</button>${devLink()}</p></section>`
       : `<section class="vvs"><div class="vvs-head"><h1>Get your saves</h1></div><p class="vvs-lead">Which console do you play on?</p>
           <div class="vvs-pick">
             <button type="button" class="vvs-tile" data-vvs="xbox">${ic('pc')}<b>Xbox Series X|S</b><span>Connect, download, edit. Three steps on this page.</span><span class="risk caution">${h.sign('caution')}${XBOX_TAG()}</span></button>
             <button type="button" class="vvs-tile" data-vvs="ps5">${ic('console')}<b>PS5</b><span>Pair with your PS5 over your home network.</span></button>
           </div>
-          <p class="vvs-alt"><button type="button" class="link" data-vvs="file">Open a save file on this computer</button></p></section>`;
+          ${devices()}<p class="vvs-alt">${AWAY() ? '' : `<button type="button" class="link" data-vvs="file">Open a save file on this computer</button>${devLink()}`}</p></section>`;
     if (main.dataset.vvs !== html || !main.querySelector('.vvs')) { main.dataset.vvs = html; main.innerHTML = html; }
   }
 
@@ -200,6 +254,11 @@
     else if (k === 'classic') { putC('1'); document.body.classList.remove('vvs-on'); H().redraw(); }
     else if (k === 'connect') connect();
     else if (k === 'place') toPlace();
+    else if (k === 'devices') { D.open = !D.open; D.msg = null; devLoad(); }
+    else if (k === 'dev-on') devSet(true);
+    else if (k === 'dev-off') devSet(false);
+    else if (k === 'dev-pair') devPair();
+    else if (k === 'dev-wall') devWall();
     else if (k === 'cancel-signin') H().api('/api/cancel', {}).catch(() => {});
     else if (k === 'confirm') confirm();
     else if (k === 'download') download();

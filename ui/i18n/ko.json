@@ -12553,5 +12553,15 @@
 "Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.": "Vice Versa의 Microsoft 계정 로그인이 만료되었거나 Microsoft가 갱신하지 않았어요. 로그인은 Vice Versa가 열려 있는 동안에만 유지돼요.",
 "Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.": "‘Microsoft로 로그인’을 선택하고 GTA VI를 플레이하는 계정으로 다시 로그인하세요.",
 "Sign in with Microsoft": "Microsoft로 로그인",
-"Cancel sign-in": "로그인 취소"
+"Cancel sign-in": "로그인 취소",
+"A Mac can’t send to Xbox": "Mac에서는 Xbox로 보낼 수 없습니다",
+"Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.": "Microsoft는 Mac 로그인으로 Xbox 클라우드에 쓰는 것을 허용하지 않습니다. Xbox에서 바뀐 것은 없습니다.",
+"Press Get my edited saves, and move the file to a Windows PC.": "‘편집한 저장 파일 받기’를 누르고 파일을 Windows PC로 옮기세요.",
+"Send it from there with Vice Versa.": "그 PC의 Vice Versa에서 보내세요.",
+"Get my edited saves": "편집한 저장 파일 받기",
+"Send a file from another computer": "다른 컴퓨터의 파일 보내기",
+"Use it from a Mac or phone": "Mac이나 휴대폰에서 사용",
+"Turn it on": "켜기",
+"Turn it off": "끄기",
+"Show a code": "코드 표시"
 }

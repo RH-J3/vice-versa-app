@@ -62,7 +62,9 @@ jobs:
           curl -sf http://127.0.0.1:7283/ | grep -q '<title>Vice Versa'
           kill %1 || true
       - name: Live updates (Linux build)
-        run: python3 extras-tools/live_try.py "$PWD/build_out/dist/SaveGarage/SaveGarage"
+        run: |
+          python3 extras-tools/live_try.py "$PWD/build_out/dist/SaveGarage/SaveGarage"
+          python3 extras-tools/pair_try.py "$PWD/build_out/dist/SaveGarage/SaveGarage"
       - name: Keep the packages
         uses: actions/upload-artifact@v4
         with:
@@ -132,7 +134,7 @@ jobs:
             --add-data "%ROOT%\NOTICE;." --add-data "%ROOT%\LICENSE;." --add-data "%ROOT%\CREDITS.md;." --add-data "%ROOT%\README.md;." ^
             --hidden-import app --hidden-import money --hidden-import garlic --hidden-import savedit --hidden-import statnames ^
             --hidden-import extras_layer --hidden-import extras_cooldowns --hidden-import extras_temper --hidden-import extras_vault --hidden-import extras_scout ^
-            --hidden-import extras_gameslots --hidden-import extras_phone --hidden-import extras_clock --hidden-import extras_compare --hidden-import extras_spec --hidden-import extras_tough ^
+            --hidden-import extras_gameslots --hidden-import extras_phone --hidden-import extras_phone_boot --hidden-import extras_clock --hidden-import extras_compare --hidden-import extras_spec --hidden-import extras_tough ^
             --hidden-import extras_encnames --hidden-import extras_main --hidden-import extras_missables --hidden-import extras_models --hidden-import extras_more --hidden-import extras_native --hidden-import extras_restore --hidden-import extras_snorkels --hidden-import extras_standouts --hidden-import extras_stream ^
             --hidden-import keepawake --hidden-import givetools --hidden-import missions --hidden-import missionbios --hidden-import missionbios_gtabase --hidden-import privports --hidden-import vodka --hidden-import eyecolour --hidden-import npcwear --hidden-import safehouse --hidden-import assetcache --hidden-import charlookscachex --hidden-import fursuit --hidden-import fursuitdata --hidden-import npcwearcache --hidden-import npcweardata --hidden-import tattoonames_extra ^
             --hidden-import sqlite3 --hidden-import ipaddress --hidden-import select --hidden-import uuid --hidden-import hashlib ^
@@ -167,6 +169,9 @@ jobs:
         run: |
           Expand-Archive (Get-Item build_out\release\*-windows-x64.zip) build_out\zip
           python extras-tools/live_try.py cmd /c "$PWD\build_out\zip\ViceVersa\Start Vice Versa.bat"
+      - name: Another device on the home network
+        shell: pwsh
+        run: python extras-tools/pair_try.py "$PWD\build_out\dist\ViceVersa\ViceVersa.exe"
       - name: Zip it
         shell: pwsh
         run: |

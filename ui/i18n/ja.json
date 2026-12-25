@@ -12553,5 +12553,15 @@
 "Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.": "Vice VersaのMicrosoftアカウントへのサインインの期限が切れたか、Microsoftが更新しませんでした。サインインはVice Versaを開いている間だけ保持されます。",
 "Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.": "「Microsoftでサインイン」を選び、GTA VIをプレイしているアカウントでもう一度サインインしてください。",
 "Sign in with Microsoft": "Microsoftでサインイン",
-"Cancel sign-in": "サインインをキャンセル"
+"Cancel sign-in": "サインインをキャンセル",
+"A Mac can’t send to Xbox": "MacからXboxへは送信できません",
+"Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.": "Microsoftは、Macでのサインインによる Xboxクラウドへの書き込みを許可していません。Xboxのデータは何も変わっていません。",
+"Press Get my edited saves, and move the file to a Windows PC.": "「編集したセーブを取り出す」を押して、ファイルをWindows PCに移してください。",
+"Send it from there with Vice Versa.": "そのPCのVice Versaから送信してください。",
+"Get my edited saves": "編集したセーブを取り出す",
+"Send a file from another computer": "別のコンピューターのファイルを送信",
+"Use it from a Mac or phone": "Macやスマホから使う",
+"Turn it on": "オンにする",
+"Turn it off": "オフにする",
+"Show a code": "コードを表示"
 }

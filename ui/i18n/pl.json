@@ -12553,5 +12553,15 @@
 "Vice Versa’s sign-in to your Microsoft account ran out, or Microsoft didn’t renew it. It is kept only while Vice Versa is open.": "Logowanie Vice Versa do twojego konta Microsoft wygasło albo Microsoft go nie odnowił. Jest przechowywane tylko, dopóki Vice Versa działa.",
 "Choose Sign in with Microsoft and sign in again with the account that plays GTA VI.": "Wybierz „Zaloguj się przez Microsoft” i zaloguj się ponownie na konto, na którym grasz w GTA VI.",
 "Sign in with Microsoft": "Zaloguj się przez Microsoft",
-"Cancel sign-in": "Anuluj logowanie"
+"Cancel sign-in": "Anuluj logowanie",
+"A Mac can’t send to Xbox": "Mac nie może wysyłać na Xboxa",
+"Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.": "Microsoft nie pozwala, by logowanie na Macu zapisywało w Twojej chmurze Xbox. Na Twoim Xboxie nic się nie zmieniło.",
+"Press Get my edited saves, and move the file to a Windows PC.": "Naciśnij „Pobierz moje edytowane zapisy” i przenieś plik na komputer z Windows.",
+"Send it from there with Vice Versa.": "Wyślij go stamtąd za pomocą Vice Versa.",
+"Get my edited saves": "Pobierz moje edytowane zapisy",
+"Send a file from another computer": "Wyślij plik z innego komputera",
+"Use it from a Mac or phone": "Używaj z Maca lub telefonu",
+"Turn it on": "Włącz",
+"Turn it off": "Wyłącz",
+"Show a code": "Pokaż kod"
 }
