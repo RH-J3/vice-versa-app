@@ -44,9 +44,11 @@
       if (o.visible && !o.isMesh && (o.isLine || o.isPoints || o.isSprite)) { off.push(o); o.visible = false; }
       else if (o.visible && o.isMesh && (o.isLineSegments2 || o.material?.isLineMaterial || o.geometry?.isInstancedBufferGeometry)) { off.push(o); o.visible = false; }
     });
+    let back = null;
     try {
+      back = await (await import('./studio-pictures.js')).lend(viewer.renderer, viewer.root);
       return await new GLTFExporter().parseAsync(viewer.root, {binary: true, onlyVisible: true, maxTextureSize: 2048});
-    } finally { for (const o of off) o.visible = true; }
+    } finally { back?.(); for (const o of off) o.visible = true; }
   }
 
   // The showroom takes the model straight from this page's 3D view (ui/studio-direct.js): nothing is written first, so
