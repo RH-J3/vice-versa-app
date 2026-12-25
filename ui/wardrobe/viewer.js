@@ -385,13 +385,14 @@ export function create(ctx = {}) {
   }
   // ---- the still picture (viewer-still.js): once nothing has moved for a moment, the view is drawn again PASSES
   // times, jittered and averaged (smooth edges, soft shadows, soft hair, ambient occlusion), then stops (0 frames a
-  // second). Not on Simple (a software driver) unless the 'still' preference asks for it
+  // second). Not with a software driver unless the 'still' preference asks for it. EXTRAS: Simple on a real graphics card
+  // has it too: nothing else smooths its edges, and short hair is a scatter of dots before
   const still = {obj: null, go: false, since: 0};
   function stillWanted() {
     if (!view?.renderer || !base) return false;
     const pref = ctx.prefs?.get?.('still', null);
     if (pref === false) return false;
-    return pref === true || (view.quality !== 'simple' && !view.software);
+    return pref === true || !view.software;
   }
   function stillPasses() { return phone() ? 12 : M.Sl.PASSES[view.quality === 'hd' ? 'hd' : 'web']; }
   function stillDraw(r, sc, c) {
@@ -495,6 +496,7 @@ export function create(ctx = {}) {
   }
   // ---- the idle animation (viewer-idle.js)
   function idleWanted() {
+    if (!live && view?.quality === 'simple') return false;       // EXTRAS: Simple stands still, for the smooth picture (stillWanted)
     return idle.on && !calm() && !armsOut && !paused && idle.holds === 0 && !lk && !!base && !!view?.base && !store?.get?.().ui?.photo;
   }
   function idleFps() {
@@ -847,6 +849,7 @@ export function create(ctx = {}) {
     });
     L.patchTree(THREE, c, U, {base: isBase, shared: live ? {...hairShared, ...live.lamps.U} : hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE)),
       paint: live && ((o, m) => live.paint(o, m, U, {base: isBase, item, whole}))});
+    if (isBase && !live) L.tintIris(THREE, c, C?.hue);
     if (isBase && !C?.npc) M.Tt.ink(THREE, c, bodyLayer, who, inked, {small: smallInk()});
     // the clothes' masks are drawn for the player's own body: on another upper body they'd cut the skin beside the clothes
     if (isBase) c.traverse(o => { if (o.isMesh && M.N.OTHER_BODY.test(o.name)) o.userData.sgNoMask = true; });

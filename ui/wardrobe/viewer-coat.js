@@ -66,13 +66,6 @@ uniform float sgFade; uniform float sgFadeSide; uniform vec3 sgRim; uniform floa
 uniform sampler2D sgTile; uniform vec4 sgWeave; uniform vec4 sgFeel; uniform vec3 sgLow;
 varying vec2 vSgUv; varying vec3 vSgAt; varying float vSgPush; vec3 sgFlatN; vec3 sgDots = vec3( 0.5 ); float sgHard = 0.0;
 float sgHash( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
-float sgNoise( vec3 p ) {
-  vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
-  vec4 a = vec4( 0.0, 1.0, 0.0, 1.0 ) + dot( i, vec3( 1.0, 57.0, 113.0 ) ), h = a + vec4( 0.0, 0.0, 57.0, 57.0 );
-  h.xy = a.xy; vec4 u = fract( sin( h ) * 43758.5453 ), v = fract( sin( h + 113.0 ) * 43758.5453 );
-  vec2 x = mix( mix( u.xz, u.yw, f.x ), mix( v.xz, v.yw, f.x ), f.z );
-  return mix( x.x, x.y, f.y );
-}
 // bumps along the picture's own directions, whatever the mesh knows of them
 vec3 sgBump( vec3 N, vec3 p, vec2 uv, vec2 s ) {
   vec3 q0 = dFdx( p ), q1 = dFdy( p ); vec2 s0 = dFdx( uv ), s1 = dFdy( uv );
@@ -80,9 +73,6 @@ vec3 sgBump( vec3 N, vec3 p, vec2 uv, vec2 s ) {
   float d = max( dot( T, T ), dot( B, B ) ), k = d > 0.0 ? inversesqrt( d ) : 0.0;
   return normalize( N + T * k * s.x + B * k * s.y );
 }
-#ifdef SG_SCALP
-uniform vec3 sgScalpCol; varying float vSgScalp; uniform float sgBrow; varying float vSgBrow; uniform float sgEven; uniform float sgCrop; uniform vec2 sgFore; float sgHair = 0.0;
-#endif
 #ifdef SG_SKIN
 uniform vec3 sgScatter; uniform vec3 sgWrap; uniform vec4 sgBody; varying vec2 vSgSeam;
 #endif
@@ -142,38 +132,6 @@ const EYE_SPARK = `
   reflectedLight.directSpecular += sgKeyed * sgTear * 0.012;
 }`;
 
-const SCALP_COLOUR = `
-  sgHair = vSgScalp; float sgMost = 1.0;
-  #ifdef USE_MAP
-  { vec3 sgB = texture2D( map, vMapUv, 3.0 ).rgb, sgW = texture2D( map, vMapUv, 6.2 ).rgb; float sgD = saturate( dot( sgW - sgB, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( 0.02, dot( sgW, vec3( 0.2126, 0.7152, 0.0722 ) ) ) - 0.03 ); sgB *= 1.0 - 0.9 * saturate( sgD * 3.0 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * mix( sgB, sampledDiffuseColor.rgb, 0.3 ), sgBrow * smoothstep( 0.05, 0.3, vSgBrow ) ); }
-  if ( sgEven > 0.0 ) {
-    // the skin of many a face has its own hair painted on it, partings and all: how much darker than the forehead it is here
-    float sgTop = log2( float( textureSize( map, 0 ).x ) ); const vec3 sgY = vec3( 0.2126, 0.7152, 0.0722 );
-    vec3 sgClear = textureLod( map, sgFore, max( 0.0, sgTop - 5.0 ) ).rgb, sgSoft = textureLod( map, vMapUv, max( 0.0, sgTop - 5.5 ) ).rgb, sgHigh = textureLod( map, vec2( 0.5, 0.176 ), max( 0.0, sgTop - 5.0 ) ).rgb; float sgLit = max( 0.004, dot( sgClear, sgY ) );
-    // (many a forehead is darker right under the hair: the scalp goes on from there, unless that is hair already)
-    sgMost = 0.75 * max( 0.3 * sgLit, dot( sgHigh, sgY ) ); float sgPaint = min( sgLit, dot( sgHigh, sgY ) );
-    sgClear = mix( sgClear, sgHigh, smoothstep( 0.62, 0.74, dot( sgHigh, sgY ) / sgLit ) ); sgLit = max( 0.004, dot( sgClear, sgY ) );
-    float sgNear = smoothstep( 0.02, 0.07, vSgScalp ) * smoothstep( 0.2, 0.0, vSgBrow ), sgDark = dot( textureLod( map, vMapUv, max( 0.0, sgTop - 7.0 ) ).rgb, sgY ) / sgLit;
-    // round a cropped cut it is of the cut's colour. Between the first hairs of a longer one the skin still shows
-    float sgFull = saturate( ( vSgScalp - 0.08 ) / 0.92 ), sgOwn = step( sgEven, 1.5 );
-    sgHair = max( mix( smoothstep( 0.4, 1.0, sgFull ), sgFull, sgCrop ), 0.92 * sgOwn * sgCrop * sgNear * smoothstep( 0.8, 0.45, sgDark ) );
-    // painted for somebody else's haircut: it goes, all of it inside the hairline, and what is dark just outside
-    if ( sgEven > 1.5 ) {
-      // (is there any? The darkest of seven places a haircut covers tells: 0.75 of the forehead at most with paint, 0.8 at least without)
-      const vec2 SG_SPOTS[ 7 ] = vec2[ 7 ]( vec2( 0.5, 0.03 ), vec2( 0.5, 0.09 ), vec2( 0.5, 0.125 ), vec2( 0.27, 0.2 ), vec2( 0.73, 0.2 ), vec2( 0.06, 0.35 ), vec2( 0.94, 0.35 ) );
-      float sgLeast = 9.0; for ( int i = 0; i < 7; i ++ ) sgLeast = min( sgLeast, dot( textureLod( map, SG_SPOTS[ i ], max( 0.0, sgTop - 5.0 ) ).rgb, sgY ) );
-      sgPaint = smoothstep( 0.84, 0.76, sgLeast / max( 0.004, sgPaint ) );
-      float sgIn = smoothstep( 0.045, 0.075, vSgScalp ) * smoothstep( 0.05, 0.16, abs( sgDark - 1.0 ) ), sgRim = smoothstep( 0.004, 0.035, vSgScalp ) * smoothstep( 0.2, 0.0, vSgBrow ) * smoothstep( 0.98, 0.85, dot( sampledDiffuseColor.rgb, sgY ) / sgLit );
-      diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * sgClear, sgPaint * max( sgIn, sgRim ) ); sgSoft = mix( sgSoft, sgClear, sgPaint );
-    }
-    diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * sgSoft, smoothstep( 0.02, 0.2, sgHair ) );
-  }
-  #endif
-  // (between short hairs on their own heads skin is as grey as a shaved chin)
-  if ( sgEven < 0.5 && sgCrop < 0.5 ) diffuseColor.rgb = mix( diffuseColor.rgb, dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 1.1, 0.98, 0.86 ), 0.75 * min( 1.0, sgHair * 2.2 ) );
-  // (a crop is short hairs, near and far. Under longer hair the skin only gets darker: grey or fair roots made dark skin glow)
-  vec3 sgRoots = sgScalpCol * mix( min( 1.0, min( sgMost, 0.6 * dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) / max( 0.001, dot( sgScalpCol, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ), 0.5 + 0.55 * sgNoise( vSgAt * 1500.0 ) + 0.45 * sgNoise( vSgAt * 620.0 + 5.0 ), sgCrop );
-  diffuseColor.rgb = mix( diffuseColor.rgb, sgRoots, sgHair * mix( 0.86, 0.97, sgCrop ) );`;
 // the colour of a surface, before any light. sgWeave: how often the tile repeats, its bumps, its light and dark, how worn;
 // sgFeel: fibres at the edge, how matt, how much shine is left, the darkest a colour's weakest part may be
 const SKIN_COLOUR = `
@@ -498,8 +456,8 @@ export function createCoat(THREE, {lamps, tick, look, cloth, tiles, skinWrap, ga
       if (lips) Object.assign(sh.uniforms, {sgLip: {value: lips.line}, sgLipEnd: {value: new THREE.Vector3(lips.end, eyes0.z - 0.02, lips.line[15])}});
       // light a shadow lets through: none but in skin, a few millimetres of it, red the furthest
       const thru = skin ? 'max( vec3( v.x ), 0.36 * exp( - v.y * vec3( 300.0, 620.0, 900.0 ) ) )' : 'vec3( v.x )';
-      put('#include <lights_physical_pars_fragment>', `${HEAD}#define SG_THRU( v ) ( ${thru} )\n${lamps.PARS}\n${light}`);
-      if (skin) put('#include <map_fragment>', `#include <map_fragment>\n${SKIN_COLOUR}${scalp ? SCALP_COLOUR : ''}`);
+      put('#include <lights_physical_pars_fragment>', `${look.NOISE}${scalp ? look.SCALP_HEAD : ''}${HEAD}#define SG_THRU( v ) ( ${thru} )\n${lamps.PARS}\n${light}`);
+      if (skin) put('#include <map_fragment>', `#include <map_fragment>\n${SKIN_COLOUR}${scalp ? look.SCALP_COLOUR : ''}`);
       else if (eye) put('#include <map_fragment>', EYE_COLOUR);
       else if (f) put('#include <color_fragment>', `#include <color_fragment>\n${CLOTH_COLOUR}`);
       // how matt: a garment without a picture of it takes its fabric's

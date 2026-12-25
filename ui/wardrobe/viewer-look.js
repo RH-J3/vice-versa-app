@@ -50,7 +50,52 @@ uniform float sgInset; uniform float sgInsetAll; attribute float sginset;
 // the scalp under strand hair (scalpShade): how much of each skin vertex is hair roots, 0 to 1
 // sgbrow: how near a skin vertex is to the brows. A head whose brows are painted as separate dots (sgBrow 1) reads
 // them softened there, as brow hair looks from any distance
-const SCALP_VERT = 'attribute float sgscalp; varying float vSgScalp; attribute float sgbrow; varying float vSgBrow;\n';
+const SCALP_VERT = 'attribute float sgscalp; varying float vSgScalp; attribute float sgbrow; varying float vSgBrow; varying vec3 vSgAt;\n';
+export const NOISE = `
+float sgNoise( vec3 p ) {
+  vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+  vec4 a = vec4( 0.0, 1.0, 0.0, 1.0 ) + dot( i, vec3( 1.0, 57.0, 113.0 ) ), h = a + vec4( 0.0, 0.0, 57.0, 57.0 );
+  h.xy = a.xy; vec4 u = fract( sin( h ) * 43758.5453 ), v = fract( sin( h + 113.0 ) * 43758.5453 );
+  vec2 x = mix( mix( u.xz, u.yw, f.x ), mix( v.xz, v.yw, f.x ), f.z );
+  return mix( x.x, x.y, f.y );
+}
+`;
+export const SCALP_HEAD = `
+uniform vec3 sgScalpCol; varying float vSgScalp; uniform float sgBrow; varying float vSgBrow; uniform float sgEven; uniform float sgCrop; uniform vec2 sgFore; float sgHair = 0.0;
+`;
+// the colour of the skin there, in either light (viewer-coat.js has it from here)
+export const SCALP_COLOUR = `
+  sgHair = vSgScalp; float sgMost = 1.0;
+  #ifdef USE_MAP
+  { vec3 sgB = texture2D( map, vMapUv, 3.0 ).rgb, sgW = texture2D( map, vMapUv, 6.2 ).rgb; float sgD = saturate( dot( sgW - sgB, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( 0.02, dot( sgW, vec3( 0.2126, 0.7152, 0.0722 ) ) ) - 0.03 ); sgB *= 1.0 - 0.9 * saturate( sgD * 3.0 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * mix( sgB, sampledDiffuseColor.rgb, 0.3 ), sgBrow * smoothstep( 0.05, 0.3, vSgBrow ) ); }
+  if ( sgEven > 0.0 ) {
+    // the skin of many a face has its own hair painted on it, partings and all: how much darker than the forehead it is here
+    float sgTop = log2( float( textureSize( map, 0 ).x ) ); const vec3 sgY = vec3( 0.2126, 0.7152, 0.0722 );
+    vec3 sgClear = textureLod( map, sgFore, max( 0.0, sgTop - 5.0 ) ).rgb, sgSoft = textureLod( map, vMapUv, max( 0.0, sgTop - 5.5 ) ).rgb, sgHigh = textureLod( map, vec2( 0.5, 0.176 ), max( 0.0, sgTop - 5.0 ) ).rgb; float sgLit = max( 0.004, dot( sgClear, sgY ) );
+    // (many a forehead is darker right under the hair: the scalp goes on from there, unless that is hair already)
+    sgMost = 0.75 * max( 0.3 * sgLit, dot( sgHigh, sgY ) ); float sgPaint = min( sgLit, dot( sgHigh, sgY ) );
+    sgClear = mix( sgClear, sgHigh, smoothstep( 0.62, 0.74, dot( sgHigh, sgY ) / sgLit ) ); sgLit = max( 0.004, dot( sgClear, sgY ) );
+    float sgNear = smoothstep( 0.02, 0.07, vSgScalp ) * smoothstep( 0.2, 0.0, vSgBrow ), sgDark = dot( textureLod( map, vMapUv, max( 0.0, sgTop - 7.0 ) ).rgb, sgY ) / sgLit;
+    // round a cropped cut it is of the cut's colour. Between the first hairs of a longer one the skin still shows
+    float sgFull = saturate( ( vSgScalp - 0.08 ) / 0.92 ), sgOwn = step( sgEven, 1.5 );
+    sgHair = max( mix( smoothstep( 0.4, 1.0, sgFull ), sgFull, sgCrop ), 0.92 * sgOwn * sgCrop * sgNear * smoothstep( 0.8, 0.45, sgDark ) );
+    // painted for somebody else's haircut: it goes, all of it inside the hairline, and what is dark just outside
+    if ( sgEven > 1.5 ) {
+      // (is there any? The darkest of seven places a haircut covers tells: 0.75 of the forehead at most with paint, 0.8 at least without)
+      const vec2 SG_SPOTS[ 7 ] = vec2[ 7 ]( vec2( 0.5, 0.03 ), vec2( 0.5, 0.09 ), vec2( 0.5, 0.125 ), vec2( 0.27, 0.2 ), vec2( 0.73, 0.2 ), vec2( 0.06, 0.35 ), vec2( 0.94, 0.35 ) );
+      float sgLeast = 9.0; for ( int i = 0; i < 7; i ++ ) sgLeast = min( sgLeast, dot( textureLod( map, SG_SPOTS[ i ], max( 0.0, sgTop - 5.0 ) ).rgb, sgY ) );
+      sgPaint = smoothstep( 0.84, 0.76, sgLeast / max( 0.004, sgPaint ) );
+      float sgIn = smoothstep( 0.045, 0.075, vSgScalp ) * smoothstep( 0.05, 0.16, abs( sgDark - 1.0 ) ), sgRim = smoothstep( 0.004, 0.035, vSgScalp ) * smoothstep( 0.2, 0.0, vSgBrow ) * smoothstep( 0.98, 0.85, dot( sampledDiffuseColor.rgb, sgY ) / sgLit );
+      diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * sgClear, sgPaint * max( sgIn, sgRim ) ); sgSoft = mix( sgSoft, sgClear, sgPaint );
+    }
+    diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * sgSoft, smoothstep( 0.02, 0.2, sgHair ) );
+  }
+  #endif
+  // (between short hairs on their own heads skin is as grey as a shaved chin)
+  if ( sgEven < 0.5 && sgCrop < 0.5 ) diffuseColor.rgb = mix( diffuseColor.rgb, dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 1.1, 0.98, 0.86 ), 0.75 * min( 1.0, sgHair * 2.2 ) );
+  // (a crop is short hairs, near and far. Under longer hair the skin only gets darker: grey or fair roots made dark skin glow)
+  vec3 sgRoots = sgScalpCol * mix( min( 1.0, min( sgMost, 0.6 * dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) / max( 0.001, dot( sgScalpCol, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ), 0.5 + 0.55 * sgNoise( vSgAt * 1500.0 ) + 0.45 * sgNoise( vSgAt * 620.0 + 5.0 ), sgCrop );
+  diffuseColor.rgb = mix( diffuseColor.rgb, sgRoots, sgHair * mix( 0.86, 0.97, sgCrop ) );`;
 const INSET_PROJECT = `#include <project_vertex>
   {
     float sgK = sgInset * ( sgInsetAll > 0.5 ? 1.0 : sginset );
@@ -204,7 +249,7 @@ export function seat(THREE, root, to) {
   return moved;
 }
 
-// EXTRAS: the iris in another colour than its picture's, for the small preview (viewer-coat.js has it in its eyes). hue: hueOf
+// EXTRAS: the iris in another colour than its picture's, for the small preview and Simple quality (viewer-coat.js has it in its eyes). hue: hueOf
 export function tintIris(THREE, root, hue) {
   root.traverse(o => { for (const m of o.isMesh ? [].concat(o.material) : []) {
     if (!hue || !/_89a1cf72$/.test(m?.name || '')) continue;
@@ -255,10 +300,15 @@ export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
     sh.vertexShader = sh.vertexShader.replace('void main() {', `${INSET_VERT}void main() {`).replace('#include <project_vertex>', INSET_PROJECT);
     let f = sh.fragmentShader;
     if (skin && U.sgScalpCol) {
-      sh.uniforms.sgScalpCol = U.sgScalpCol;
-      sh.vertexShader = SCALP_VERT + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vSgScalp = sgscalp; vSgBrow = sgbrow;');
-      sh.uniforms.sgBrow = U.sgBrow;
-      f = 'uniform vec3 sgScalpCol; varying float vSgScalp; uniform float sgBrow; varying float vSgBrow;\n' + f.replace('#include <map_fragment>', '#include <map_fragment>\n  #ifdef USE_MAP\n  { vec3 sgB = texture2D( map, vMapUv, 3.0 ).rgb, sgW = texture2D( map, vMapUv, 6.2 ).rgb; float sgD = saturate( dot( sgW - sgB, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( 0.02, dot( sgW, vec3( 0.2126, 0.7152, 0.0722 ) ) ) - 0.03 ); sgB *= 1.0 - 0.75 * saturate( sgD * 2.2 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * mix( sgB, sampledDiffuseColor.rgb, 0.3 ), sgBrow * smoothstep( 0.05, 0.3, vSgBrow ) ); }\n  #endif\n  diffuseColor.rgb = mix( diffuseColor.rgb, sgScalpCol, vSgScalp * 0.86 );').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, 1.0, vSgScalp );').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor *= 1.0 - 0.9 * vSgScalp; material.specularF90 *= 1.0 - 0.9 * vSgScalp;');
+      for (const k of ['sgScalpCol', 'sgBrow', 'sgEven', 'sgCrop', 'sgFore']) sh.uniforms[k] = U[k];
+      sh.vertexShader = SCALP_VERT + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  vSgScalp = sgscalp; vSgBrow = sgbrow;
+  #ifdef USE_SKINNING
+  vSgAt = ( bindMatrix * vec4( position, 1.0 ) ).xyz;
+  #else
+  vSgAt = position;
+  #endif`);
+      f = `varying vec3 vSgAt;${NOISE}${SCALP_HEAD}` + f.replace('#include <map_fragment>', `#include <map_fragment>\n${SCALP_COLOUR}`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix( roughnessFactor, 1.0, min( 1.0, sgHair * 3.0 ) );').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor *= 1.0 - 0.9 * min( 1.0, sgHair * 3.0 ); material.specularF90 *= 1.0 - 0.9 * min( 1.0, sgHair * 3.0 );');
     }
     if (skin && scatter) {
       sh.uniforms.sgScatter = scatter;
@@ -275,7 +325,7 @@ export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
   #include <opaque_fragment>`);
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (skin ? (U.sgScalpCol ? 'sgwdx-skin-2s' : 'sgwdx-skin-2') : 'sgwdx-2');
+  m.customProgramCacheKey = () => (skin ? (U.sgScalpCol ? 'sgwdx-skin-3s' : 'sgwdx-skin-2') : 'sgwdx-2');
   m.needsUpdate = true;
   return m;
 }

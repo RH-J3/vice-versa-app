@@ -42,6 +42,7 @@ export const DEFAULTS = Object.freeze({mood: 'den', backdrop: 'den', colour: '#1
 // casts the shadow), hemi: [sky, ground, intensity] or null, env: the image-based light, exposure, ground: the floor
 // shadow's darkness, tint: the backdrop colour it suggests, mono: grey picture, studio: the viewer's studio environment
 // (Viewer.studioEnv) instead of its room's, tone: 'neutral' for Neutral tone mapping (else the view's ACES).
+// plain (EXTRAS): what of it is another for a view without the soft lamps (viewer-live.js): Simple quality, a software driver.
 export const RIGS = Object.freeze({
   // the dressing room (EXTRAS): the lamp over the mirror at the front left, the closet's warm strips behind on both sides,
   // the street's neon from the window, the corner lamp opposite
@@ -54,7 +55,10 @@ export const RIGS = Object.freeze({
     // light and a dark side
     lobes: [{c: '#fff6ec', e: 2.3, az: -47, el: 26, r: 16, n: 4, blur: 0.006, big: true}, {c: '#eef2ff', e: 0.32, az: 20, el: 84, r: 60, n: 3, blur: 0.03}, {c: '#eef0ff', e: 0.45, az: 38, el: 8, r: 40, n: 2, blur: 0.024},
       {c: '#cfe0ff', e: 1.7, az: 163, el: 30, r: 12, n: 2, blur: 0.012}, {c: '#ffbd80', e: 1.8, az: -160, el: 28, r: 10, n: 2, blur: 0.012}, {c: '#c9a58a', e: 0.12, az: 0, el: -62, r: 30, n: 1, blur: 0.03}],
-    low: [0.6, -0.35, 0.56]},
+    low: [0.6, -0.35, 0.56],
+    // the same without them, in the same colours, so skin is as brown or as pale as there and not orange
+    plain: {lights: [{c: '#fff4e8', i: 2, az: -44, el: 30, spot: {angle: 0.34, penumbra: 1}}, {c: '#eef0ff', i: 0.55, az: 42, el: 10}, {c: '#cfe0ff', i: 1.2, az: 160, el: 32},
+      {c: '#ffc795', i: 1.2, az: -158, el: 30}, {c: '#eef2ff', i: 0.4, az: 20, el: 82}], ground: 0.5, tone: 'neutral'}},
   // the studio (1.57 studio pass): a large key (a touch warm) at the front left, a soft fill at the right, a cool and a warm rim
   // behind, a little top light; the viewer's studio environment (the same lamps as reflections) and Neutral tone mapping
   // (1.58: white balanced on the front and exposed so a front-lit fabric shows its own colour: a light gray T-shirt of
@@ -153,7 +157,10 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 
 export function create(ctx = {}) {
   const store = ctx.store, bus = ctx.bus;
-  const rigOf = s => ctx.rig || RIGS[s.mood];            // a host with one light of its own (stage.js) has no moods
+  const rigOf = s => {
+    const R = ctx.rig || RIGS[s.mood];                   // a host with one light of its own (stage.js) has no moods
+    return R.plain && rig && !rig.viewer?.vvLamps ? {...R, ...R.plain} : R;
+  };
   const emit = (n, d) => { try { bus?.emit(n, d); } catch { /* a listener's bug is not ours */ } };
   const pref = (k, d) => { try { return ctx.prefs?.get(k, d) ?? d; } catch { return d; } };
   const setPref = (k, v) => { try { ctx.prefs?.set(k, v); } catch { /* storage off */ } };
