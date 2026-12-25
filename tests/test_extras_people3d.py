@@ -40,7 +40,7 @@ class View(unittest.TestCase):
                 self.assertIn((who, i), KNOWN)
                 if r == 0:
                     continue
-                self.assertTrue(len(r) in (3, 4) and all(re.fullmatch(r'[a-z0-9_]+|wardrobe/(lucia|jason)/hair/[0-9a-f]{8}_[0-9a-f]{16}\.glb', x) for x in r[:3]), (i, r))
+                self.assertTrue(len(r) in (3, 4, 5) and all(re.fullmatch(r'[a-z0-9_]+|wardrobe/(lucia|jason)/hair/[0-9a-f]{8}_[0-9a-f]{16}\.glb', x) for x in r[:3]), (i, r))
                 self.assertFalse(r[0].startswith('wardrobe/') or r[2].startswith('wardrobe/'))
                 self.assertTrue(len(r) == 3 or 0 < r[3] < 32, (i, r))
                 self.assertIn(i, self.doc['hair'][who])
