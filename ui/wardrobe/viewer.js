@@ -1578,7 +1578,7 @@ export function create(ctx = {}) {
       }
       past += l;
     }
-    return [t, side];
+    return [t, side, near];
   }
   // from where to where along each arm the outer pieces go all the way round it: [[], [from, to], [from, to]]
   function sleeves(shells, arms) {
@@ -1602,6 +1602,30 @@ export function create(ctx = {}) {
       while (i < ARM.bins && full(b[i])) i++;
       return [from, i * ARM.step - ARM.end];
     });
+  }
+  // EXTRAS: a watch goes under a cuff: as far down the arm as a sleeve reaches on each side of it, none of the watch is drawn
+  const CUFF = Object.freeze({near: 0.2, wide: 0.09, at: [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]});
+  function cuffOf({ix, P, side: on}, arm) {
+    const end = new Float32Array(ARM.sides), h = arm[2];
+    for (let t = 0; t < ix.length; t += 3) {
+      const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+      if (on[ix[t]] !== 1 || Math.hypot(P[a] - h[0], P[a + 1] - h[1], P[a + 2] - h[2]) > CUFF.near) continue;
+      for (const [p, q, r] of CUFF.at) {
+        const [d, side, off] = downArm(arm, P[a] * p + P[b] * q + P[c] * r, P[a + 1] * p + P[b + 1] * q + P[c + 1] * r, P[a + 2] * p + P[b + 2] * q + P[c + 2] * r);
+        if (off < CUFF.wide) end[side] = Math.max(end[side], d);
+      }
+    }
+    return end;
+  }
+  // m: a mesh of the watch, ends: how far each of the sleeves reaches. Which of its vertices are under one (null: none)
+  function underCuff(v, m, ends, arm) {
+    const {THREE} = M, w = v.base.wrist, n = m.geometry.getAttribute('position').count, ix = m.geometry.userData.sgAll || m.geometry.index.array, d = new Float32Array(n).fill(Infinity), side = new Uint8Array(n), p = new THREE.Vector3();
+    const si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'), its = m.skeleton.bones.map(b => /^Watch_/.test(b.name)), on = i => { for (let j = 0; j < 4; j++) if (its[si.getComponent(i, j)] && sw.getComponent(i, j) > 0.5) return true; return false; };
+    const back = new THREE.Matrix4().multiplyMatrices(w.rest, v.base.bones.get(w.bone).matrixWorld.clone().invert()).multiply(m.matrixWorld);      // (as the arm hangs in the files, where the sleeves are measured)
+    for (let i = 0; i < n; i++) if (on(i)) { p.fromBufferAttribute(m.geometry.getAttribute('position'), i); m.applyBoneTransform(i, p); p.applyMatrix4(back); [d[i], side[i]] = downArm(arm, p.x, p.y, p.z); }
+    const top = d.reduce((a, b) => Math.min(a, b), Infinity), over = ends.filter(e => e.filter(x => x > top).length >= ARM.full), cov = new Uint8Array(n);
+    for (let t = 0; t < ix.length; t += 3) { const l = [ix[t], ix[t + 1], ix[t + 2]], at = (d[l[0]] + d[l[1]] + d[l[2]]) / 3; if (over.some(e => l.every(i => e[side[i]] > at))) for (const i of l) cov[i] = 1; }
+    return over.length ? cov : null;
   }
   async function coverAll() {
     const v = view, run = ++coverRun;
@@ -1658,6 +1682,12 @@ export function create(ctx = {}) {
       }
       it.list.forEach((m, k) => put(m, ...done[k]));
     }
+    const watches = arms && v.base.wrist ? [...v.slots.values()].flatMap(x => meshesUnder(x.root, roots)).filter(m => m.userData.sgWatch) : [], ends = [];
+    for (const pc of watches.length ? pieces : []) {
+      if (['top', 'outer', 'full'].includes(pc.kind.part) && pc.meshes.length) ends.push(cuffOf(await shellOf(pc.meshes, Rinv), arms[0]));
+      if (run !== coverRun || v !== view) return;
+    }
+    for (const m of watches) put(m, underCuff(v, m, ends, arms[0]));
     if (run !== coverRun || v !== view) return;
     coverBusy = false;
     // drawn again only when what is covered changed (nothing moves otherwise)
@@ -2448,6 +2478,7 @@ export function create(ctx = {}) {
     cam.moved = false;
     if (name === 'hands' && cam.preset === 'hands' && !instant) cam.side = cam.side === 'R' ? 'L' : 'R';
     else if (name !== 'hands') cam.side = 'R';
+    else if (cam.preset !== 'hands' && [...slots.values()].some(s => s.part === 'watch' && !s.hidden)) cam.side = 'L';       // EXTRAS: the wrist with the watch first
     const prev = cam.preset;
     cam.preset = name;
     syncBar();

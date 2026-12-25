@@ -384,6 +384,14 @@ function maskBits(mask) {
   }
   return out;
 }
+const STRAP = /^Watch_/;                             // EXTRAS: the bones of a watch (strapOn)
+// EXTRAS: whether any of a mesh hangs on them (other clothes of a character with a watch may list those bones and not use them)
+const strapped = o => {
+  const {skinIndex: at, skinWeight: by} = o.geometry.attributes, mine = o.skeleton.bones.map(b => STRAP.test(b.name));
+  if (!at || !by || !mine.includes(true)) return false;
+  for (let i = 0; i < at.count; i++) for (let j = 0; j < 4; j++) if (mine[at.getComponent(i, j)] && by.getComponent(i, j) > 0.5) return true;
+  return false;
+};
 const sameRest = (a, b) => a.position.distanceTo(b.position) < 1e-3 && a.scale.distanceTo(b.scale) < 1e-3
   && Math.abs(a.quaternion.dot(b.quaternion)) > 0.99999;
 const HIGHLIGHT = new THREE.Color(0.22, 0.42, 1);
@@ -663,6 +671,8 @@ export class Viewer {
     const skinned = meshesOf(obj).filter(o => o.isSkinnedMesh);
     if (!skinned.length) return false;
     const B = this.base.bones, root = B.get('SKEL_ROOT') || this.base.root, mine = new Map(), grafted = [];
+    const watch = skinned.filter(strapped);                                  // EXTRAS: a watch goes round the wrist
+    if (watch.length) this.strapOn(obj, watch);
     // b: a joint, or a node above one (a parent the file keeps as a plain node because no vertex uses it)
     const pick = b => {
       if (mine.has(b)) return mine.get(b);
@@ -687,6 +697,67 @@ export class Viewer {
     obj.userData.sgGrafted = grafted;
     if (this.base.pose || this.base.stance) this.poseGrafted(grafted, this.base.pose?.bones || {});
     return true;
+  }
+  // EXTRAS: a watch goes round the left wrist. Its file, as the body's, keeps the watch's bones at the character's feet: the
+  // game hangs them on the wrist itself. So does this, on the file's own bones before they are bound: the case, the buckle
+  // and the two halves of the strap each go as far out as the skin of the body that wears it
+  strapOn(obj, skinned) {
+    const wrist = this.wrist(), top = obj.getObjectByName('Watch_Root');
+    if (!wrist || !top) return;
+    obj.updateMatrixWorld(true);
+    // how far in each of the four reaches, in the watch's own space: x along the arm, y to the strap's halves, z to the case
+    const back = top.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+    const at = {Watch_Case: ['z', 1, Infinity], Watch_Buckle: ['z', -1, -Infinity], Watch_Strap_Top: ['y', 1, Infinity], Watch_Strap_Bottom: ['y', -1, -Infinity]};
+    for (const o of skinned) {
+      const {position, skinIndex, skinWeight} = o.geometry.attributes, {bones, boneInverses} = o.skeleton;
+      m.multiplyMatrices(back, bones[0].matrixWorld).multiply(boneInverses[0]).multiply(o.bindMatrix);
+      for (let i = 0; i < position.count; i++) {
+        let k = 0;
+        for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j;
+        const a = at[bones[skinIndex.getComponent(i, k)]?.name];
+        if (!a) continue;
+        v.fromBufferAttribute(position, i).applyMatrix4(m);
+        if (Math.abs(a[0] === 'z' ? v.y : v.z) < 0.01) a[2] = a[1] > 0 ? Math.min(a[2], v[a[0]]) : Math.max(a[2], v[a[0]]);
+      }
+      for (const mat of [].concat(o.material)) if (/_1f747353$/.test(matName(mat)) && !mat.map) mat.opacity = 0.15;       // its glass, in a file without pictures
+      o.userData.sgWatch = true;
+    }
+    const {bone, x, y, z} = wrist, to = {Watch_Case: (y[1] - y[0]) / 2, Watch_Buckle: (y[0] - y[1]) / 2, Watch_Strap_Top: (z[1] - z[0]) / 2, Watch_Strap_Bottom: (z[0] - z[1]) / 2};
+    for (const [n, [axis, side, inner]] of Object.entries(at)) {
+      const b = obj.getObjectByName(n);
+      if (b && Number.isFinite(inner)) b.position[axis] += THREE.MathUtils.clamp(to[n] + side * 0.0008 - inner, -0.015, 0.015);
+    }
+    const hold = new THREE.Bone();
+    hold.name = bone;
+    obj.add(hold); hold.add(top);
+    top.position.set(x, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2);
+    top.quaternion.set(Math.SQRT1_2, 0, 0, Math.SQRT1_2);          // its x to the hand, the case on the back of the wrist
+  }
+  // the left wrist of the body at rest, in the space of its bone (x to the hand, -y the back of it): two fingers above the
+  // joint, from where to where the skin reaches. null: a body without that bone
+  wrist() {
+    if (this.base.wrist !== undefined) return this.base.wrist;
+    const bone = 'RB_L_Wrist01', x = 0.012, y = [Infinity, -Infinity], z = [Infinity, -Infinity], m = new THREE.Matrix4(), v = new THREE.Vector3();
+    let rest = null;
+    for (const o of this.base.bones.has(bone) ? meshesOf(this.base.root) : []) {
+      const k = o.isSkinnedMesh && !this.isSlotMesh(o) ? o.skeleton.bones.findIndex(b => b?.name === bone) : -1, g = o.geometry, ix = g.userData.sgAll || g.index?.array;
+      if (k < 0 || !ix) continue;
+      rest = o.skeleton.boneInverses[k].clone().invert();
+      m.multiplyMatrices(o.skeleton.boneInverses[k], o.bindMatrix);
+      const pos = g.getAttribute('position'), p = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) v.fromBufferAttribute(pos, i).applyMatrix4(m).toArray(p, i * 3);
+      for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) {
+        const a = ix[t + e] * 3, b = ix[t + (e + 1) % 3] * 3;
+        if (Math.abs(p[a] - x) > 0.05 || Math.abs(p[b] - x) > 0.05) continue;
+        for (const at of [x - 0.01, x, x + 0.01]) {
+          if ((p[a] < at) === (p[b] < at)) continue;
+          const f = (at - p[a]) / (p[b] - p[a]), Y = p[a + 1] + (p[b + 1] - p[a + 1]) * f, Z = p[a + 2] + (p[b + 2] - p[a + 2]) * f;
+          if (Math.hypot(Y, Z) > 0.06) continue;
+          y[0] = Math.min(y[0], Y); y[1] = Math.max(y[1], Y); z[0] = Math.min(z[0], Z); z[1] = Math.max(z[1], Z);
+        }
+      }
+    }
+    return this.base.wrist = y[1] - y[0] > 0.02 && z[1] - z[0] > 0.02 ? {bone, rest, x, y, z} : null;
   }
   // a piece's own copies of body bones (same name, another rest pose) take the body shape's change of that bone, and
   // the standing pose's turn of it
