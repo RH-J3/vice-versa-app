@@ -26,6 +26,10 @@ export const THUMB = Object.freeze({w: 120, h: 160});   // a look's picture (3:4
 export const CMP = Object.freeze({w: 480, h: 640});     // Compare's pictures (3:4), kept at one and a half
 export const PAGE = 40;                             // looks drawn at once in a section ("Show more" adds as many)
 export const PICTURES_AT_ONCE = 12;                 // "Make pictures" dresses and renders at most this many in one go
+// EXTRAS: My looks is a wall of large pictures, head to toe: too large for localStorage, so they have a box of their own in
+// this browser (IndexedDB); and the file My looks are shared in
+export const WALL = Object.freeze({w: 450, h: 600, db: 'vv-looks', store: 'pics'});
+export const LOOKS_FILE = Object.freeze({type: 'vice-versa-looks', v: 1, max: 1024 * 1024, pieces: 60});
 // what Randomise rolls, one piece each at most: [key (a data.CATEGORIES key), English label]
 export const ROLL = Object.freeze([['tops', 'Top'], ['bottoms', 'Bottoms'], ['full', 'One-piece'], ['shoes', 'Shoes'], ['hats', 'Hat or mask'],
   ['glasses', 'Glasses'], ['jewellery', 'Jewellery'], ['hair', 'Hair']]);
@@ -34,11 +38,13 @@ const PART_GROUP = Object.freeze({top: 'tops', outer: 'tops', bottom: 'bottoms',
   neck: 'jewellery', watch: 'jewellery', bracelet: 'jewellery', hair: 'hair'});
 // in a roll of everything, the chance an accessory group gets a piece (the clothes always do; the rest come off)
 const ODDS = Object.freeze({hats: 0.35, glasses: 0.3, jewellery: 0.45});
+const NOW = /^save:(current|\w+:now)$/;             // EXTRAS: the look a save says is worn now
 const NEUTRAL = ['black', 'white', 'grey'];         // colour families that go with any (sameColour's second choice)
 // EXTRAS (worn.js, "Surprise me"): how often the extras come along against ODDS, in each mood ('colours' keeps the pieces)
 const MOOD_ODDS = Object.freeze({calm: 0.4, wild: 1.7, colours: 1});
 const ONE_PIECE = 0.15;                             // how often a full roll picks a one-piece instead of top and bottoms
 const HEX8 = /^[0-9a-f]{8}$/;
+const PAIR = /^p[0-9a-z]{6,24}$/;                   // EXTRAS: two looks saved together, worn together
 const WHO = ['lucia', 'jason'];
 const TAG_KEYS = new Set(STYLE_TAGS.map(t => t[0]));
 const SOURCE_KEYS = new Set([...SOURCES.map(s => s[0]), 'shared']);
@@ -76,7 +82,38 @@ export function toLook(x, source, who) {
     hd: Number.isFinite(bytes) && bytes > 0 ? {bytes} : null, thumb: url ? {url} : null,
     // a story look's game outfit id (the key of the 3D manifest's whole looks, for viewer.showLook), else null
     gameOutfit: HEX8.test(String(x.gameOutfit || '').toLowerCase()) ? String(x.gameOutfit).toLowerCase() : null,
-    ...(Number.isFinite(x.at) ? {at: x.at} : {})};
+    ...(Number.isFinite(x.at) ? {at: x.at} : {}), ...(PAIR.test(x.pair || '') ? {pair: x.pair} : {})};
+}
+
+// EXTRAS: a part of a look put on over what is worn now: 'outfit' (the clothes, with the hair and face as they are) or 'face'
+// (the hair, beard, brows, lashes and nails, with the clothes as they are). face(id): whether a piece belongs to the face
+export function mixLook(look, now, part, face) {
+  const take = look.pieces.filter(p => face(p.id) === (part === 'face')), ids = new Set(take.map(p => p.id));
+  const keep = now.pieces.filter(p => face(p.id) !== (part === 'face') && !ids.has(p.id)), of = part === 'face' ? now : look;
+  return {...now, who: look.who, label: of.label ?? null, flag: of.flag || 0, allowUnwritten: !!(look.allowUnwritten || now.allowUnwritten), pieces: [...keep, ...take].map(p => ({...p}))};
+}
+// EXTRAS: what makes two looks the same: whose they are and the pieces, each in its way of wearing
+export const lookKey = l => `${l.who}|${l.outfit.pieces.map(p => p.id + (p.state || '')).sort().join()}`;
+// EXTRAS: My looks as a file: what a look holds and nothing else (no pictures, no save)
+export function looksText(looks) {
+  return JSON.stringify({type: LOOKS_FILE.type, v: LOOKS_FILE.v, looks: looks.map(l => ({who: l.who, name: l.name, ...(l.tags.length ? {tags: l.tags} : {}), ...(l.pair ? {pair: l.pair} : {}),
+    ...(l.outfit.label ? {label: l.outfit.label} : {}), ...(l.outfit.flag ? {flag: l.outfit.flag} : {}), ...(l.outfit.allowUnwritten ? {unwritten: true} : {}),
+    pieces: l.outfit.pieces.map(p => (p.state ? [p.id, p.state] : [p.id]))}))}, null, 1);
+}
+// and read again, strictly: null for anything that isn't such a file, else its looks (a look that makes no sense is left out)
+export function readLooks(text) {
+  let d = null;
+  try { d = typeof text === 'string' && text.length <= LOOKS_FILE.max ? JSON.parse(text) : null; } catch { d = null; }
+  if (!d || typeof d !== 'object' || d.type !== LOOKS_FILE.type || d.v !== LOOKS_FILE.v || !Array.isArray(d.looks)) return null;
+  const out = [];
+  for (const x of d.looks.slice(0, LOOKS_MAX)) {
+    if (!x || typeof x !== 'object' || !WHO.includes(x.who) || !Array.isArray(x.pieces) || !x.pieces.length || x.pieces.length > LOOKS_FILE.pieces) continue;
+    if (!x.pieces.every(p => Array.isArray(p) && HEX8.test(p[0]) && (p[1] === undefined || HEX8.test(p[1])))) continue;
+    const l = toLook({id: 'mine:file', name: typeof x.name === 'string' ? x.name.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : '', tags: x.tags, pair: x.pair,
+      outfit: {pieces: x.pieces.map(([id, state]) => ({id, state})), label: x.label, flag: x.flag, allowUnwritten: x.unwritten === true}}, 'mine', x.who);
+    if (l) out.push(l);
+  }
+  return out;
 }
 
 // the roll group of an Item: its category when it's one Randomise rolls, else its 3D slot word's
@@ -132,6 +169,8 @@ async function fallbackSave(host, who) {
 // a small person outline for a look without a picture (our own drawing)
 const SILHOUETTE = '<svg class="wdx-lk-sil" viewBox="0 0 30 40" aria-hidden="true"><circle cx="15" cy="7" r="4.5"/><path d="M8 14.5c0-1.7 1.3-3 3-3h8c1.7 0 3 1.3 3 3V26h-2.5v11.5h-3.6V27h-1.8v10.5H10.5V26H8z"/></svg>';
 const ICON = n => `<svg class="icon" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+// the heart of a favourite: full (the drawing of the icon set is an outline)
+const HEART = on => (on ? `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>` : ICON('heart'));
 
 export function create(ctx = {}) {
   const host = ctx.host || {}, bus = ctx.bus || null, store = ctx.store || null;
@@ -148,7 +187,8 @@ export function create(ctx = {}) {
   const thumbs = new Map();                             // who|look id -> data URL (story and save looks, this session)
   const pk = l => `${l.who}|${l.id}`;                   // EXTRAS: Lucia's and Jason's slots have the same ids
   // hdLook: the story look shown whole in high detail on the stage (viewer.showLook), until anything is put on
-  const view = {open: null, q: '', shown: PAGE, tag: '', panel: null, removed: null, rename: null, more: null, busy: '', cmp: null, hdLook: null, backup: false};
+  const view = {open: null, q: '', shown: PAGE, tag: '', panel: null, removed: null, busy: '', cmp: null, hdLook: null, backup: false,
+    name: '', newname: null, tags: new Set(), both: false, card: null, ask: null, whose: ''};               // EXTRAS: the wall of My looks: the save form, the card that is open, the one asked about, whose looks
   let pool = null;                                      // Randomise's pieces by group: {who, n, groups: {key: [Item]}}
   let queue = Promise.resolve();                        // viewer work (dress, render, restore) one job at a time
   let alive = true;
@@ -219,22 +259,44 @@ export function create(ctx = {}) {
     if (!l.thumb && !thumbs.has(pk(l))) afterDress(l);
   }
 
+  // EXTRAS: what belongs to the face: hair, beard, brows, lashes, body hair and the nails (a salon does those)
+  const isFace = w => id => { const it = ctx.data?.item?.(id, w); return !!it && (it.cat === 'hair' || groupOf(it) === 'hair' || it.sub === 'nails'); };
+  const hasFace = l => l.outfit.pieces.some(p => isFace(l.who)(p.id));
+  const worn = (ps, more = []) => [...new Map([...more, ...ps].map(p => [p.id, p.state || ''])).entries()].map(x => x.join(':')).sort().join();
+  // a card of My looks put on: whole, only the outfit or only the hair and face; both people for a pair. One undo step each,
+  // and what is locked stays on
+  async function wearCard(looks, part = '') {
+    const w = who(), l = looks.find(x => x.who === w) || looks[0];
+    if (!l) return false;
+    if (view.busy) view.busy = 'stopping';
+    if (l.who !== w && typeof ctx.setWho === 'function') await ctx.setWho(l.who);
+    let n = 0;
+    for (const x of looks) {
+      if (!part) { emit('look:wear', {look: x, source: 'mine'}); remember('look', x); n++; continue; }
+      const now = store?.outfit(x.who), next = now && mixLook(x.outfit, now, part, isFace(x.who));
+      if (!next || !next.pieces.length || worn(next.pieces, now.pieces.filter(p => p.pinned)) === worn(now.pieces)) continue;
+      if (ctx.builder?.apply?.({type: 'load', who: x.who, outfit: next, keepPinned: true})) n++;
+    }
+    const text = !n ? 'That’s what is on already.' : part === 'outfit' ? 'Only the outfit is on. Hair and face stayed as they were.' : part === 'face' ? 'Only the hair and face are on. The clothes stayed as they were.'
+      : looks.length > 1 ? 'Lucia and Jason are both dressed.' : 'The whole look is on.';
+    emit('toast', {text, kind: 'info', undo: n > 0});
+    emit('announce', {text});
+    draw();
+    return n > 0;
+  }
+
   // ---- My looks
-  function saveLook(name, {tags = [], outfit = null} = {}) {
+  function saveLook(name, {tags = [], outfit = null, pair = null} = {}) {
     const w = outfit?.who || who(), o = toOutfit(outfit || store?.outfit(w) || {}, w);
     if (!o.pieces.length) return '';
     const all = mine();
     if (all.length >= LOOKS_MAX) { toast(`You have ${LOOKS_MAX} looks saved. Remove one to save another.`, 'error'); return ''; }
     const id = 'mine:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || t('Look {0}', all.filter(l => l.who === w).length + 1);
-    const look = {id, who: w, source: 'mine', name: clean, game: false, tags: [...new Set(tags)].filter(x => TAG_KEYS.has(x)), outfit: o, hd: null, thumb: null, at: Date.now()};
+    const look = {id, who: w, source: 'mine', name: clean, game: false, tags: [...new Set(tags)].filter(x => TAG_KEYS.has(x)), outfit: o, hd: null, thumb: null, at: Date.now(), ...(PAIR.test(pair || '') ? {pair} : {})};
     if (!keepMine([look, ...all])) return '';
     // the picture: what the stage shows now, when it is this outfit
-    if (!outfit || sameAsDraft(o, w)) {
-      snap(null).then(url => {
-        if (url) { const now = mine(); const i = now.findIndex(x => x.id === id); if (i >= 0) { now[i] = {...now[i], thumb: {url}}; keepMine(now); draw(); } }
-      });
-    }
+    if (w === who() && (!outfit || sameAsDraft(o, w))) portrait(look).then(draw);
     draw();
     return id;
   }
@@ -250,7 +312,7 @@ export function create(ctx = {}) {
   function removeLook(id) {
     const all = mine(), i = all.findIndex(l => l.id === id);
     if (i < 0) return false;
-    view.removed = {look: all[i], at: i};
+    view.removed = [{look: all[i], at: i}];
     all.splice(i, 1);
     const ok = keepMine(all);
     draw();
@@ -260,16 +322,51 @@ export function create(ctx = {}) {
     const r = view.removed;
     if (!r) return false;
     const all = mine();
-    all.splice(Math.min(r.at, all.length), 0, r.look);
+    for (const x of [...r].reverse()) { all.splice(Math.min(x.at, all.length), 0, x.look); if (x.fav) favourite('look', x.look, true); }
     view.removed = null;
     keepMine(all);
     draw();
     return true;
   }
+  // EXTRAS: a card of the wall and its heart, one look or two that belong together; Undo brings back all of it
+  function removeCard(ids) {
+    const all = mine(), gone = [];
+    for (const id of ids) {
+      const i = all.findIndex(l => l.id === id);
+      if (i < 0) continue;
+      const fav = isFavourite('look', id);
+      gone.push({look: all[i], at: i, fav});
+      all.splice(i, 1);
+      if (fav) { const f = favsOf(); write(KEYS.favs, {...f, looks: f.looks.filter(x => x.id !== id)}); }
+    }
+    if (!gone.length) return false;
+    view.removed = gone; view.card = null; view.ask = null;
+    const ok = keepMine(all);
+    draw();
+    return ok;
+  }
+  // EXTRAS: what is on now as a card: this person's look, or both people's, worn together from then on
+  async function saveCard(name, {tags = [], both = false} = {}) {
+    const w = who(), other = WHO.find(x => x !== w), pair = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    let two = null;
+    if (both) {
+      const o = store?.outfit(other);
+      two = toOutfit(o?.pieces.length ? o : (await list('save', other)).find(l => NOW.test(l.id))?.outfit || {}, other);
+      if (!two.pieces.length) two = null;
+      if (two && mine().length + 2 > LOOKS_MAX) { toast(`You have ${LOOKS_MAX} looks saved. Remove one to save another.`, 'error'); return ''; }
+    }
+    const id = saveLook(name, {tags, pair: two ? pair : null});
+    if (!id) return '';
+    if (two) saveLook(mine().find(l => l.id === id)?.name || name, {tags, outfit: two, pair});
+    if (both && !two) toast(other === 'jason' ? 'Jason has nothing on yet, so only Lucia’s look was saved.' : 'Lucia has nothing on yet, so only Jason’s look was saved.');
+    return id;
+  }
   function duplicateLook(id) {
     const all = mine(), l = all.find(x => x.id === id);
     if (!l) return '';
-    return saveLook(`${l.name} (${t('copy')})`, {tags: l.tags, outfit: l.outfit});
+    const to = saveLook(`${l.name} (${t('copy')})`, {tags: l.tags, outfit: l.outfit}), url = big.get(id);
+    if (to && url) { big.set(to, url); thumbs.set(pk({who: l.who, id: to}), url); inBox('readwrite', o => o.put(url, to)); draw(); }      // EXTRAS: with its picture
+    return to;
   }
   // move one of My looks by delta places among the character's looks (drag or Alt+arrows)
   function moveLook(id, delta) {
@@ -536,6 +633,111 @@ export function create(ctx = {}) {
   }
   const snap = pcs => job(async () => shrink(await render(pcs)));
   const putBack = () => ctx.viewer?.dress?.(store?.outfit(who()).pieces || []);
+
+  // ---- EXTRAS: the wall's pictures: the person whole, large, kept in this browser's picture box (a look saved before has
+  // its small picture until the large one is taken)
+  const big = new Map(), tried = new Set();                 // look id -> picture; the looks whose picture didn't come this time
+  let box = null;
+  const openBox = () => (box ||= new Promise(res => {
+    const I = ctx.pictures !== undefined ? ctx.pictures : typeof indexedDB !== 'undefined' ? indexedDB : null;
+    if (!I) { res(null); return; }
+    try {
+      const r = I.open(WALL.db, 1);
+      r.onupgradeneeded = () => { try { r.result.createObjectStore(WALL.store); } catch { /* there already */ } };
+      r.onsuccess = () => res(r.result);
+      r.onerror = r.onblocked = () => res(null);
+    } catch { res(null); }
+  }));
+  const inBox = async (mode, fn) => {
+    const db = await openBox();
+    return db ? new Promise(res => { try { const r = fn(db.transaction(WALL.store, mode).objectStore(WALL.store)); r.onsuccess = () => res(r.result ?? null); r.onerror = () => res(null); } catch { res(null); } }) : null;
+  };
+  // the kept pictures, once; those of looks that are gone are thrown away
+  let boxed = null;
+  const loadBox = () => (boxed ||= (async () => {
+    const keys = await inBox('readonly', o => o.getAllKeys()) || [], urls = await inBox('readonly', o => o.getAll()) || [], live = new Map(mine().map(l => [l.id, l]));
+    keys.forEach((id, i) => {
+      const l = live.get(id);
+      if (!l) inBox('readwrite', o => o.delete(id));
+      else if (!big.has(id) && typeof urls[i] === 'string' && SAFE_URL.test(urls[i])) { big.set(id, urls[i]); thumbs.set(pk(l), urls[i]); }
+    });
+    return big.size;
+  })());
+  const wholeOf = p => {
+    const tall = p.end - p.top, h = Math.max(tall * 1.07, (p.right - p.left) * 1.06 * WALL.h / WALL.w), w = h * WALL.w / WALL.h;
+    return [p.mid - w / 2, p.cut ? p.end - h : p.top - (h - tall) * 0.6, w, h];
+  };
+  // the stage as a large picture, head to toe; with pieces: dressed in them first (the caller puts the draft back)
+  // the stage has this look on and nothing else (the clothes before stay on it until the new ones are here); another
+  // character's model wears its own
+  function wears(l) {
+    const s = ctx.viewer?.stats?.();
+    return !s?.pieces || !!s.model || ((!s.char || s.char === l.who) && s.pieces.every(p => p.plain || l.outfit.pieces.some(x => x.id === p.id)));
+  }
+  async function dressedIn(l) {
+    const t0 = Date.now(), here = id => (ctx.viewer?.stats?.()?.pieces || []).some(p => p.id === id);
+    const missing = () => !!ctx.viewer?.stats?.()?.pieces && l.outfit.pieces.some(p => ctx.data?.item?.(p.id, l.who)?.m3d?.web && !here(p.id));
+    while (alive && (!wears(l) ? Date.now() - t0 < 12000 : missing() && Date.now() - t0 < 5000)) await new Promise(r => setTimeout(r, 120));
+    return alive && wears(l);
+  }
+  async function wholePicture(l, pcs) {
+    const v = ctx.viewer;
+    if (!v?.renderTo || typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
+    if (pcs) await v.dress(pcs);
+    if (!(await dressedIn(l)) || (v.settled && !(await v.settled(async () => true)))) return null;
+    const k = Math.min(2.4, Math.max(1, (v.three?.()?.camera?.aspect || 1) * WALL.h / WALL.w));
+    const go = () => v.renderTo(Math.round(WALL.w * k), Math.round(WALL.h * k), {transparent: true, scale: 1});
+    const bmp = await createImageBitmap(await (v.headToToe ? v.headToToe(1, go) : go())), at = personIn(bmp);
+    if (!at || !wears(l)) { bmp.close?.(); return null; }
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = WALL.w; c.height = WALL.h;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bmp, ...wholeOf(at), 0, 0, WALL.w, WALL.h);
+    bmp.close?.();
+    const url = c.toDataURL('image/webp', 0.86);
+    return url.startsWith('data:image/webp') ? url : c.toDataURL('image/png');
+  }
+  // one look's picture, taken and kept; without a picture box a small one goes with the look
+  const taking = new Map();                      // look id -> its picture being taken
+  function portrait(l, pcs = null) {
+    if (!taking.has(l.id)) taking.set(l.id, takePortrait(l, pcs).finally(() => taking.delete(l.id)));
+    return taking.get(l.id);
+  }
+  async function takePortrait(l, pcs) {
+    const url = await job(() => wholePicture(l, pcs));
+    if (!url || !alive) return '';
+    big.set(l.id, url); thumbs.set(pk(l), url); tried.delete(l.id);
+    if (await inBox('readwrite', o => o.put(url, l.id)) === null) {
+      const small = await fetch(url).then(r => r.blob()).then(shrink).catch(() => null), all = mine(), i = all.findIndex(x => x.id === l.id);
+      if (small && i >= 0) { all[i] = {...all[i], thumb: {url: small}}; keepMine(all); }
+    }
+    return url;
+  }
+  // the pictures that are missing on the wall are taken by themselves, of whoever stands on the stage: what is on first,
+  // then up to a dozen others, each put on for a moment. It stops as soon as something else is put on
+  let filling = false, later = null;
+  async function fillWall() {
+    clearTimeout(later);
+    if (filling || view.busy || !alive || view.open !== 'mine' || !ctx.viewer?.renderTo) return;
+    const w = who(), todo = mine().filter(l => l.who === w && !big.has(l.id) && !tried.has(l.id));
+    if (!todo.length) return;
+    const s = ctx.viewer.stats?.();
+    if (s && (!s.dressed || s.char !== w || s.making || s.covering || s.paused || s.loading?.length)) { later = setTimeout(fillWall, 1500); return; }
+    filling = true;
+    const draft = JSON.stringify(store?.outfit(w).pieces.map(p => p.id)), same = () => alive && view.open === 'mine' && who() === w && JSON.stringify(store?.outfit(w).pieces.map(p => p.id)) === draft;
+    todo.sort((a, b) => sameAsDraft(b.outfit, w) - sameAsDraft(a.outfit, w));
+    let n = 0, moved = false;
+    for (const l of todo.slice(0, PICTURES_AT_ONCE)) {
+      if (!same()) break;
+      const on = sameAsDraft(l.outfit, w);
+      if (!on) { moved = true; setStatus(`Making pictures: ${n + 1} of ${Math.min(todo.length, PICTURES_AT_ONCE)}`); }
+      const url = await portrait(l, on ? null : l.outfit.pieces);
+      if (url) { n++; if (same()) draw(); } else tried.add(l.id);
+    }
+    if (moved) { await job(async () => putBack()); setStatus(''); }
+    filling = false;
+    if (n && alive) draw();
+  }
   // after a look is worn: its picture once the stage has drawn it (viewer:progress reaching its total), if the draft is
   // still that look
   function afterDress(l) {
@@ -661,27 +863,126 @@ export function create(ctx = {}) {
     if (n && alive) draw();
   }
   function cardHtml(l, sec) {
-    const fav = isFavourite('look', l.id), isMine = l.source === 'mine' && sec === 'mine';
+    const fav = isFavourite('look', l.id);
     // game text and the player's own names are never translated; ours ("Wearing now", "Outfit slot 3") are
     const nm = !l.name ? '<span>Untitled look</span>' : l.game || l.source === 'mine' ? `<span data-no-i18n>${esc(l.name)}</span>` : `<span>${esc(l.name)}</span>`;
     const tags = l.tags.filter(k => k !== 'story').map(k => `<span class="wdx-lk-tag">${esc(STYLE_TAGS.find(x => x[0] === k)[1])}</span>`).join('');
-    const editing = view.rename === l.id;
-    return `<li class="wdx-lk-card" data-wdx-lk-id="${esc(l.id)}"${isMine ? ' draggable="true"' : ''}>
-      ${editing ? `<form class="wdx-lk-rename" data-wdx-lk-rename="${esc(l.id)}">${picHtml(l)}<label class="wdx-lk-field"><span class="vh">New name</span><input type="text" maxlength="60" value="${esc(l.name)}" data-wdx-lk-newname data-no-i18n></label>
-        <span class="wdx-lk-row"><button type="submit" class="btn small primary">Rename</button><button type="button" class="btn small quiet" data-wdx-lk-act="rename-cancel">Cancel</button></span></form>`
-    : `<button type="button" class="wdx-lk-wear" data-wdx-lk-act="wear" title="Wear this look">${picHtml(l)}<span class="wdx-lk-txt"><span class="wdx-lk-name">${nm}</span>
+    return `<li class="wdx-lk-card" data-wdx-lk-id="${esc(l.id)}">
+      <button type="button" class="wdx-lk-wear" data-wdx-lk-act="wear" title="Wear this look">${picHtml(l)}<span class="wdx-lk-txt"><span class="wdx-lk-name">${nm}</span>
         <span class="wdx-lk-meta"><span>${countText(l.outfit.pieces.length)}</span>${l.hd ? `<span>HD ${mb(l.hd.bytes)}</span>` : ''}</span>${tags ? `<span class="wdx-lk-tags">${tags}</span>` : ''}</span></button>
       <span class="wdx-lk-tools">
         <button type="button" class="wdx-lk-tool" data-wdx-lk-act="fav" aria-pressed="${fav}" title="${fav ? 'Remove from favourites' : 'Add to favourites'}">${ICON('heart')}<span class="vh">Favourite</span></button>
         <button type="button" class="wdx-lk-tool" data-wdx-lk-act="compare" title="Compare with what you’re wearing">${ICON('pair')}<span class="vh">Compare</span></button>
         ${canHd(l, sec) ? `<button type="button" class="wdx-lk-tool" data-wdx-lk-act="hd" aria-pressed="${view.hdLook === l.id}" title="${view.hdLook === l.id ? 'Back to your outfit' : 'Show the whole look in high detail'}">${ICON('cube')}<span class="vh">${view.hdLook === l.id ? 'Back to your outfit' : 'Show the whole look in high detail'}</span></button>` : ''}
-        ${isMine ? `<button type="button" class="wdx-lk-tool" data-wdx-lk-act="more-tools" aria-expanded="${view.more === l.id}" title="More actions">${ICON('sliders')}<span class="vh">More actions</span></button>` : ''}
       </span>
-      ${isMine && view.more === l.id ? `<span class="wdx-lk-row wdx-lk-moretools">
-        <button type="button" class="btn small quiet" data-wdx-lk-act="rename">${ICON('tag')}<span>Rename</span></button>
-        <button type="button" class="btn small quiet" data-wdx-lk-act="dup">${ICON('copy')}<span>Duplicate</span></button>
-        <button type="button" class="btn small quiet" data-wdx-lk-act="delete">${ICON('trash')}<span>Delete</span></button></span>` : ''}`}
     </li>`;
+  }
+  // ---- EXTRAS: My looks, a wall of picture cards: hearts first, two looks saved together on one card
+  function cardsOf(looks) {
+    const out = [], pairs = new Map(), hearts = new Set(favsOf().looks.map(l => l.id));
+    for (const l of looks) {
+      const c = l.pair && pairs.get(l.pair);
+      if (c && c.looks.length === 1 && c.looks[0].who !== l.who) { c.looks.push(l); continue; }
+      const x = {looks: [l]};
+      out.push(x);
+      if (l.pair) pairs.set(l.pair, x);
+    }
+    for (const c of out) { c.looks.sort((a, b) => WHO.indexOf(a.who) - WHO.indexOf(b.who)); c.id = c.looks[0].id; c.fav = c.looks.some(l => hearts.has(l.id)); }
+    return out.sort((a, b) => b.fav - a.fav);
+  }
+  const cardOf = id => cardsOf(mine()).find(c => c.looks.some(l => l.id === id)) || null;
+  const WHOSE = {lucia: 'Lucia', jason: 'Jason', both: 'Lucia and Jason'};
+  const key = (act, text, {more = '', icon = '', cls = ''} = {}) => `<button type="button" class="wdx-lk-key${cls}" data-wdx-lk-act="${act}"${more}><span>${icon ? ICON(icon) : ''}<span>${text}</span></span></button>`;
+  const wallPic = l => {
+    const url = big.get(l.id) || l.thumb?.url || thumbs.get(pk(l));
+    return `<span class="wdx-lk-stand${big.has(l.id) ? '' : ' wdx-is-small'}" data-wdx-lk-of="${l.who}">${url && SAFE_URL.test(url) ? `<img src="${esc(url)}" alt="" decoding="sync" draggable="false">` : layHtml(l) || SILHOUETTE}</span>`;
+  };
+  const onNow = c => c.looks.every(l => sameAsDraft(l.outfit, l.who));
+  function wallCard(c) {
+    const l = c.looks[0], pair = c.looks.length > 1, open = view.card === c.id, on = onNow(c), n = c.looks.reduce((m, x) => m + x.outfit.pieces.length, 0);
+    const title = l.name ? `<span data-no-i18n dir="auto">${esc(l.name)}</span>` : '<span>Untitled look</span>';
+    const pics = `<span class="wdx-lk-pics2">${c.looks.map(wallPic).join('')}</span>`;
+    const heart = `<button type="button" class="wdx-lk-heart" data-wdx-lk-act="wfav" aria-pressed="${c.fav}" title="${c.fav ? 'Remove from favourites' : 'Add to favourites'}">${HEART(c.fav)}<span class="vh">Favourite</span></button>`;
+    const about = `<span class="wdx-lk-about"><span>${WHOSE[pair ? 'both' : l.who]}</span><span>${countText(n)}</span></span>`;
+    const wear = key('wwear', on ? 'Wearing now' : 'Put it on', {cls: ' wdx-is-main', icon: on ? 'check' : '', more: on ? ' aria-disabled="true"' : ''});
+    if (!open) {
+      return `<li class="wdx-lk-wc${pair ? ' wdx-is-pair' : ''}${on ? ' wdx-is-on' : ''}" data-wdx-lk-id="${esc(c.id)}" data-wdx-lk-of="${pair ? 'both' : l.who}" draggable="true">
+        <button type="button" class="wdx-lk-open" data-wdx-lk-act="card" aria-expanded="false" title="Open this look">${pics}<span class="wdx-lk-title">${title}</span>${about}</button>${heart}${wear}</li>`;
+    }
+    const tags = l.tags.map(k => `<span class="wdx-lk-tag">${esc(STYLE_TAGS.find(x => x[0] === k)[1])}</span>`).join('');
+    return `<li class="wdx-lk-wc wdx-is-open${pair ? ' wdx-is-pair' : ''}${on ? ' wdx-is-on' : ''}" data-wdx-lk-id="${esc(c.id)}" data-wdx-lk-of="${pair ? 'both' : l.who}">
+      <button type="button" class="wdx-lk-open" data-wdx-lk-act="card" aria-expanded="true" title="Close">${pics}</button>${heart}
+      <div class="wdx-lk-side" role="group" aria-label="More actions">
+        <form class="wdx-lk-nameform" data-wdx-lk-rename="${esc(c.id)}"><label><span class="vh">New name</span><input type="text" maxlength="60" value="${esc(view.newname ?? l.name)}" title="${esc(t('Rename'))}" data-wdx-lk-newname data-no-i18n dir="auto" autocomplete="off" enterkeyhint="done">${ICON('pencil')}</label></form>
+        ${about}${tags ? `<span class="wdx-lk-tags">${tags}</span>` : ''}
+        ${view.ask === c.id ? `<div class="wdx-lk-ask" role="group" aria-label="Delete this look?"><p>Delete this look?</p><span class="wdx-lk-two">${key('wdelete', 'Delete', {cls: ' wdx-is-bad'})}${key('wkeep', 'Cancel')}</span></div>`
+    : `${wear}${key('woutfit', 'Only the outfit')}${c.looks.some(hasFace) ? key('wface', 'Only the hair and face') : ''}
+        <span class="wdx-lk-two">${pair ? '' : key('compare', 'Compare') + key('dup', 'Duplicate')}${key('wask', 'Delete')}</span>`}
+      </div></li>`;
+  }
+  async function wallHtml() {
+    await loadBox();
+    const looks = mine(), all = cardsOf(looks), has = k => all.some(c => c.looks.some(l => l.who === k)), two = has('lucia') && has('jason');
+    const whose = two && WHO.includes(view.whose) ? view.whose : '', q = view.q.trim().toLowerCase(), used = STYLE_TAGS.filter(([k]) => looks.some(l => l.tags.includes(k)));
+    if (view.tag && !used.some(([k]) => k === view.tag)) view.tag = '';
+    const cards = all.filter(c => (!whose || c.looks.some(l => l.who === whose)) && (!q || c.looks[0].name.toLowerCase().includes(q)) && (!view.tag || c.looks[0].tags.includes(view.tag)));
+    const chip = (attr, text, on) => `<button type="button" class="wdx-lk-chip" ${attr} aria-pressed="${on}">${text}</button>`;
+    const none = !(store?.outfit(who()).pieces.length);
+    const save = `<form class="wdx-lk-save" data-wdx-lk-form>
+        <label class="wdx-lk-savename"><span class="vh">Name this look</span><input type="text" maxlength="60" placeholder="${esc(t('Name this look'))}" value="${esc(view.name)}" data-wdx-lk-name data-no-i18n dir="auto" autocomplete="off" enterkeyhint="done"></label>
+        <button type="submit" class="wdx-lk-key wdx-is-save" ${none ? 'disabled title="Put something on first."' : ''}><span>${ICON('plus')}<span>Save look</span></span></button>
+        <label class="wdx-lk-both"><input type="checkbox" data-wdx-lk-both ${view.both ? 'checked' : ''}><span>Both characters</span></label>
+        <details class="wdx-lk-tagbox" ${view.panel === 'tags' ? 'open' : ''}><summary data-wdx-lk-act="tagbox">Style tags${view.tags.size ? ` <b>${view.tags.size}</b>` : ''}</summary><div class="wdx-lk-chips">${STYLE_TAGS.map(([k, lb]) => `<label class="wdx-lk-chip"><input type="checkbox" value="${k}" data-wdx-lk-newtag ${view.tags.has(k) ? 'checked' : ''}><span>${esc(lb)}</span></label>`).join('')}</div></details>
+        <p class="wdx-lk-note">A look keeps the clothes, shoes, jewellery, hair and beard. Tattoos and the body shape stay as they are.</p>
+      </form>`;
+    const chips = [...(two ? [chip('data-wdx-lk-whose=""', 'All', !whose), ...WHO.map(k => chip(`data-wdx-lk-whose="${k}"`, WHOSE[k], whose === k))] : []),
+      ...used.map(([k, lb]) => chip(`data-wdx-lk-tag="${k}"`, esc(lb), view.tag === k))];
+    const find = all.length > 8 || q ? `<label class="wdx-lk-field wdx-lk-find"><span class="vh">Find a look</span><input type="search" placeholder="Find a look" value="${esc(view.q)}" data-wdx-lk-q></label>` : '';
+    const undo = view.removed ? '<p class="wdx-lk-undo wdx-lk-wallundo" role="status"><span>Look deleted.</span><button type="button" class="wdx-lk-key" data-wdx-lk-act="undo-delete"><span>Undo</span></button></p>' : '';
+    const shown = cards.slice(0, view.shown);
+    const list = shown.length ? `<ul class="wdx-lk-wall" data-wdx-lk-list="mine">${shown.map(wallCard).join('')}</ul>` : `<p class="wdx-lk-empty">${all.length ? 'No look matches that.' : esc(empty.mine)}</p>`;
+    const more = cards.length > shown.length ? `<button type="button" class="btn small quiet wdx-lk-more" data-wdx-lk-act="more">Show more (${cards.length - shown.length} left)</button>` : '';
+    const file = `<div class="wdx-lk-file">${all.length ? key('looks-file', 'Save my looks to a file', {icon: 'download'}) : ''}<label class="wdx-lk-key"><span>${ICON('upload')}<span>Open a looks file</span></span><input type="file" accept=".json,application/json" class="vh" data-wdx-lk-looksfile></label>
+        <p class="wdx-lk-note">My looks stay in this browser. A file keeps them safe, or brings them to another device or a friend.</p></div>`;
+    return {html: `${save}${undo}${find}${chips.length ? `<div class="wdx-lk-chips" role="group" aria-label="Show">${chips.join('')}</div>` : ''}${list}${more}${file}`, count: all.length};
+  }
+  function looksFile() {
+    const all = mine();
+    if (!all.length || typeof document === 'undefined') return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([looksText(all)], {type: 'application/json'}));
+    a.download = 'my-looks.json'; a.className = 'vh';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(all.length === 1 ? '1 look saved to your downloads.' : `${all.length} looks saved to your downloads.`, 'ok');
+  }
+  // a file's looks added to these, whole (a piece can be right and have no name here), and no look twice; a look of which
+  // nothing at all is known here is left out. {added, already, unknown, full}, or null when it isn't a looks file
+  async function addLooks(text) {
+    const got = readLooks(text);
+    if (!got) { toast('That isn’t a looks file from Vice Versa.', 'error'); draw(); return null; }
+    const r = {added: 0, already: 0, unknown: 0, full: false}, all = mine(), seen = new Set(all.map(lookKey)), add = [], pairs = new Map(), stamp = Date.now();
+    for (const w of WHO) {
+      const mineOf = got.filter(l => l.who === w);
+      if (!mineOf.length) continue;
+      try { await ctx.data?.load?.(w); await host.needPieces?.(w, [...new Set(mineOf.flatMap(l => l.outfit.pieces.map(p => p.id)))]); } catch { /* what is known already has to do then */ }
+    }
+    for (const [i, l] of got.entries()) {
+      if (!l.outfit.pieces.some(p => ctx.data?.item?.(p.id, l.who))) { r.unknown += l.outfit.pieces.length; continue; }
+      const x = {...l};
+      if (seen.has(lookKey(x))) { r.already++; continue; }
+      if (all.length + add.length >= LOOKS_MAX) { r.full = true; break; }
+      seen.add(lookKey(x));
+      if (x.pair) { if (!pairs.has(x.pair)) pairs.set(x.pair, 'p' + stamp.toString(36) + i.toString(36).padStart(3, '0')); x.pair = pairs.get(x.pair); }
+      add.push({...x, id: 'mine:' + stamp.toString(36) + i.toString(36).padStart(3, '0') + Math.random().toString(36).slice(2, 5), name: x.name || t('Look {0}', all.length + add.length + 1), at: stamp - i});
+    }
+    r.added = add.length;
+    if (add.length && !keepMine([...add, ...all])) return {...r, added: 0};
+    toast([r.added === 1 ? t('1 look added.') : r.added ? t('{0} looks added.', r.added) : t('Nothing new in this file.'), r.already && r.added ? (r.already === 1 ? t('1 was here already.') : t('{0} were here already.', r.already)) : '',
+      r.unknown > 1 ? t('{0} pieces aren’t known here and were left out.', r.unknown) : '', r.full ? t('My looks are full now.') : ''].filter(Boolean).join(' '), r.added ? 'ok' : 'info');
+    view.shown = PAGE;
+    draw();
+    return r;
   }
   // a story look the stage can show whole, from the game's own model of it (HD, its size on the card)
   const canHd = (l, sec) => sec === 'story' && !!l.hd && !!l.gameOutfit && typeof ctx.viewer?.showLook === 'function';
@@ -753,21 +1054,16 @@ export function create(ctx = {}) {
   }
 
   async function sectionHtml(sec) {
+    if (sec === 'mine') return wallHtml();
     const w = who();
     let looks = await list(sec, w);
     const total = looks.length;
     let top = '';
-    if (sec === 'story' || sec === 'mine') {
+    if (sec === 'story') {
       top += `<label class="wdx-lk-field wdx-lk-find"><span class="vh">Find a look</span><input type="search" placeholder="Find a look" value="${esc(view.q)}" data-wdx-lk-q></label>`;
       const q = view.q.trim().toLowerCase();
       if (q) looks = looks.filter(l => l.name.toLowerCase().includes(q) || t(l.name).toLowerCase().includes(q));
     }
-    if (sec === 'mine' && total) {
-      const used = STYLE_TAGS.filter(([k]) => looks.some(l => l.tags.includes(k)));
-      if (used.length) top += `<div class="wdx-lk-chips" role="group" aria-label="Style tags">${used.map(([k, lb]) => `<button type="button" class="wdx-lk-chip" data-wdx-lk-tag="${k}" aria-pressed="${view.tag === k}">${esc(lb)}</button>`).join('')}</div>`;
-      if (view.tag) looks = looks.filter(l => l.tags.includes(view.tag));
-    }
-    if (sec === 'mine' && view.removed) top += `<p class="wdx-lk-undo" role="status"><span>Look deleted.</span> <button type="button" class="btn small quiet" data-wdx-lk-act="undo-delete">Undo</button></p>`;
     if ((sec === 'story' || sec === 'save') && looks.length && ctx.viewer?.renderTo) {
       const need = looks.slice(0, view.shown).some(l => !l.thumb && !thumbs.has(pk(l)));
       if (need || view.busy === 'pictures') top += `<button type="button" class="btn small quiet wdx-lk-pics" data-wdx-lk-act="${view.busy === 'pictures' ? 'stop-pictures' : 'pictures'}">${ICON('image')}<span>${view.busy === 'pictures' ? 'Stop making pictures' : 'Make pictures'}</span></button>`;
@@ -792,7 +1088,7 @@ export function create(ctx = {}) {
   function actionsHtml() {
     const draftEmpty = !(store?.outfit(who()).pieces.length);
     return `<div class="wdx-lk-acts" role="toolbar" aria-label="Looks" data-wdx-rove="lk-acts">
-      <button type="button" class="btn small" data-wdx-lk-act="save-open" aria-expanded="${view.panel === 'save'}" ${draftEmpty ? 'disabled title="Put something on first."' : ''}>${ICON('plus')}<span>Save this look</span></button>
+      <button type="button" class="btn small" data-wdx-lk-act="save-open" ${draftEmpty ? 'disabled title="Put something on first."' : ''}>${ICON('plus')}<span>Save this look</span></button>
       <span class="wdx-lk-split">
         <button type="button" class="btn small" data-wdx-lk-act="roll">${ICON('sparkles')}<span>Randomise</span></button><button type="button" class="btn small wdx-lk-caret" data-wdx-lk-act="roll-open" aria-expanded="${view.panel === 'roll'}" aria-controls="wdx-lk-panel" title="Randomise options">${ICON('chevron-down')}<span class="vh">Randomise options</span></button>
       </span>
@@ -800,13 +1096,6 @@ export function create(ctx = {}) {
     </div>`;
   }
   function panelHtml() {
-    if (view.panel === 'save') {
-      return `<form class="wdx-lk-panel" id="wdx-lk-panel" data-wdx-lk-form>
-        <label class="wdx-lk-field"><span>Name</span><input type="text" maxlength="60" required data-wdx-lk-name data-no-i18n value="${esc(t('Look {0}', mine().filter(l => l.who === who()).length + 1))}"></label>
-        <fieldset class="wdx-lk-set"><legend>Style tags</legend><div class="wdx-lk-chips">${STYLE_TAGS.map(([k, lb]) => `<label class="wdx-lk-chip"><input type="checkbox" value="${k}" data-wdx-lk-newtag><span>${esc(lb)}</span></label>`).join('')}</div></fieldset>
-        <span class="wdx-lk-row"><button type="submit" class="btn small primary">Save look</button><button type="button" class="btn small quiet" data-wdx-lk-act="panel-close">Cancel</button></span>
-      </form>`;
-    }
     if (view.panel === 'roll') {
       const p = prefRoll(), exp = !!host.experimental?.();
       return `<div class="wdx-lk-panel" id="wdx-lk-panel" role="group" aria-label="Randomise options">
@@ -839,18 +1128,32 @@ export function create(ctx = {}) {
         <div class="wdx-lk-list" id="wdx-lk-${k}" ${sec === k ? '' : 'hidden'}>${sec === k ? inner : ''}</div>
       </section>`).join('')}`;
     if (sec === 'save') list('save').then(freePictures);
+    if (sec === 'mine') fillWall();
     // EXTRAS: the clothes on the tiles come with this character's list, which may still be on its way
     const w = who();
     if (sec && ctx.data?.load && ctx.data.ready && !ctx.data.ready(w)) Promise.resolve(ctx.data.load(w)).then(() => { if (alive && w === who() && ctx.data.ready(w)) draw(); }, () => {});
+    // (and on the wall the other person's looks too)
+    const x2 = WHO.find(x => x !== w);
+    if (sec === 'mine' && ctx.data?.load && ctx.data.ready && !ctx.data.ready(x2) && mine().some(l => l.who === x2 && !big.has(l.id))) Promise.resolve(ctx.data.load(x2)).then(() => { if (alive && ctx.data.ready(x2)) draw(); }, () => {});
     if (keep) { const x = body.querySelector(keep); if (x) { x.focus({preventScroll: true}); if (x.matches('input[type="search"], input[type="text"]')) { const v = x.value.length; try { x.setSelectionRange(v, v); } catch { /* not a text box */ } } } }
   }
   function focusKey(x) {
     const id = x.closest('[data-wdx-lk-id]')?.dataset.wdxLkId, item = x.closest('[data-wdx-lk-item]')?.dataset.wdxLkItem;
-    const sel = ['data-wdx-lk-act', 'data-wdx-lk-q', 'data-wdx-lk-tag', 'data-wdx-lk-opt', 'data-wdx-lk-roll', 'data-wdx-lk-name', 'data-wdx-lk-newname']
+    const sel = ['data-wdx-lk-act', 'data-wdx-lk-q', 'data-wdx-lk-tag', 'data-wdx-lk-opt', 'data-wdx-lk-roll', 'data-wdx-lk-name', 'data-wdx-lk-newname', 'data-wdx-lk-whose', 'data-wdx-lk-both']
       .map(a => (x.hasAttribute(a) ? `[${a}${x.getAttribute(a) ? `="${CSS.escape(x.getAttribute(a))}"` : ''}]` : '')).find(Boolean);
     if (!sel) return null;
     const sec = x.closest('[data-wdx-lk-sec]')?.dataset.wdxLkSec;
     return `${sec ? `[data-wdx-lk-sec="${sec}"] ` : ''}${id ? `[data-wdx-lk-id="${CSS.escape(id)}"] ` : ''}${item ? `[data-wdx-lk-item="${CSS.escape(item)}"] ` : ''}${sel}`;
+  }
+  function markOn() {
+    for (const el2 of body?.querySelectorAll('.wdx-lk-wc[data-wdx-lk-id]') || []) {
+      const c = cardOf(el2.dataset.wdxLkId), on = !!c && onNow(c), b = el2.querySelector('[data-wdx-lk-act="wwear"]');
+      if (el2.classList.contains('wdx-is-on') === on) continue;
+      el2.classList.toggle('wdx-is-on', on);
+      if (!b) continue;
+      if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+      b.firstElementChild.innerHTML = `${on ? ICON('check') : ''}<span>${on ? 'Wearing now' : 'Put it on'}</span>`;
+    }
   }
   function setStatus(text) {
     view.status = text || '';
@@ -864,26 +1167,48 @@ export function create(ctx = {}) {
     const src = node.closest('[data-wdx-lk-sec]')?.dataset.wdxLkSec || 'mine';
     return (await list(src)).find(l => l.id === id) || find(id);
   }
+  // the stage shows what is put on: the face for the hair, the person for clothes (never when the view is the player's own)
+  function see(face = false) {
+    const cam = store?.get?.().camera;
+    if (!ctx.viewer?.camera || cam?.auto === false) return;
+    if (face ? cam?.preset !== 'face' : !['three-quarter', 'full'].includes(cam?.preset)) ctx.viewer.camera(face ? 'face' : 'three-quarter');
+  }
+  // a phone's panel: up for the wall of pictures, down again to see the look on the person
+  function raise(sheet) {
+    const ui = store?.get?.().ui;
+    if (ui && ui.sheet !== sheet && body?.closest('[data-wdx-shell]')?.dataset.wdxLayout === 'phone') store.set({ui: {...ui, sheet}});
+  }
+  const CARD_ACTS = new Set(['card', 'wwear', 'woutfit', 'wface', 'wfav', 'wask', 'wkeep', 'wdelete']);
   async function onClick(e) {
-    const b = e.target.closest?.('[data-wdx-lk-act], [data-wdx-lk-tag]');
+    const b = e.target.closest?.('[data-wdx-lk-act], [data-wdx-lk-tag], [data-wdx-lk-whose]');
     if (!b || !body?.contains(b) || b.disabled) return;
+    if (b.dataset.wdxLkWhose !== undefined) { view.whose = b.dataset.wdxLkWhose; view.shown = PAGE; draw(); return; }
     if (b.dataset.wdxLkTag !== undefined) { view.tag = view.tag === b.dataset.wdxLkTag ? '' : b.dataset.wdxLkTag; draw(); return; }
     const a = b.dataset.wdxLkAct;
     if (a === 'backup') { view.backup = !b.closest('details')?.open; return; }
+    if (a === 'tagbox') { view.panel = b.closest('details')?.open ? null : 'tags'; return; }
+    const c = b.closest('.wdx-lk-wc') && cardOf(b.closest('[data-wdx-lk-id]').dataset.wdxLkId);
+    if (c && CARD_ACTS.has(a)) {
+      if (a === 'card' && body.clientWidth > 130) { view.card = view.card === c.id ? null : c.id; view.ask = null; view.newname = null; await draw(); body?.querySelector('.wdx-is-open.wdx-lk-wc')?.scrollIntoView?.({block: 'nearest', behavior: 'smooth'}); }
+      else if (a === 'card' || a === 'wwear') { if (b.getAttribute('aria-disabled') !== 'true') { raise('half'); see(); wearCard(c.looks); } }
+      else if (a === 'woutfit' || a === 'wface') { raise('half'); see(a === 'wface'); wearCard(c.looks, a === 'woutfit' ? 'outfit' : 'face'); }
+      else if (a === 'wfav') { for (const l of c.looks) favourite('look', l, !c.fav); }
+      else if (a === 'wask') { view.ask = c.id; await draw(); body?.querySelector('[data-wdx-lk-act="wkeep"]')?.focus({preventScroll: true}); }
+      else if (a === 'wkeep') { view.ask = null; draw(); }
+      else if (a === 'wdelete') { removeCard(c.looks.map(l => l.id)); body?.querySelector('[data-wdx-lk-act="undo-delete"]')?.focus({preventScroll: true}); }
+      return;
+    }
     if (a === 'open') {
       const k = b.closest('[data-wdx-lk-sec]').dataset.wdxLkSec;
-      view.open = view.open === k ? null : k; view.q = ''; view.tag = ''; view.shown = PAGE; view.rename = null;
+      view.open = view.open === k ? null : k; view.q = ''; view.tag = ''; view.shown = PAGE; view.card = null; view.ask = null;
       ctx.prefs?.set('looks.open', view.open || '');
+      if (view.open === 'mine' && mine().length) raise('full');
       draw();
     } else if (a === 'wear') wear(await lookOf(b));
     else if (a === 'fav') { const l = await lookOf(b); if (l) favourite('look', l, !isFavourite('look', l.id)); }
     else if (a === 'compare') { const l = await lookOf(b); if (l) compare(prefCmp(), {a: l}); }
     else if (a === 'hd') showHd(await lookOf(b));
-    else if (a === 'more-tools') { const id = b.closest('[data-wdx-lk-id]').dataset.wdxLkId; view.more = view.more === id ? null : id; draw(); }
-    else if (a === 'rename') { view.more = null; view.rename = b.closest('[data-wdx-lk-id]').dataset.wdxLkId; await draw(); body.querySelector('[data-wdx-lk-newname]')?.select(); }
-    else if (a === 'rename-cancel') { view.rename = null; draw(); }
-    else if (a === 'dup') duplicateLook(b.closest('[data-wdx-lk-id]').dataset.wdxLkId);
-    else if (a === 'delete') removeLook(b.closest('[data-wdx-lk-id]').dataset.wdxLkId);
+    else if (a === 'dup') { view.card = null; duplicateLook(b.closest('[data-wdx-lk-id]').dataset.wdxLkId); }
     else if (a === 'undo-delete') restoreRemoved();
     else if (a === 'more') { view.shown += PAGE; draw(); }
     else if (a === 'pictures') makePictures((await list(view.open)).slice(0, view.shown));
@@ -893,8 +1218,9 @@ export function create(ctx = {}) {
     else if (a === 'fav-file') favFile();
     else if (a === 'fav-copy') favCopy();
     else if (a === 'fav-import') favImport(body.querySelector('[data-wdx-lk-favtext]')?.value || '');
-    else if (a === 'save-open' || a === 'roll-open') { const p = a === 'save-open' ? 'save' : 'roll'; view.panel = view.panel === p ? null : p; await draw(); body.querySelector(p === 'save' ? '[data-wdx-lk-name]' : '[data-wdx-lk-roll]')?.focus(); }
-    else if (a === 'panel-close') { view.panel = null; draw(); }
+    else if (a === 'looks-file') looksFile();
+    else if (a === 'save-open') { view.panel = null; view.open = 'mine'; ctx.prefs?.set('looks.open', 'mine'); await draw(); const f = body?.querySelector('[data-wdx-lk-name]'); f?.scrollIntoView?.({block: 'center'}); f?.focus({preventScroll: true}); }
+    else if (a === 'roll-open') { view.panel = view.panel === 'roll' ? null : 'roll'; await draw(); body.querySelector('[data-wdx-lk-roll]')?.focus(); }
     else if (a === 'roll') { const p = prefRoll(); randomise({sameColour: p.sameColour, owned: p.owned, experimental: p.experimental, keepHair: p.keepHair}); }
     else if (a === 'compare-save') compare(prefCmp());
   }
@@ -905,6 +1231,15 @@ export function create(ctx = {}) {
       if (k === 'hair') setRoll({keepHair: !x.checked, locked: p.locked.filter(y => y !== 'hair')});
       else setRoll({locked: x.checked ? p.locked.filter(y => y !== k) : [...new Set([...p.locked, k])]});
     } else if (x.dataset?.wdxLkOpt) setRoll({[x.dataset.wdxLkOpt]: x.checked});
+    else if (x.dataset?.wdxLkBoth !== undefined) view.both = x.checked;
+    else if (x.dataset?.wdxLkNewtag !== undefined) { if (x.checked) view.tags.add(x.value); else view.tags.delete(x.value); }
+    else if (x.dataset?.wdxLkNewname !== undefined) nameCard(x);
+    else if (x.dataset?.wdxLkLooksfile !== undefined && x.files?.[0]) {
+      const f = x.files[0];
+      x.value = '';
+      if (f.size > LOOKS_FILE.max) { toast('That isn’t a looks file from Vice Versa.', 'error'); return; }
+      f.text().then(addLooks, () => toast('That isn’t a looks file from Vice Versa.', 'error'));
+    }
     else if (x.dataset?.wdxLkFavfile !== undefined && x.files?.[0]) {
       const f = x.files[0];
       x.value = '';
@@ -913,7 +1248,17 @@ export function create(ctx = {}) {
     }
   }
   let typing = null;
+  // the open card's name, changed where it stands (both looks of a pair)
+  function nameCard(x) {
+    const c = cardOf(x.closest('[data-wdx-lk-id]')?.dataset.wdxLkId), name = x.value.replace(/\s+/g, ' ').trim();
+    view.newname = null;
+    if (!c || !name || name === c.looks[0].name) { draw(); return; }
+    for (const l of c.looks) renameLook(l.id, name);
+    emit('announce', {text: 'Name changed.'});
+  }
   function onInput(e) {
+    if (e.target.dataset?.wdxLkName !== undefined) { view.name = e.target.value; return; }
+    if (e.target.dataset?.wdxLkNewname !== undefined) { view.newname = e.target.value; return; }
     if (e.target.dataset?.wdxLkQ === undefined) return;
     view.q = e.target.value; view.shown = PAGE;
     clearTimeout(typing);
@@ -923,19 +1268,27 @@ export function create(ctx = {}) {
     const f = e.target;
     if (f.dataset?.wdxLkForm !== undefined) {
       e.preventDefault();
-      const nm = f.querySelector('[data-wdx-lk-name]')?.value || '', tags = [...f.querySelectorAll('[data-wdx-lk-newtag]:checked')].map(x => x.value);
-      const id = saveLook(nm, {tags});
-      if (id) { view.panel = null; view.open = 'mine'; ctx.prefs?.set('looks.open', 'mine'); emit('announce', {text: 'Saved to My looks.'}); draw(); }
-    } else if (f.dataset?.wdxLkRename) {
+      if (!store?.outfit(who()).pieces.length) return;
+      saveCard(view.name, {tags: [...view.tags], both: view.both}).then(id => {
+        if (!id) return;
+        Object.assign(view, {name: '', tags: new Set(), panel: null, open: 'mine', card: null, removed: null, tag: '', q: ''});
+        ctx.prefs?.set('looks.open', 'mine');
+        emit('announce', {text: 'Saved to My looks.'});
+        draw();
+      });
+    } else if (f.dataset?.wdxLkRename !== undefined) {
       e.preventDefault();
-      const id = f.dataset.wdxLkRename;
-      view.rename = null;
-      if (!renameLook(id, f.querySelector('[data-wdx-lk-newname]')?.value)) draw();
+      f.querySelector('[data-wdx-lk-newname]')?.blur();           // (its change event keeps the name)
     }
   }
   // Alt+Up/Down moves one of My looks; Escape closes a panel
   function onKey(e) {
-    if (e.key === 'Escape' && view.panel) { view.panel = null; draw(); return; }
+    if (e.key === 'Escape' && (view.panel || view.card)) {
+      e.stopPropagation();
+      if (view.ask) view.ask = null; else if (view.card) { view.card = null; view.newname = null; } else view.panel = null;
+      draw();
+      return;
+    }
     if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
     const card = e.target.closest?.('[data-wdx-lk-sec="mine"] [data-wdx-lk-id]');
     if (!card) return;
@@ -949,8 +1302,8 @@ export function create(ctx = {}) {
     else if (e.type === 'dragover' && card && dragging) e.preventDefault();
     else if (e.type === 'drop' && card && dragging) {
       e.preventDefault();
-      const all = mine().filter(l => l.who === who()).map(l => l.id), from = all.indexOf(dragging), to = all.indexOf(card.dataset.wdxLkId);
-      if (from >= 0 && to >= 0) moveLook(dragging, to - from);
+      const all = mine(), from = all.findIndex(l => l.id === dragging), to = all.findIndex(l => l.id === card.dataset.wdxLkId);
+      if (from >= 0 && to >= 0 && from !== to) { all.splice(to, 0, ...all.splice(from, 1)); keepMine(all); draw(); }
       dragging = null;
     } else if (e.type === 'dragend') { dragging = null; body?.querySelector('.wdx-lk-dragging')?.classList.remove('wdx-lk-dragging'); }
   }
@@ -1079,14 +1432,14 @@ export function create(ctx = {}) {
   function mount(region) {
     if (bus && !listening) {
       listening = true;
-      offs.push(bus.on('char:change', () => { view.q = ''; view.tag = ''; view.shown = PAGE; view.rename = null; view.hdLook = null; pool = null; closeCompare(); draw(); }));
-      offs.push(bus.on('host:update', () => { const f = host.file?.() || ''; if (f !== lastFile) { lastFile = f; cache.save = {}; cache.story = {}; thumbs.clear(); askedFor.clear(); } pool = null; draw(); }));
+      offs.push(bus.on('char:change', () => { view.q = ''; view.tag = ''; view.shown = PAGE; view.hdLook = null; pool = null; closeCompare(); draw(); }));
+      offs.push(bus.on('host:update', () => { const f = host.file?.() || ''; if (f !== lastFile) { lastFile = f; cache.save = {}; cache.story = {}; thumbs.clear(); askedFor.clear(); tried.clear(); for (const l of mine()) if (big.has(l.id)) thumbs.set(pk(l), big.get(l.id)); } pool = null; draw(); }));
       offs.push(bus.on('item:fav', d => { if (d?.id && d.from !== NAME) favourite('item', d.id, d.on !== false, WHO.includes(d.who) ? d.who : who()); }));
       offs.push(bus.on('item:try', d => { if (d?.id) remember('item', d.id); }));
       offs.push(bus.on('outfit:change', () => {
         const b = body?.querySelector('[data-wdx-lk-act="save-open"]'), none = !(store?.outfit(who()).pieces.length);
         // the viewer's next dress() ends a whole story look
-        if (view.hdLook) { view.hdLook = null; view.status = ''; draw(); } else if (b && b.disabled !== none) draw();
+        if (view.hdLook) { view.hdLook = null; view.status = ''; draw(); } else if (b && b.disabled !== none) draw(); else if (view.open === 'mine') markOn();
       }));
     }
     el = region;
@@ -1111,7 +1464,7 @@ export function create(ctx = {}) {
     alive = false;
     cmpRun++;
     for (const f of offs.splice(0)) { try { f(); } catch { /* gone */ } }
-    clearTimeout(typing); clearTimeout(still);
+    clearTimeout(typing); clearTimeout(still); clearTimeout(later);
     if (dlg) { Object.values(view.cmp?.pics || {}).forEach(u => u && URL.revokeObjectURL(u)); if (dlg.open) dlg.close?.(); dlg.remove?.(); dlg = null; }
     body?.remove?.();
     body = null; el = null;
@@ -1119,5 +1472,7 @@ export function create(ctx = {}) {
   }
   return {mount, list, wear, saveLook, renameLook, removeLook, favourite, isFavourite, favourites, recent, randomise, compare, dispose,
     // lane F's own (tests and the rail): not in the contract's block
-    duplicateLook, moveLook, restoreRemoved, diffOf, makePictures, favImport};
+    duplicateLook, moveLook, restoreRemoved, diffOf, makePictures, favImport,
+    // EXTRAS: the wall
+    saveCard, removeCard, wearCard, cards: () => cardsOf(mine()), addLooks, wallHtml};
 }
