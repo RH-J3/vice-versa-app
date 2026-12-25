@@ -223,7 +223,9 @@ body:not(.vv-edit) .vr { display: none; }
 
 /* ================================================================ home: the cover */
 body[data-vv-tab="overview"] .shell-main { max-width: none; margin: 0; padding: 0; }
-body[data-vv-tab="overview"] #main { box-sizing: border-box; width: 100%; max-width: none; margin: 0; padding: 0 0 calc(var(--vm-bar) + 2rem); }
+body[data-vv-tab="overview"] #main { box-sizing: border-box; width: 100%; max-width: none; margin: 0; padding: 0 0 1.75rem; }
+.vv-edit .shell-main.shell-main > .foot { box-sizing: border-box; padding-bottom: calc(var(--vm-bar) + 1.25rem); }   /* the page's last lines (source, licence) end above the fixed bar */
+.foot .legal a:not(:has(.icon)) { display: inline; } .foot .legal :is(a, .support-link):has(.icon) { align-items: baseline; } .foot .legal .icon { margin-block-end: -.15em; }   /* one line of writing for all of them */
 body[data-vv-tab="overview"] #main > :not(#panel) { margin-inline: var(--vm-x); }
 body[data-vv-tab="overview"] #main > :has(+ #panel) { margin-block: .75rem; }
 body[data-vv-tab="overview"] #panel { padding: 0; margin: 0; }

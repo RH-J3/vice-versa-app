@@ -166,7 +166,7 @@ body.vvs-flow .route, body.vvs-flow .sgxb-nav { display: none; }
 .vv-rv .vv-rv-v { display: inline-flex; align-items: center; gap: .5rem; }
 .vv-rv .vv-rv-x { padding-block: .1rem; }
 .vv-rv li.vv-rv-spare { box-shadow: inset 3px 0 0 var(--sg-sign-red-text); padding-inline-start: .5rem; }
-.vv-rv li.vv-rv-check { box-shadow: inset 3px 0 0 var(--sg-sign-yellow-text); padding-inline-start: .5rem; }
+.vv-rv li.vv-rv-check { box-shadow: inset 3px 0 0 var(--sg-sign-yellow-text); padding-inline-start: .85rem; }
 .vv-rv .vv-rv-gone { align-items: center; font-style: italic; }
 .vv-rv .vv-rv-head small.vv-rv-hint { color: var(--sg-text-2); }
 /* Car restore (ui/extras-restore.js) */

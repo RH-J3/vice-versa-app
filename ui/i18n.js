@@ -123,7 +123,12 @@
   // Save Garage's words (so updates from Save Garage apply cleanly) and the credits, footer and notices ([data-vv-keep])
   // keep naming Save Garage and NotHGM, as Save Garage's NOTICE asks
   const VV_KEEP = /(?:[Oo]fficial |[Vv]ersion of |[Bb]ased on |[Ss]upport )Save Garage|Save Garage(?: by NotHGM| ©|’s Discord|'s Discord| releases)/g;
-  const brand = (t, el) => !t || t.indexOf('Save Garage') < 0 || (el && el.closest && el.closest('[data-vv-keep]')) ? t
+  // What is Save Garage's and not this copy's keeps its name whole: who makes it, its Discord, its tips, its 3D models and its
+  // backup service. The English words decide, so every language says the same; the credits, the Discord page and the
+  // Support window are Save Garage's from top to bottom
+  const VV_THEIRS = /\bHGM\b|[Oo]fficial Save Garage|[Ss]upport(?:ing)? Save Garage|Save Garage (?:Discord|website|pool|community|staff)|Save Garage[’']s (?:backup service|3D models|own(?:, exported| (?:3D models|services?|tool|high-detail)))|made in spare time|made by a very small team|telling a friend about/;
+  const VV_PARTS = '[data-vv-keep], .credits, #support, .support-card, .support-nudge, .dc-head, .dc-body, #help-support';
+  const brand = (t, el, en = t) => !t || t.indexOf('Save Garage') < 0 || VV_THEIRS.test(en) || (el && el.closest && el.closest(VV_PARTS)) ? t
     : t.replace(VV_KEEP, m => m.replace('Save Garage', '\u0001')).replace(/Save Garage/g, 'Vice Versa').replace(/\u0001/g, 'Save Garage');
   const FIELDS = 'input[placeholder], input[aria-label], textarea[placeholder], textarea[aria-label]';
   function doText(node) {
@@ -132,7 +137,7 @@
     if (rec && node.data === rec.out) en = rec.en;     // our own earlier write
     const lead = en.match(/^\s*/)[0], trail = en.match(/\s*$/)[0];
     const x = tr(en);
-    const out = brand(x == null ? en : lead + x + trail, node.parentElement);   // EXTRAS: brand()
+    const out = brand(x == null ? en : lead + x + trail, node.parentElement, en);   // EXTRAS: brand()
     seen.set(node, {en, out});
     if (node.data !== out) node.data = out;
   }
@@ -144,7 +149,7 @@
       rec ??= {};
       const r = rec[a];
       const en = r && cur === r.out ? r.en : cur;
-      const x = tr(en), out = brand(x == null ? en : x, el);   // EXTRAS: brand()
+      const x = tr(en), out = brand(x == null ? en : x, el, en);   // EXTRAS: brand()
       rec[a] = {en, out};
       if (cur !== out) el.setAttribute(a, out);
     }
