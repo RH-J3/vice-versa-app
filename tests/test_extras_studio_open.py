@@ -121,6 +121,13 @@ console.log(JSON.stringify({brown, tip: paint(brown, 1, 1, 1, null), root: paint
         self.assertGreater(got['pink'][0], got['pink'][2])
         self.assertGreater(got['pink'][2], got['pink'][1] * 3)                                   # another colour picked for it
 
+    def test_the_places_name_stays_out_of_a_phones_row_of_buttons(self):
+        # studio-menus.css shows it on a computer by the button's own name, so a phone has to take it away by that name too
+        self.assertIn('#sn-sc-place span { display: block;', source('studio-menus.css'))
+        css = source('studio-next.css')
+        phone = css[css.index('  html:not([data-car-editor]) {'):]
+        self.assertIn('& .sn-sc span, & #sn-sc-place span { display: none; }', phone)
+
     def test_no_model_leads_back_in_one_press(self):
         js = source('studio-next.js')
         miss = cut(js, 'function missing() {', '\n}\n')

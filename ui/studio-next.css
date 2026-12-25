@@ -121,7 +121,7 @@ body.sn-editing .sn-title { display: none; }
     & .sn-scene-sep { margin: 0 1px; }
     & .sn-scene-pop { right: 0; }
     & .sn-sc { min-width: 0; width: 38px; height: 40px; padding: 0; justify-content: center; }
-    & .sn-sc span { display: none; }
+    & .sn-sc span, & #sn-sc-place span { display: none; }      /* the place's name is in the row above */
     & .sn-sc-p { padding: 13px 14px; font-size: 15px; }
     & #sn-edit-tab { position: fixed; inset: auto 16px calc(18px + env(safe-area-inset-bottom)); height: 54px; border-radius: 14px; border: 0; background: #fff; color: #0b0e16; font-size: 17px; font-weight: 700; }
     & .sn-hud { display: none; }
