@@ -850,6 +850,10 @@ export function create(ctx = {}) {
     return c;
   }
   const unpin = key => { if (key) cache?.unpin(key); perf.bytesDirty = true; };
+  // EXTRAS: a file that waits for others before it stands there (a body for its hair) isn't let go meanwhile, however long
+  // they take: its pictures would be black. keys: those of the ones that wait
+  const hold = (e, keys) => { if (e?.key && !keys.over && cache?.pin(e.key)) keys.push(e.key); return e; };
+  const letGo = keys => { keys.over = true; for (const k of keys.splice(0)) unpin(k); };
   // EXTRAS: other tattoos on the body that stands there, or another skin, without making it again
   async function reInk(w) {
     const inks = inkNow(w), tone = toneNow(w);
@@ -904,13 +908,14 @@ export function create(ctx = {}) {
     ghost(true); note('');
     let done = () => {};
     try { done = (await host.guard?.('wardrobe')) || done; } catch { /* never in the way */ }
+    const kept = [];                                             // EXTRAS (hold)
     try {
       const {THREE, S, L} = M;
       const tiers = S.tiersFor(C.base, 'web');
       const strands = C.hairs || (C.hair ? [{slot: 'base-hair', src: C.hair}] : []);          // (EXTRAS: a person made of two files)
-      const body = template(tiers[0].src, 'web', {signal, priority: -10, kind: 'base'});
+      const body = template(tiers[0].src, 'web', {signal, priority: -10, kind: 'base'}).then(e => hold(e, kept));
       const [eb, ...ehs] = await Promise.all([body,
-        ...strands.map(x => template((x.src.hd && C.hairs && !phone() ? x.src.hd : S.tiersFor(x.src, 'web')[0].src), x.src.hd && C.hairs && !phone() ? 'hd' : 'web', {signal, priority: -5, ...(C.npc ? {onto: x.onto, body, full: x.full, wild: x.wild, turn: x.turn} : {})}).catch(e => { if (isAbort(e)) throw e; return null; }))]);
+        ...strands.map(x => template((x.src.hd && C.hairs && !phone() ? x.src.hd : S.tiersFor(x.src, 'web')[0].src), x.src.hd && C.hairs && !phone() ? 'hd' : 'web', {signal, priority: -5, ...(C.npc ? {onto: x.onto, body, full: x.full, wild: x.wild, turn: x.turn} : {})}).then(e => hold(e, kept)).catch(e => { if (isAbort(e)) throw e; return null; }))]);
       await skinBody(eb, 'web', signal).catch(e => { if (isAbort(e)) throw e; });
       await Promise.all([host.tattoosReady?.(), M.Tt.ready()]);
       const inks = inkNow(w), pics = await M.Tt.load(w, inks.split(','));
@@ -946,7 +951,7 @@ export function create(ctx = {}) {
       ghost(false);
       note(t(e?.code === 'offline' || e?.code === 'none' ? 'Couldn’t get the model. Check your internet connection and try again.' : 'The 3D viewer couldn’t start in this browser.'), true);
       emit('error', {module: NAME, code: e?.code || 'base', detail: String(e?.message || e)});
-    }
+    } finally { letGo(kept); }
   }
   function clearAll() {
     endPreview(true);
@@ -2224,13 +2229,14 @@ export function create(ctx = {}) {
   async function hdOne(j, signal) {
     const {THREE, L} = M, v = view;
     if (j.kind === 'base') {
-      const e = await template(j.src, 'hd', {signal, priority: 0, kind: 'base'});
-      await skinBody(e, j.tier, signal).catch(x => { if (isAbort(x)) throw x; });
-      if (signal.aborted || v !== view || !base) throw abortErr();
+      const kept = [], e = hold(await template(j.src, 'hd', {signal, priority: 0, kind: 'base'}), kept);
+      await skinBody(e, j.tier, signal).catch(x => { if (isAbort(x)) { letGo(kept); throw x; } });
+      if (signal.aborted || v !== view || !base) { letGo(kept); throw abortErr(); }
       const U = L.pieceUniforms(THREE, {scalp: true});
       U.sgBrow.value = who === 'lucia' && !C.npc ? 1 : 0; L.ownColours(THREE, U, who, C, live?.body);
       U.sgFade.value = 0;
       const obj = instance(e, U, {base: true});
+      letGo(kept);
       const r = v.replaceBase(obj, {meshLayers: C.layers || {}});
       if (!r) { unpin(e.key); return; }
       const old = base;
