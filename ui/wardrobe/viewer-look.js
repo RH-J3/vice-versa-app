@@ -466,8 +466,8 @@ export function covered(THREE, o, part, by, fore = null, over = null, line = nul
   if (inside && !by) {
     const near = whole ? null : farFrom(hair, 9), off = whole ? null : farFrom(largest(i => near[i] > 0.012), 16);
     for (let i = 0; i < n; i++) part[i] = Math.max(part[i], 0.72 * (whole ? 1 : s(off[one[i]], 0.012, 0.022)) * s(inside(i), 0.002, 0.01));
-  } else if (!by) {
-    // on their own face: a bare spot in the middle of longer hair, no wider than a thumb (a bald crown stays bald)
+  } else {
+    // on their own face: a bare spot in the middle of the hair, no wider than a thumb (a bald crown stays bald)
     const near = farFrom(hair, 9), off = farFrom(largest(i => near[i] > 0.012), 16);
     for (let i = 0; i < n; i++) part[i] = Math.max(part[i], 0.97 * s(off[one[i]], 0.012, 0.022) * (1 - s(near[one[i]], 0.013, 0.02)));
   }

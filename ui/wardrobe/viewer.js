@@ -678,7 +678,7 @@ export function create(ctx = {}) {
           if (r.loose) head = e.root;
         }
         // (a cut that is shaved to the skin, and Jason's own: viewer-style.js SHAVED)
-        const left = segs && !body && (M.Hs.SHAVED[cut] || (face === 'jason' && M.Hs.SHAVED.own));
+        const left = segs && (M.Hs.SHAVED[cut] || (face === 'jason' && M.Hs.SHAVED.own));
         if (left) { const l = []; obj.traverse(o => { if ((o.isLineSegments || o.isLine) && H.slotOf(o) === 'hair') l.push(o); }); M.Hs.shave(THREE, l, H.lineIndex, left); }
         if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: !live && v.quality !== 'simple', lamps: live && {U: live.lamps.U, PARS: M.La.PARS}, tier, person: !!body && !lent, bare: /\/lucia\//.test(src.url), phone: v.software ? 'slow' : phone(), yieldFn: () => slicer.yield(),
           lash: (o, index) => M.Br.shapeLashes(THREE, o, index, {drop}), fit: (item || head) && ((root, lines) => fitHair(root, lines, cut || (head ? '' : /_([0-9a-f]{16})/.exec(src.url)?.[1]), head, wild ? 90 : 26, how?.look))});
@@ -1023,7 +1023,7 @@ export function create(ctx = {}) {
   // a shade of their own in the game, not part of a hairstyle's file). Kept for what is put on later
   // (top: only the hair on top has it: shaved or faded sides stay as they grow)
   let dyed = {hair: null, beard: null, top: false};
-  const CLOSE = 0.012, close = (o, person = C?.npc) => !person && hairKind(o) === 'hair' && o.geometry?.userData?.sgLong < CLOSE;      // (hair cut to the skin, metres: it shows through)
+  const CLOSE = 0.012, SHAVEN = 0.0025, close = (o, person = C?.npc) => hairKind(o) === 'hair' && o.geometry?.userData?.sgLong < (person ? SHAVEN : CLOSE);      // (hair cut to the skin, metres: it shows through)
   const onTop = () => { let long = false, short = false; if (dyed.top) for (const [k, s] of view.slots) if (!k.startsWith('base-')) s.root?.traverse(o => { if (hairKind(o) === 'hair') { long ||= o.geometry?.userData?.sgLong > 0.02; short ||= close(o); } }); return long && short; };
   const DYE = 0.42;                              // a swatch shows hair in light; the strands themselves are darker
   // a strong colour is taken darker still: lit, a red as light as a blonde glows
@@ -1084,18 +1084,18 @@ export function create(ctx = {}) {
     const key = `${base.key}|${[...worn, ...brows].map(w => aid(w.points)).join()}`;
     if (key === scalpKey) return;
     scalpKey = key;
-    const most = worn.filter(w => w.n).sort((a, b) => b.n - a.n)[0] || worn[0], crop = most?.crop && M.L.onSkin(M.THREE, view.base.root, most.points) > 0.8 ? most.crop : 0;
+    const most = worn.filter(w => w.n).sort((a, b) => b.n - a.n)[0] || worn[0], shaven = !!C?.npc && most?.most < 1, crop = !shaven && most?.crop && M.L.onSkin(M.THREE, view.base.root, most.points) > 0.8 ? most.crop : 0;
     // (a cut of few strands: each stands for more)
     const few = Math.max(1, Math.min(3, 24000 / Math.max(1, worn.reduce((n, w) => n + w.strands, 0))));
     for (const w of worn) w.scale *= shade(w.fair, w.n ? crop : 0) * (w.strands ? few : 1);
-    M.L.scalpShade(M.THREE, view.base.root, worn, {crop, fore: base.uniforms.sgEven?.value ? base.uniforms.sgFore.value : null, line: base.uniforms.sgEven?.value > 1.5 ? M.L.hairline(who) : null, whole: who === 'lucia'});
+    M.L.scalpShade(M.THREE, view.base.root, worn, {crop, fore: base.uniforms.sgEven?.value && !shaven ? base.uniforms.sgFore.value : null, line: base.uniforms.sgEven?.value > 1.5 ? M.L.hairline(who) : null, whole: who === 'lucia'});
     M.L.scalpShade(M.THREE, view.base.root, brows, {attr: 'sgbrow', ...M.L.BROW});
     if (most && base.uniforms.sgScalpCol) {
       // (under hair cut to the skin: of the dye itself, or as grey as stubble looks)
       const skin = most.most < 1, dye = dyed.hair && !top, k = !skin ? [0.75, 0.6, 0.5] : dye ? [0.85, 0.85, 0.85] : [0.6, 0.6, 0.6];
       const c = (dye ? tone(dyed.hair, 1).toArray() : most.mean).map((x, i) => x * k[i]), own = !dyed.hair && crop && most.all;
       base.uniforms.sgScalpCol.value.setRGB(...c.map((x, i) => (own ? x + (own[i] * CROP[i] - x) * crop : x)));
-      base.uniforms.sgCrop.value = skin && dye ? 1 : crop;
+      base.uniforms.sgCrop.value = (skin && dye) || shaven ? 1 : crop;       // (a shaved head: a shadow of the hair all over it, no more)
     }
     view.render();
   }
