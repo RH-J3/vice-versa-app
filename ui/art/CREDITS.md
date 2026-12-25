@@ -24,6 +24,12 @@ The 254 pictures in `hair/` show the barber's cuts and beards on Lucia and Jason
 3D view from the Save Garage 3D models, which are exported from the game's files. The file name is the model's hash.
 GTA VI (c) Rockstar Games.
 
+## Weapons and tools drawn from their 3D models
+
+The 33 pictures in `weapons/more/` (golf clubs, tools, kitchen knives, the launcher and a few more) are Vice Versa's own
+drawings, made by `extras-tools/gen_weapon_pics.js` from 3D models that were exported from the game's files: LeonidaPedia's,
+and Save Garage's for the launcher. GTA VI (c) Rockstar Games.
+
 ## GTA VI artwork
 
 From Rockstar Games' GTA VI website, resized and re-encoded as WebP. GTA VI artwork (c) Rockstar Games.
