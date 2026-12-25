@@ -3,6 +3,7 @@
 import atexit
 import base64
 import copy
+import io
 import json
 from datetime import datetime, timezone
 import math
@@ -14,6 +15,7 @@ import sys
 import time
 from os import environ as _environ   # kept apart from os: tests stand in for os.name
 import uuid
+import zipfile
 
 from . import backup, discovery, errors, uploads, workspaces
 from .common import GTA6_TITLE_ID, ToolError, read_json, require_gta6, safe_file, sha
@@ -116,7 +118,7 @@ class Controller:
 
     def public(self):
         with self.app.LOCK:
-            return {'supported': self.supported(), 'route': self.route(), 'signin': copy.deepcopy(self.signin_code),
+            return {'supported': self.supported(), 'route': self.route(), 'canSend': self.route() == 'xbox-app', 'signin': copy.deepcopy(self.signin_code),
                     'experimental': True, 'tested': False, 'identity': self.identity,
                     'games': [{'id': g['id'], 'name': g['name'], 'inHistory': bool(g.get('inHistory'))} for g in self.games],
                     'otherDownloads': self.others if self.batch is None else 0,
@@ -480,6 +482,22 @@ class Controller:
         if not save:
             raise ToolError('xbox_no_such_slot')
         return save
+
+    def edited_files(self):
+        """Every save with edits, sealed as an Xbox save, in one zip: {'name', 'zip' (base64), 'saves'}. For a Mac, whose
+        sign-in may read cloud saves but not write them: Open a save from this computer takes the zip on Windows."""
+        if not self.batch:
+            raise ToolError('xbox_no_download')
+        chosen = self.prepare_edits()
+        if not chosen:
+            raise ToolError('xbox_sent_already' if self.sent else 'xbox_no_changes')
+        out = io.BytesIO()
+        saves = [s for s in self.saves if s['container'] in chosen]
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+            for s in saves:
+                z.writestr(s['slot'], safe_file(self.batch, s['dataPath']).read_bytes())
+        return {'name': 'edited-xbox-saves-%s.zip' % stamp(), 'zip': base64.b64encode(out.getvalue()).decode('ascii'),
+                'saves': [s['slot'] for s in saves]}
 
     def import_prepared(self, container, raw):
         """A prepared ASAV for one of the downloaded slots. Since 1.52.0 one made for another slot or platform (someone
@@ -903,6 +921,17 @@ class Controller:
             if body.get('which') not in ('download', 'backup'):
                 raise self.app.Fail('bad_request')
             return self.open_folder(body.get('which'))
+        if action == 'edited':                  # the edited saves as a file: answered at once, nothing is sent
+            with self.app.LOCK:
+                if self.app.JOB['status'] == 'running':
+                    raise self.app.Fail('busy')
+                try:
+                    return self.edited_files()
+                except ToolError as e:
+                    raise self.app.Fail(*errors.classify(e)) from None
+        # Xbox cloud storage refuses this sign-in's writes (the lock: HTTP 403, code 2016, platform restriction policies)
+        if action in ('upload', 'restore', 'putback') and self.route() == 'microsoft':
+            raise self.app.Fail('xbox_ms_no_send')
         operations = {'signin': self.sign_in, 'confirm': lambda: self.confirm(str(body.get('titleId', ''))),
                       'download': self.download, 'editor': lambda: self.open_editor(body.get('fetchKeys') is True),
                       'upload': self.upload, 'restore': lambda: self.upload(True), 'backup': self.choose_backup,

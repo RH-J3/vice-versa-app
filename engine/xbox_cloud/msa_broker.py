@@ -16,8 +16,9 @@ What it does with that sign-in, and nothing else:
 No token, key, code or password is written to disk or to the log. Closing Vice Versa forgets the sign-in.
 
 The sign-in steps follow Microsoft's public OAuth 2.0 device code flow and the Xbox Live token exchange as used by
-xbox-cloud-save-downloader (MIT), which reads Xbox cloud saves the same way. Writing with this token is not proven on an
-Xbox yet."""
+xbox-cloud-save-downloader (MIT), which reads Xbox cloud saves the same way. This token reads only: Xbox cloud
+storage refuses its writes (the lock answers HTTP 403, code 2016, "platform restriction policies"), so the controller
+never sends on this route."""
 from __future__ import annotations
 
 import base64

@@ -91,7 +91,7 @@
     const h = H(), {esc, T, S} = h, s = h.slotOf(S.slot), local = S.state.localEdit && !S.state.xboxCloud?.editorActive;
     const to = [...document.querySelectorAll('#route .step')].at(-1);
     return `<p class="vm-n"><b data-no-i18n>${esc(h.pendingDec(s) ? h.label(s) : h.missionName(s))}</b></p><div class="vm-acts">${prompts([['down', 'This save', '↓'], ['find', 'Find', '/'], ['menu', 'Menu', 'M']])}${
-      to && !local && !to.disabled ? `<button type="button" class="vm-send" data-vm="send"><span>${esc(T(S.state.xboxCloud?.editorActive ? 'Send to Xbox' : 'Send back'))}</span></button>` : ''}</div>`;
+      to && !local && !to.disabled ? `<button type="button" class="vm-send" data-vm="send"><span>${esc(T(S.state.xboxCloud?.editorActive ? (S.state.xboxCloud.canSend === false ? 'Get my edited saves' : 'Send to Xbox') : 'Send back'))}</span></button>` : ''}</div>`;
   }
   window.SGHome = {head, panel, bar};
 })();

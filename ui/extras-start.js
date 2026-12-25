@@ -38,7 +38,7 @@
   const X = () => (H()?.S.state?.xboxCloud) || {};
   // 'microsoft' where there is no Xbox app (a Mac): Vice Versa signs in to Microsoft by code (engine/xbox_cloud/msa_broker.py)
   const MS = () => X().route === 'microsoft';
-  const XBOX_TAG = () => MS() ? 'Experimental, Microsoft sign-in' : 'Windows only, tested by players';
+  const XBOX_TAG = () => MS() ? 'Experimental: a Mac downloads and edits, Windows sends' : 'Windows only, tested by players';
   const fmtTime = s => { try { return new Date(s).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}); } catch { return ''; } };
   const isAuto = s => /SARC0015/i.test(s.slot || '') ;
   const slotNo = s => (m => m ? Number(m[1]) + 1 : null)(/SARC([0-9]{4})/.exec(s.slot || ''));
@@ -90,14 +90,25 @@
   const openEd = () => run('Opening the editor…', async () => { await job('/api/xbox-cloud/editor', {fetchKeys: !X().keys}); toEditor(); });
   // Save Garage's Xbox steps open the editor on their own Edit step, which they only reach once their "I understand this
   // is experimental" box is ticked; this page asked the same, so it ticks theirs (through their own change listener)
-  function toEditor() {
-    const f = window.SGXboxFlow;
-    if (!f) return;
+  function ackSteps() {
     const box = document.createElement('input');
     box.type = 'checkbox'; box.checked = true; box.setAttribute('data-xbox-ack', ''); box.hidden = true;
     document.body.appendChild(box);
     box.dispatchEvent(new Event('change', {bubbles: true}));
     box.remove();
+  }
+  // Save Garage's own step pages, at Open a save from this computer: the way to send a save edited on a Mac
+  function toPlace() {
+    const f = window.SGXboxFlow;
+    if (!f) return;
+    putC('1'); document.body.classList.remove('vvs-on');
+    ackSteps(); f.go('operations'); H().redraw();
+    setTimeout(() => document.querySelector('.sgxb-place')?.scrollIntoView({block: 'start'}), 300);
+  }
+  function toEditor() {
+    const f = window.SGXboxFlow;
+    if (!f) return;
+    ackSteps();
     f.go('edit');
     window.scrollTo(0, 0);
     // open the newest manual save (never the Autosave, which the game writes over)
@@ -146,9 +157,10 @@
     a2 = btn('download', got ? 'Download again' : 'Download my saves', !got, !conn || busy || (pend && !R.lose));
     // 3. Open the editor
     const s3 = got ? 'now' : 'wait';
-    const b3 = got ? `<p>Pick a save and change what you want. When you’re done, Send to Xbox is at the bottom of the editor.</p>`
+    const b3 = got ? `<p>Pick a save and change what you want. When you’re done, ${MS() ? 'Get my edited saves' : 'Send to Xbox'} is at the bottom of the editor.</p>`
       : '<p>Opens right after the download.</p>';
-    const a3 = x.editorActive ? btn('back', 'Back to the editor', true, busy) : btn('open', 'Open the editor', got, !got || busy);
+    const a3 = (x.editorActive ? btn('back', 'Back to the editor', true, busy) : btn('open', 'Open the editor', got, !got || busy))
+      + (got && !MS() ? btn('place', 'Send a file from another computer', false, busy) : '');
     return `<ol class="vvs-rows">${row(1, s1, 'Connect', b1, a1)}${row(2, s2, 'Download my saves', b2, a2)}${row(3, s3, 'Open the editor', b3, a3)}</ol>
       ${got && newest ? `<p class="vvs-tip">Tip: always edit a manual save (${esc(newest.slot && slotNo(newest) ? 'Manual save ' + slotNo(newest) : 'not the Autosave')}), never the Autosave. The game writes over the Autosave.</p>` : ''}`;
   }
@@ -187,6 +199,7 @@
     else if (k === 'file') { putC('1'); document.body.classList.remove('vvs-on'); H().findGo({view: 'download', open: 'localPick', find: 'Open a save on this computer'}); }
     else if (k === 'classic') { putC('1'); document.body.classList.remove('vvs-on'); H().redraw(); }
     else if (k === 'connect') connect();
+    else if (k === 'place') toPlace();
     else if (k === 'cancel-signin') H().api('/api/cancel', {}).catch(() => {});
     else if (k === 'confirm') confirm();
     else if (k === 'download') download();

@@ -14,9 +14,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tests'))
 sys.path.insert(0, str(ROOT / 'engine'))
 sys.path.insert(0, str(ROOT / 'vendor'))
 
+import test_xbox_cloud as T                            # noqa: E402
 from xbox_cloud import errors, msa_broker as m          # noqa: E402
 from xbox_cloud.common import ToolError                 # noqa: E402
 from xbox_cloud.errors import CodedError                # noqa: E402
@@ -423,6 +425,41 @@ class Page(unittest.TestCase):
     def test_signin_card_on_the_microsoft_route(self):
         js = (ROOT / 'ui/app.js').read_text('utf-8')
         self.assertIn("raw === 'xbox_signin_expired' && ctx.route === 'microsoft'", js)
+
+
+class ReadOnly(unittest.TestCase):
+    """Xbox cloud storage refuses this sign-in's writes: a Mac never sends, and gives the edited saves as a file."""
+    setUp, tearDown = T.CloudRoundTrips.setUp, T.CloudRoundTrips.tearDown
+
+    def test_no_write_is_started(self):
+        with patch.dict(os.environ, {'VV_XBOX_SIGNIN': 'microsoft'}):
+            self.assertFalse(self.c.public()['canSend'])
+            for action in ('upload', 'restore', 'putback'):
+                with self.assertRaises(T.app.Fail) as e:
+                    self.c.dispatch(action, {'confirmed': True})
+                self.assertEqual(e.exception.code, 'xbox_ms_no_send')
+
+    def test_the_file_goes_into_a_slot_on_windows(self):
+        X = T.X
+        self.c.download()
+        save = self.c.saves[0]
+        with patch.dict(os.environ, {'VV_XBOX_SIGNIN': 'microsoft'}), self.assertRaises(T.app.Fail) as e:
+            self.c.dispatch('edited', {})
+        self.assertEqual(e.exception.code, 'xbox_no_changes')
+        raw = X.encode(T.story_jsav(20), T.template(X.XBOX, percent=53.46), T.KEYS)
+        (self.c.batch / save['dataPath']).write_bytes(raw)
+        with patch.dict(os.environ, {'VV_XBOX_SIGNIN': 'microsoft'}):
+            out = self.c.dispatch('edited', {})
+        self.assertEqual(out['saves'], [save['slot']])
+        self.assertEqual(self.c.storage.writes, [])
+        info = T.app.platform_store(out['name'], base64.b64decode(out['zip']))
+        self.assertTrue(info['supported'], info)
+        (self.c.batch / save['dataPath']).write_bytes((self.c.batch / save['original']).read_bytes())
+        self.c.place(info['id'], 0, save['container'])
+        self.assertEqual((self.c.batch / save['dataPath']).read_bytes(), raw)
+        self.c.upload()
+        self.assertEqual(self.c.storage.writes, [save['container']])
+        self.assertEqual(self.c.transfer['status'], 'verified')
 
 
 if __name__ == '__main__':

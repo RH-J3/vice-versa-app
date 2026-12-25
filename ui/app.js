@@ -1252,6 +1252,8 @@
       steps: ['Choose Sign in with Microsoft again.', 'On microsoft.com/link, sign in with the account that plays GTA VI and allow access.'], fix: {retry: true}},
     xbox_ms_signin_failed: {title: 'Microsoft sign-in didn’t work', why: 'Microsoft or Xbox Live didn’t accept the sign-in. This can be brief, or this account may need a step on xbox.com first.',
       steps: ['Wait a minute and try again.', 'Sign in once at xbox.com with the same account, then try again.'], fix: {retry: true}},
+    xbox_ms_no_send: {tone: 'warn', title: 'A Mac can’t send to Xbox', why: 'Microsoft doesn’t let the Mac sign-in write to your Xbox cloud. Nothing on your Xbox changed.',
+      steps: ['Press Get my edited saves, and move the file to a Windows PC.', 'Send it from there with Vice Versa.']},
     xbox_ms_no_profile: {title: 'This account has no Xbox profile', why: 'The Microsoft account you signed in with has never been used on Xbox, so it has no cloud saves.',
       steps: ['Sign in with the account your Xbox uses for GTA VI.'], fix: {retry: true}},
     xbox_ms_child_account: {title: 'A parent needs to allow this', why: 'This is a child account, and Xbox needs a parent to allow sign-ins from other apps.',
@@ -33834,7 +33836,7 @@
       ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${platState('local').result?.target === 'vodka' ? 'The save is in VODKA’s saves.' : 'VODKA doesn’t have them yet. Close VODKA, then put the save in VODKA’s saves.'}</small></div>
          ${platState('local').result?.target === 'vodka' ? '' : `<div class="row"><button class="btn primary" data-act="vodka-goto">${ic('pc')}Put it in VODKA’s saves</button></div>`}`
       : st.localEdit && !isDirty
-      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
+      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? (S.state.xboxCloud?.canSend === false ? 'Edit another save, or get them as a file below.' : 'Edit another save, or send them back to Xbox.') : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
       : !n && s.modified && !isDirty
       ? `<div class="sum"><span id="pending-title">Edits waiting to be sent</span>${slotLine(s)}<small>They were saved earlier. Send them to the PS5, or undo them on the Send back step.</small></div>
          <div class="row">${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}<button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`
@@ -33843,7 +33845,7 @@
          <div class="row"><button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>
            <button class="btn quiet" data-act="discard">Discard</button>${copyButton(st)}${saveAllButton(st, busy)}
            <button class="btn primary" data-act="save" ${busy ? 'disabled' : ''}${saving ? ' aria-busy="true"' : ''}>${ic(saving ? 'spinner' : 'save')}${saving ? 'Saving…' : 'Save edits to this save'}</button></div>`
-      : `<div class="sum"><span id="pending-title">Edits saved</span>${slotLine(s)}<small>${n === 1 ? '1 change.' : `${n} changes.`} ${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Edit another save, or send them back to the PS5.'}</small></div>
+      : `<div class="sum"><span id="pending-title">Edits saved</span>${slotLine(s)}<small>${n === 1 ? '1 change.' : `${n} changes.`} ${xboxUI() ? (S.state.xboxCloud?.canSend === false ? 'Edit another save, or get them as a file below.' : 'Edit another save, or send them back to Xbox.') : 'Edit another save, or send them back to the PS5.'}</small></div>
          <div class="row"><button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}${copyButton(st)}${saveAllButton(st, busy)}
            <button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`;
     const review = !S.reviewOpen ? '' : globalThis.SGExtrasReview ? globalThis.SGExtrasReview.html(list, s, d, c => c.plain != null ? c.plain : `${fmtChange(c.value)} to ${fmtChange(c.newValue)}`, isDirty)   // EXTRAS: Check before saving (ui/extras-review.js)
