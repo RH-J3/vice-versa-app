@@ -200,7 +200,7 @@
       };
       return put;
     }
-    window.SGPeople = {want, on: () => !!data, url, pic, shows, order, card, match, says, tools, one, key, folds, keep, tags};
+    window.SGPeople = {want, on: () => !!data, state: () => (data ? 1 + failed.size : 0), url, pic, shows, order, card, match, says, tools, one, key, folds, keep, tags};
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = {read, use(doc) { data = read(doc); return data; }, url, shows, pic, short, order, note, card, match, says, tools, one, press, key, folds, tags, kindOf, KINDS};
 })();

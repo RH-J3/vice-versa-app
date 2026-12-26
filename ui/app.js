@@ -7543,16 +7543,26 @@
     const R = f && S.items[f]?.charLooks;
     if (!R?.characters) return null;
     globalThis.SGPeople?.want();               // EXTRAS: the looks' own pictures
+    // EXTRAS: the looks on offer are made once for a list, not at every question about who is on the stage (it is asked many times for
+    // every picture): again when the list, the language or the pictures of the faces are other ones
+    const kept = nw3CharLooks.kept ||= new WeakMap(), at = [globalThis.document?.documentElement?.lang, S.models3d?.manifest, S.models3d?.assets?.base, NPCF?.set, globalThis.SGPeople?.state?.()];
+    const offered = all => {
+      const had = kept.get(all);
+      if (had?.at.every((x, i) => x === at[i])) return had.made;
+      // in Character looks' order (1.58.0, npcall: confirmed, story characters, other people, each A to Z)
+      const list = all.filter(p => p.id !== 'own'), made = {presets: clSort(list).map(p => ({id: p.id, name: p.name, about: p.about || '', src: p.src || '', pieces: (p.kits?.face || 0) + (p.kits?.hair || 0) + (p.kits?.body || 0),
+          outfit: clOutfitN(p), confirmed: !!p.confirmed, tested: clProven(p), players: clPlayers(p), gen: !!p.gen, playersLabel: clPlayers(p) ? clPlayersLabel(p) : '', whole: clWhole(p), kind: p.kind || 'cast', faceOnly: !!p.faceOnly, skinUnsure: clSkinU(p), note: clNote(p), aka: clAka(p), model: p.model || '',
+          face: npcfUrl(p.model), ...(globalThis.SGPeople?.url(p.id) ? {face: globalThis.SGPeople.url(p.id)} : {})}))};   // 1.61.0 (npcfaces): the face picture, '' for none (EXTRAS: the app's own first)
+      kept.set(all, {at, made: made.presets});
+      return made.presets;
+    };
     const pick = clEdit(draftOf(f).charLooks), out = {experimental: wdExp(), who: {}}, s = slotOf(f);
     for (const who of ['lucia', 'jason']) {
-      const c0 = R.characters[who] || {}, c = (s && clNowOf(s, R, who)) || c0, list = (R.presets?.[who] || []).filter(p => p.id !== 'own');   // 1.60.0 (npcnow): as written
+      const c0 = R.characters[who] || {}, c = (s && clNowOf(s, R, who)) || c0, all = R.presets?.[who] || [], list = offered(all);   // 1.60.0 (npcnow): as written
       const back = c.now === 'stripped' && pick[who]?.repair !== 'own' && clWas(c).id;     // EXTRAS: whose face comes back with an edit
       const named = list.find(p => p.id === (back || c.now));
       out.who[who] = {now: named ? 'preset' : c.now || null, nowName: named ? named.name : null, nowId: named ? named.id : null, problem: c.problem || null, picked: pick[who] || null,
-        // in Character looks' order (1.58.0, npcall: confirmed, story characters, other people, each A to Z)
-        presets: clSort(list).map(p => ({id: p.id, name: p.name, about: p.about || '', src: p.src || '', pieces: (p.kits?.face || 0) + (p.kits?.hair || 0) + (p.kits?.body || 0),
-          outfit: clOutfitN(p), confirmed: !!p.confirmed, tested: clProven(p), players: clPlayers(p), gen: !!p.gen, playersLabel: clPlayers(p) ? clPlayersLabel(p) : '', whole: clWhole(p), kind: p.kind || 'cast', faceOnly: !!p.faceOnly, skinUnsure: clSkinU(p), note: clNote(p), aka: clAka(p), model: p.model || '',
-          face: npcfUrl(p.model), ...(globalThis.SGPeople?.url(p.id) ? {face: globalThis.SGPeople.url(p.id)} : {})}))};   // 1.61.0 (npcfaces): the face picture, '' for none (EXTRAS: the app's own first)
+        presets: list};
     }
     return out;
   }
@@ -11640,8 +11650,9 @@
   const clGroup = p => (p.kind === 'people' || p.fullBody ? 'people' : 'story');
   // 1.69.0 (npclibrary): whether a look brings a body and skin of its own ('fullBody': the whole looks players shared)
   const clBody = p => !!p.fullBody || (!p.faceOnly && !!p.kits && (Array.isArray(p.kits.body) ? p.kits.body.length : p.kits.body) > 0);
+  const CL_ABC = new Intl.Collator('en', {sensitivity: 'base'});      // EXTRAS: one for the whole list: localeCompare made a new one for every pair
   const clSort = list => [...list].sort((a, b) => (!!b.confirmed - !!a.confirmed) || (clGroup(a) === clGroup(b) ? 0 : clGroup(a) === 'story' ? -1 : 1)
-    || String(a.name).localeCompare(String(b.name), 'en', {sensitivity: 'base'}));
+    || CL_ABC.compare(String(a.name), String(b.name)));
   const clFold = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   // 1.67.0 (safeitems): a look's internal model id is searchable (here, nsShown and the Wardrobe sheet). The model
   // field is the game's model name (g_m_m_...) where it is known, or only the model's hash (0x...) for a "ped_<hash>"
