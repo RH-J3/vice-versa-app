@@ -2619,6 +2619,7 @@ export function create(ctx = {}) {
     const {THREE} = M, H = Math.max(1, dom.canvas?.clientHeight || 1), top = own.top || 0, bottom = own.bottom || 0, free = Math.max(H * 0.25, H - top - bottom);
     const tall = own.fit * H / free, box = bodyBox(), target = box.getCenter(new THREE.Vector3());
     if (own.on === 'head') { const p = at('SKEL_Head'); if (p) { target.copy(p); target.y += 0.07; } }
+    if (own.bone) { const p = at(own.bone); if (p) target.copy(p); }        // a hand, an arm: that part in the middle
     target.y += (own.up || 0) - tall * (bottom - top) / 2 / H;
     const cam3 = view.camera;
     // right: pixels at the right side that something else takes (below 0: at the left side). The lens moves, not the camera, so the person still turns on the spot

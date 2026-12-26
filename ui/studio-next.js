@@ -34,6 +34,7 @@ import {GroundedSkybox} from 'three/addons/objects/GroundedSkybox.js';
 import {RectAreaLightTexturesLib} from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import {MeshoptDecoder} from './vendor/meshoptimizer/meshopt_decoder_reference.js';
 import {initEdit} from './studio-edit.js';
+import {initTap} from './studio-tap.js';
 import {shotOf} from './studio-part.js';
 import {initPhoto} from './studio-photo.js';
 import {initPad} from './studio-pad.js';
@@ -374,6 +375,7 @@ async function start() {
       // a size slider being dragged: the car here moves at once (studio-preview.js); null puts it back. ?preview=0: off
       preview: q => { if (QS.get('preview') === '0') return; if (!q) fitPreviewEnd(); else if (!fitPreview(S.car?.root, q)) return; poke(); }, look: STUDIO ? lookAt : null});
     try { if ((S.car || STUDIO) && bridgeOf()?.panel()) await S.edit.show(true); } catch { /* opened by itself */ }
+    if (STUDIO) initTap({canvas: renderer.domElement, THREE, camera: () => camera, root: () => (localStorage.getItem('vv-tap-view') === '1' && S.car && !S.photo && !S.inside && S.show !== 'person' && !S.before && S.edit.open && !S.edit.cars ? S.car.root : null), open: (...a) => S.edit.go(...a)});
   }
   if (none && (QS.get('gpu') === '1' || store.get('gpu') === '1')) msg('WebGPU is not on here (' + none + '), so this is WebGL 2. Everything but Photo mode works.');
   else if (fell) msg('WebGPU didn’t draw on this computer (' + fell + '), so this is WebGL 2. Everything but Photo mode works.');

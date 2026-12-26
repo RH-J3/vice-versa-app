@@ -346,5 +346,5 @@ export function initEdit({showCar, changed: differs, say, first = null, preview 
   tab.addEventListener('click', () => show(!open));
   $('sn-edit-close').addEventListener('click', () => show(false));
   tab.hidden = !usable();
-  return {show, get open() { return open; }};
+  return {show, get open() { return open; }, go: lay.go, get cars() { return cars; }};
 }

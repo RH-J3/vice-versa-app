@@ -131,6 +131,21 @@ export function initDock(ctx) {
     if (k === 'factory') { part.close(); fac(true); return; }
     press(t.cats.some(([c]) => c === seen[k]) ? seen[k] : t.cats[0][0]);
   }
+  // A TAP ON THE CAR (studio-tap.js): its section, and there the row whose name fits, opened. Without such a row: the section
+  let goes = 0;
+  function go(cat, re, last = false) {
+    const n = ++goes;
+    press(cat);
+    if (!re) return;
+    let tries = 0;
+    const look = () => {
+      if (n !== goes || ++tries > 40) return;
+      const row = catNow === cat && $('vd-wait').hidden && [...(root?.querySelectorAll('.st-row[data-vv-key]') || [])][last ? 'findLast' : 'find'](r => !r.disabled && re.test(nameOf(r)));
+      if (!row) { setTimeout(look, 150); return; }
+      openRow(row); row.scrollIntoView({block: 'nearest'});
+    };
+    setTimeout(look, 60);
+  }
   // the tab before or after this one (Q and E, a pad's shoulder buttons)
   function turn(d) { const ks = TABS.map(t => t.k), i = ks.indexOf(facOn ? 'factory' : tabOf(catNow)?.k); tab(ks[(i + d + ks.length) % ks.length]); }
   function build() {
@@ -655,5 +670,5 @@ export function initDock(ctx) {
     enhance(doc, root);
     root.scrollTop = sc;
   }
-  return {sync, enhance, intercept, back, turn, forget: () => lists.clear(), get part() { return part.key; }};
+  return {sync, enhance, intercept, back, turn, go, forget: () => lists.clear(), get part() { return part.key; }};
 }

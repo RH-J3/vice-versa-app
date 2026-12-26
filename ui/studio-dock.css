@@ -151,3 +151,9 @@ body.vv-cars aside.st-strip .st-car-pic { border-radius: 0 !important; backgroun
 @keyframes vv-press { 50% { opacity: .6; } }
 @media (hover: none) { .st-row.vv-at:not(:disabled):not(:active):not(:focus-visible) { color: var(--t1) !important; } .st-row.vv-at:not(:disabled):not(:active):not(:focus-visible)::before { opacity: 0; } .st-row.vv-at:not(:active):not(:focus-visible) .st-row-v { color: var(--t2) !important; } :root, body { --row: 3rem; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+
+/* A TAP ON THE CAR (studio-tap.js): a ring where the finger was, and the name of the part */
+.vt-tap { position: fixed; z-index: 60; transform: translate(-50%, -160%); padding: 5px 12px; background: #fff; color: #17131f; font-weight: 700; pointer-events: none; animation: vt-tap 1.1s both; }
+.vt-tap::after { content: ''; position: absolute; left: 50%; top: calc(100% + 9px); width: 26px; height: 26px; margin-left: -15px; border: 2px solid #fff; border-radius: 50%; }
+@keyframes vt-tap { 0% { opacity: 0; } 12%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .vt-tap { animation: none; } }

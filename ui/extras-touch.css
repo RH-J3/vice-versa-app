@@ -1,0 +1,131 @@
+/* EXTRAS (Vice Versa only): the home page as a person or a car that is tapped (ui/extras-touch.js). The person stands in the
+   dressing room, so it is dark in every theme, like the outfit wall (closet.css). Everything is under .vt */
+.vt { --ink: #fff; --dim: #c9c3d2; --line: rgb(255 255 255 / .14); --ground: #17131f; --card: #241f30; --pink: var(--sg-coral, #ff94c4); --dark: #221f2e; --head: var(--vc-head), "Arial Narrow", sans-serif;
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; overflow: hidden; background: var(--ground); color: var(--ink); font: 500 1rem/1.35 var(--sg-font-text, system-ui); color-scheme: dark; }
+.vt[hidden], .vt [hidden] { display: none !important; }
+.vt * { box-sizing: border-box; }
+.vt button, .vt input { font: inherit; color: inherit; letter-spacing: 0; text-transform: none; }
+.vt button { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; min-height: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.vt.vt :is(h2, h3, p, ul) { margin: 0; padding: 0; color: inherit; list-style: none; }
+.vt :focus-visible { outline: 2.5px solid #fff; outline-offset: 2px; }
+.vt svg { width: 1.15em; height: 1.15em; flex: none; }
+.vt :is(.vt-seg button, .vt-labels b, .vt-whole span, .vt-tabs button, .vt-car b, .vt-g b, .vt-chips button), .vt.vt :is(h2, h3) { font-family: var(--head); font-weight: 400; font-style: normal; letter-spacing: .02em; text-transform: uppercase; }
+
+/* while it is shown, the page under it can't be scrolled or seen through; the Menu and the save bar lie over it when asked for */
+body.vt-on { overflow: hidden; }
+.vt-on:not(.vv-menu) .mast { z-index: 0; }
+.vt-on .vm-bar.vm-bar, .vt-on .vv-new.is-home { display: none; }
+/* the unsaved changes of last time: asked here too, over everything */
+.vt-on .shell-main.shell-main.shell-main > .sv3-keep.sv3-keep { position: fixed; inset: auto 0 0; z-index: 39; margin: 0; }
+.vt-on.vt-bar #pending.pending { z-index: 38; bottom: 0; }
+.vt-on.vt-bar .vt { padding-bottom: var(--bar-h, 0px); }
+
+.vt-top { flex: none; padding: max(.6rem, env(safe-area-inset-top)) .75rem .45rem; display: grid; gap: .45rem; position: relative; z-index: 4; background: linear-gradient(var(--ground) 82%, transparent); margin-bottom: -.7rem; }
+.vt-seg { display: grid; grid-template-columns: repeat(4, 1fr); background: rgb(255 255 255 / .09); }
+.vt .vt-seg button { min-height: 2.9rem; font-size: 1.2rem; color: var(--dim); }
+.vt .vt-seg button[aria-pressed="true"] { background: #fff; color: var(--dark); }
+.vt-tools { display: flex; gap: .35rem; align-items: center; }
+.vt .vt-tools button { display: flex; align-items: center; gap: .35rem; min-height: 2.75rem; padding: 0 .65rem; font-size: .88rem; font-weight: 600; background: rgb(255 255 255 / .07); white-space: nowrap; }
+.vt .vt-tools .vt-save { margin-inline-start: auto; color: var(--dim); }
+.vt .vt-tools .vt-save.has { background: var(--pink); color: var(--dark); }
+.vt-save:disabled { opacity: .75; cursor: default; }
+
+/* the person */
+.vt-main { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: radial-gradient(70% 60% at 50% 42%, #3a2b4a, var(--ground)); }
+.vt-stage { position: absolute; inset: 0; transition: opacity .35s ease; }
+.vt-stage.is-out { opacity: 0; }
+.vt .vt-stage.vt-stage { border: 0; border-radius: 0; background: none; }
+.vt-stage :is(.wdx-view, .wdx-canvas) { position: absolute; inset: 0; border: 0; border-radius: 0; background: none; height: 100%; min-height: 0; }
+.vt-stage :is(.wdx-cams, .wdx-hd, .wdx-pill, .wdx-busy, .wdx-ghost, .wdx-perf, .wdx-ink), .vt-stage .wdx-canvas > :not(canvas) { display: none !important; }
+.vt-stage canvas { display: block; }
+.vt-labels { position: absolute; inset: 0 0 5rem; pointer-events: none; opacity: 0; transition: opacity .25s ease; }
+.vt-labels.is-on { opacity: 1; }
+.has-sheet .vt-labels, .has-sheet .vt-whole { opacity: 0; visibility: hidden; }
+.vt-lines { position: absolute; inset: 0; width: 100% !important; height: 100% !important; overflow: visible; fill: #fff; stroke: rgb(255 255 255 / .55); stroke-width: 1.2; }
+.vt-lines circle { stroke: rgb(20 14 30 / .7); stroke-width: 2; }
+.vt .vt-labels button { position: absolute; top: 0; left: 0; min-height: 44px; display: grid; place-items: center; pointer-events: auto; }
+.vt .vt-labels b { display: block; padding: .35rem .7rem; font-size: 1.05rem; line-height: 1.15; background: rgb(23 17 33 / .82); border: 1px solid rgb(255 255 255 / .28); white-space: nowrap; }
+.vt .vt-labels button:is(:hover, :focus-visible) b { background: #fff; color: var(--dark); }
+.vt-whole { position: absolute; inset: auto 0 0; display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding: .6rem .75rem max(.8rem, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--ground) 75%); }
+.vt .vt-whole button { display: flex; align-items: center; gap: .4rem; min-height: 3rem; padding: 0 .9rem; background: #fff; color: var(--dark); white-space: nowrap; font-size: 1.05rem; }
+.vt-load { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: .8rem; text-align: center; padding: 0 2rem 3rem; pointer-events: none; }
+.vt-load .vt-btn { pointer-events: auto; }
+.vt-spin { width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 3px solid rgb(255 255 255 / .2); border-top-color: #fff; animation: vt-turn 1s linear infinite; }
+.vt-ring { position: absolute; width: 3rem; height: 3rem; margin: -1.5rem 0 0 -1.5rem; border: 2px solid #fff; border-radius: 50%; pointer-events: none; animation: vt-ring .55s ease-out forwards; }
+@keyframes vt-turn { to { transform: rotate(1turn); } }
+@keyframes vt-ring { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+
+/* the sheet: what goes on the place that was tapped */
+.vt-sheet { flex: none; height: min(52%, 30rem); display: flex; flex-direction: column; background: var(--ground); border-top: 3px solid var(--pink); }
+.vt-sh { flex: none; display: flex; align-items: center; gap: .6rem; padding: .5rem .5rem .35rem .85rem; }
+.vt.vt .vt-sh h2 { font-size: 1.7rem; line-height: 1; white-space: nowrap; }
+.vt-gap { flex: 1; }
+.vt-q { flex: 1; min-width: 0; display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0 .7rem; background: rgb(255 255 255 / .09); color: var(--dim); }
+.vt-q input { flex: 1; min-width: 0; height: 2.75rem; border: 0; background: none; color: #fff; outline: 0; font-size: 1rem; padding: 0; box-shadow: none; }
+.vt-q:focus-within { outline: 2px solid #fff; }
+.vt .vt-x { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; font-size: 1.2rem; flex: none; }
+.vt-flip { display: grid; transform: scaleX(-1); } [dir="rtl"] .vt-flip { transform: none; }
+.vt-tabs { flex: none; display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none; padding: .1rem .85rem .5rem; }
+.vt .vt-tabs button { min-height: 2.75rem; padding: 0 .8rem; font-size: 1.05rem; background: rgb(255 255 255 / .09); white-space: nowrap; }
+.vt .vt-tabs button[aria-pressed="true"] { background: #fff; color: var(--dark); }
+.vt-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .2rem .85rem max(1.2rem, env(safe-area-inset-bottom)); }
+.vt.vt .vt-note.vt-note { color: var(--dim); font-size: .92rem; padding: .15rem 0 .6rem; margin: 0 0 .25rem; line-height: 1.35; }
+.vt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr)); gap: .5rem; }
+.vt .vt-tile { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; text-align: start; background: var(--card); border: 2px solid transparent; padding-bottom: .4rem; }
+.vt .vt-tile.is-on { border-color: #fff; background: #332b42; }
+.vt-pic { display: block; width: 100%; aspect-ratio: 1; overflow: hidden; background: linear-gradient(#e9e4ee, #cfc7d8); }
+.vt-pic > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.is-wear .vt-pic > img { object-fit: contain; }
+.is-ink .vt-pic { background: radial-gradient(85% 85% at 45% 36%, #e2b491, #c98f68 60%, #9a6443 135%); } .is-ink .vt-pic > img { object-fit: contain; padding: 7%; }
+.vt-cell { display: block; width: 100%; height: 100%; background-repeat: no-repeat; }
+.vt-sw { display: block; width: 100%; height: 100%; background: linear-gradient(125deg, rgb(255 255 255 / .28), transparent 42%, rgb(0 0 0 / .3)), linear-gradient(135deg, var(--a) 0 50%, var(--b) 50%); }
+.vt-none { display: grid; place-items: center; width: 100%; height: 100%; font-size: 1.9rem; color: #7d7488; }
+.vt-n { padding: .4rem .5rem 0; font-size: .86rem; line-height: 1.2; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.vt-tile small { padding: .1rem .5rem 0; font-size: .78rem; color: var(--dim); }
+.vt-tile em { position: absolute; top: 0; inset-inline-start: 0; padding: .1rem .4rem; font: 700 .74rem/1.4 var(--sg-font-text, system-ui); background: var(--dark); color: #fff; }
+.vt-tick { position: absolute; top: .3rem; inset-inline-end: .3rem; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--dark); }
+.vt-tile.is-busy .vt-pic { opacity: .45; } .vt-tile.is-busy::after { content: ""; position: absolute; top: 28%; left: calc(50% - .9rem); width: 1.8rem; height: 1.8rem; border-radius: 50%; border: 3px solid rgb(0 0 0 / .25); border-top-color: var(--dark); animation: vt-turn 1s linear infinite; }
+.vt-cols { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding: .15rem .1rem .65rem; }
+.vt .vt-cols button { flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%; overflow: hidden; background: var(--a, #cfc7d8); border: 2px solid rgb(255 255 255 / .35); }
+.vt .vt-cols button.is-on { border-color: #fff; box-shadow: inset 0 0 0 3px var(--ground); }
+.vt .vt-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.9rem; padding: 0 1.1rem; background: #fff; color: var(--dark); font-weight: 700; }
+.vt .vt-btn.is-more { width: 100%; margin-top: .7rem; }
+.vt .vt-btn.is-quiet { width: 100%; margin-top: .7rem; background: rgb(255 255 255 / .09); color: #fff; }
+.vt-grp { border-top: 1px solid var(--line); }
+.vt-grp summary { min-height: 2.9rem; display: flex; align-items: center; font: 400 1.2rem/1 var(--head); text-transform: uppercase; cursor: pointer; list-style: none; }
+.vt-grp summary::after { content: "+"; margin-inline-start: auto; font-size: 1.5rem; } .vt-grp[open] summary::after { content: "\2212"; } .vt-grp summary::-webkit-details-marker { display: none; }
+.vt-sl { display: grid; grid-template-columns: 6.2rem 1fr 3rem; align-items: center; gap: .6rem; min-height: 2.9rem; font-size: .95rem; }
+.vt-sl input { width: 100%; accent-color: var(--pink); height: 2.75rem; margin: 0; touch-action: pan-y; } .vt-sl output { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* cars, the game, where everything went */
+.vt-page { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem .75rem max(2rem, env(safe-area-inset-bottom)); }
+.vt.vt .vt-lead { color: var(--dim); padding: .2rem 0 .9rem; }
+.vt-chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; margin: 0 -.75rem; padding: 0 .75rem .7rem; }
+.vt .vt-chips button { flex: none; min-height: 2.75rem; padding: 0 .85rem; background: rgb(255 255 255 / .1); font-size: 1.05rem; white-space: nowrap; }
+.vt-cars, .vt-game { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .6rem; }
+.vt .vt-car { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; height: 100%; text-align: start; background: var(--card); padding-bottom: .6rem; }
+.vt-carpic { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; background: linear-gradient(#f1edf5, #cfc7d8); color: #7d7488; font-size: 2rem; margin-bottom: .5rem; }
+.vt-carpic img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; opacity: 1; }
+.vt .vt-car b { display: block; padding: 0 .65rem; font-size: 1.2rem; line-height: 1.1; } .vt-car small { display: block; padding: .15rem .65rem 0; color: var(--dim); font-size: .8rem; }
+.vt-dot { position: absolute; top: .5rem; inset-inline-end: .5rem; width: .8rem; height: .8rem; border-radius: 50%; background: var(--pink); }
+.vt .vt-g { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; text-align: start; }
+.vt-g img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vt-g > span { position: absolute; inset: auto 0 0; padding: 2.6rem .7rem .6rem; background: linear-gradient(transparent, rgb(16 10 24 / .92) 60%); }
+.vt .vt-g b { display: block; font-size: 1.3rem; line-height: 1.05; } .vt-g small { font-size: .82rem; color: #e4dfeb; display: block; padding-top: .15rem; }
+.vt .vt-where { display: flex; align-items: center; gap: .8rem; width: 100%; min-height: 4rem; padding: .5rem .9rem; margin-bottom: .7rem; background: #fff; color: var(--dark); text-align: start; }
+.vt-where span { flex: 1; } .vt-where b, .vt-where small { display: block; }
+.vt-page .vt-sh { padding: 0; } .vt.vt .vt-moved h3 { font-size: 1.35rem; padding: 1rem 0 .3rem; }
+.vt .vt-moved button { display: block; width: 100%; padding: .65rem 0; border-top: 1px solid var(--line); text-align: start; }
+.vt-moved span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .45rem; font-size: .92rem; } .vt-moved svg { align-self: center; color: var(--dim); }
+.vt-moved s { color: var(--dim); text-decoration: none; } .vt-moved em { font-style: normal; color: var(--pink); font-weight: 600; }
+
+@media (max-width: 420px) { .vt-tools button:not(.vt-save) { padding: 0 .55rem; } .vt-tools [data-vt="find"] span { display: none; } }
+/* a wide window: the sheet stands beside the person */
+@media (min-width: 900px) {
+  .vt-top { grid-template-columns: minmax(0, 32rem) 1fr; padding-inline: 2rem; }
+  .vt { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; } .vt-top, .vt-page { grid-column: 1 / -1; } .vt-page { padding-inline: 2rem; }
+  .vt-sheet { width: 27rem; height: 100%; border-top: 0; border-inline-start: 3px solid var(--pink); }
+  .vt-whole { justify-content: center; }
+}
+@media (max-height: 480px) and (max-width: 899px) { .vt-sheet { height: 62%; } .vt-top { grid-template-columns: 1fr auto; } }
+@media (prefers-reduced-motion: reduce) { .vt-spin, .vt-tile.is-busy::after { animation-duration: 3s; } .vt-stage, .vt-labels { transition: none; } }

@@ -505,6 +505,13 @@ export async function pictureOf(who, ids, bridge) {
   if (!PICS.lucia.length) await load();
   return host && ids.length ? recall(picKey(who, ids)) : '';
 }
+// the hair, beard, brows and lashes who will have, for a stage of another page (extras-touch.js): {ids, dye, lent}; and a cut's picture
+export async function headOf(who, bridge) {
+  if (!PICS.lucia.length) await load();
+  const was = host; host = bridge;
+  try { return {...hairOf(who), lent: PICS.lent}; } finally { host = was || bridge; }
+}
+export const pictureFor = portrait;
 // after every drawing of the page: el the placeholder in it (null: not on this page)
 export function sync(el, bridge) {
   host = bridge || host;
