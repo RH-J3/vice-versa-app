@@ -599,7 +599,7 @@ export function createWrap(THREE, view) {
   }
   // the bones of these meshes, one after the other, and where they stand
   const rigOf = list => ({bones: list.flatMap(o => o.skeleton.bones), inv: list.flatMap(o => o.skeleton.boneInverses.map(x => x.clone()))});
-  const matrices = ({bones, inv}) => { const out = new Float32Array(bones.length * 16); bones.forEach((b, i) => m.multiplyMatrices(b.matrixWorld, inv[i]).toArray(out, i * 16)); return out; };
+  const matrices = ({bones, inv}, from = null) => { const out = new Float32Array(bones.length * 16); bones.forEach((b, i) => { m.multiplyMatrices(b.matrixWorld, inv[i]); if (from) m.premultiply(from); m.toArray(out, i * 16); }); return out; };
   function putBack(g) {
     const k = kept.get(g);
     if (!k) return;
@@ -631,7 +631,9 @@ export function createWrap(THREE, view) {
   }
   // the bones as the files have them, without a pose (A) and with this one (B): each of the rigs' matrices
   function both(pose, rigs) {
-    const base = view.base, {stance, heel} = base, stand = p => { view.setPose(p, false); base.root.updateMatrixWorld(true); return rigs.map(matrices); };
+    // (as seen from the person, not from the room: high heels lift them, and what was read before that and after it is compared)
+    const base = view.base, {stance, heel} = base; let home = null;
+    const stand = p => { view.setPose(p, false); base.root.updateMatrixWorld(true); home ||= base.root.matrixWorld.clone().invert(); return rigs.map(rig => matrices(rig, home)); };
     base.stance = null; base.heel = 0;
     try { return [stand(null), stand(pose)]; } finally { base.stance = stance; base.heel = heel; view.setPose(pose, false); base.root.updateMatrixWorld(true); }
   }
