@@ -1328,7 +1328,7 @@ export function create(ctx = {}) {
     return dressNow(want, job);
   }
   const loading = new Map();                     // id -> {ctl, promise}: web loads of pieces being put on
-  // ---- nobody is shown bare (viewer-dress.js): what an outfit leaves uncovered gets something plain, on the stage only.
+  // ---- nobody is shown bare (viewer-dress.js): what an outfit leaves uncovered gets plain underwear or clothes, on the stage only.
   // Until what is worn covers, the canvas isn't shown and the outline of a person stands there
   const broken = new Set();                      // pieces whose file didn't come: they cover nothing
   const pieceOf = id => { const g = chars()?.items?.[who]?.[id], it = itemOf(id); return {id, slot: g?.slot || it?.part || '', name: g?.n || '', layer: it?.m3d?.layer || ''}; };
@@ -1336,7 +1336,8 @@ export function create(ctx = {}) {
   function clothed(list, {plus = [], minus = []} = {}) {
     if (!M?.D || !chars()) return list;
     const on = list.filter(p => !p.hidden && !minus.includes(p.id) && drawable(p.id)).map(p => pieceOf(p.id));
-    const add = M.D.fills(who, [...on, ...plus.map(pieceOf)]).filter(drawable);
+    const own = !C?.npc && !npcWant && !npcNow(who);            // (nobody else on the stage, asked for or on the way)
+    const add = M.D.fills(who, [...on, ...plus.map(pieceOf)], own).filter(drawable);
     return [...list.filter(p => !(p.hidden && add.includes(p.id))), ...add.map(id => ({id, hidden: false, plain: true}))];
   }
   const shownIds = (but = null) => [...slots.values()].filter(s => !but?.has(s.id) && !view?.slots.get(s.id)?.hidden && !s.hidden).map(s => s.id).concat(pv?.key === 'preview' ? [pv.id] : []);

@@ -7948,9 +7948,9 @@
     if (!L) for (const id of ids) { const g = w3dItem(who, id); if (g && !W3.broken.has(id)) want.set(id, g); }
     const hair = L ? L.hair : C.hair;
     if (hair && ![...want.values()].some(g => g.hair && g.slot === 'hair')) want.set('base-hair', {src: hair});
-    // never anybody bare: what the outfit leaves open is filled in with something plain (wardrobe/viewer-dress.js)
+    // never anybody bare: what the outfit leaves open is filled in with plain underwear (wardrobe/viewer-dress.js; this view always shows the player's own model)
     const D = L ? null : await dressModule(), on = [...want].filter(([k, g]) => g.slot && !W3.hidden.has(k)).map(([k, g]) => dressPiece(k, g));
-    for (const id of D?.fills(who, on) || []) { const g = w3dItem(who, id); if (g) want.set(id, g); }
+    for (const id of D?.fills(who, on, true) || []) { const g = w3dItem(who, id); if (g) want.set(id, g); }
     const box = W3.host?.querySelector('.opv-3d-canvas'), bare = () => !!D && !D.covered(who, [...want].filter(([k, g]) => g.slot && v.slots.has(k)).map(([k, g]) => dressPiece(k, g))).all;
     if (box && bare()) box.style.visibility = 'hidden';
     for (const k of [...v.slots.keys()]) if (!want.has(k)) v.removeSlot(k, false);
@@ -10067,7 +10067,7 @@
   // one stage, however often it is asked for while it opens
   function b3dOpen(who) {
     if (B3.opening) return B3.opening;
-    const mine = B3.opening = b3dModule().then(m => m.open(B3.host.querySelector('.b3d-canvas'), b3dHost(), {who, spare: w => CLO_PLAIN[w], drawn: b3dMarkers})).then(v => {
+    const mine = B3.opening = b3dModule().then(m => m.open(B3.host.querySelector('.b3d-canvas'), b3dHost(), {who, drawn: b3dMarkers})).then(v => {
       if (B3.opening !== mine) { v.dispose(); throw new Error('closed meanwhile'); }
       const at = B3.host.querySelector('[data-wdx-canvas]');        // (what it is called and its keys are said by the page)
       at?.setAttribute('aria-label', T('Approximate preview')); at?.setAttribute('aria-describedby', 'b3d-keys');

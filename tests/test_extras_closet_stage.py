@@ -72,6 +72,45 @@ class HairPictures(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')
+class NeverBare(unittest.TestCase):
+    """What an outfit leaves bare (ui/wardrobe/viewer-dress.js): underwear on Lucia and Jason, clothes on anybody else."""
+    @classmethod
+    def setUpClass(cls):
+        with Sandbox() as d:
+            cls.r = node("""
+const D = await import(%s), P = D.PLAIN, top = {id: 'aaaaaaa1', slot: 'top'}, legs = {id: 'aaaaaaa2', slot: 'bottom'}, out = {id: 'aaaaaaa3', slot: 'outer'}, net = {id: 'aaaaaaa4', slot: 'bottom', name: 'tights'};
+const piece = (w, id) => ({id, slot: [P[w].top, P[w].bra].includes(id) ? 'top' : 'bottom'});
+const r = {P, F: {}, whole: true};
+for (const w of ['lucia', 'jason']) for (const own of [true, false]) for (const [n, l] of Object.entries({none: [], top: [top], legs: [legs], out: [out, legs], net: [top, net], both: [top, legs]})) {
+  const f = r.F[`${w} ${own ? 'own' : 'other'} ${n}`] = D.fills(w, l, own);
+  if (!D.covered(w, [...l, ...f.map(id => piece(w, id))]).all) r.whole = false;
+}
+r.unsaid = D.fills('lucia', []);
+console.log(JSON.stringify(r));""" % url('viewer-dress.js'), cwd=d)
+
+    def test_somebody_is_always_covered(self):
+        self.assertIs(self.r['whole'], True)
+
+    def test_lucia_and_jason_stand_in_underwear(self):
+        P, F = self.r['P'], self.r['F']
+        self.assertEqual(F['lucia own none'], [P['lucia']['bra'], P['lucia']['briefs']])
+        self.assertEqual(F['lucia own top'], [P['lucia']['briefs']])
+        self.assertEqual(F['lucia own legs'], [P['lucia']['bra']])
+        self.assertEqual(F['jason own none'], [P['jason']['briefs']])
+        for w in ('lucia', 'jason'):
+            self.assertEqual(F[w + ' own both'], [])
+
+    def test_anybody_else_keeps_a_top_and_trousers(self):
+        """Also where nobody says whose look it is."""
+        P, F = self.r['P'], self.r['F']
+        self.assertEqual(F['lucia other none'], [P['lucia']['top'], P['lucia']['legs']])
+        self.assertEqual(F['jason other none'], [P['jason']['legs']])
+        self.assertEqual(self.r['unsaid'], F['lucia other none'])
+        src = (UI / 'wardrobe' / 'viewer.js').read_text('utf-8')
+        self.assertIn('const own = !C?.npc && !npcWant && !npcNow(who);', src)
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
 class Shaved(unittest.TestCase):
     def test_a_shaved_cut_keeps_its_roots_and_ends_within_millimetres(self):
         with Sandbox() as d:
@@ -106,10 +145,10 @@ class TheStage(unittest.TestCase):
         cls.css = (UI / 'closet.css').read_text()
 
     def test_nobody_is_pictured_half_dressed(self):
-        # a picture is only taken once a top and trousers are on; what is missing is filled up with plain ones
+        # a picture is only taken once top and legs are covered; what is missing the viewer fills in (NeverBare, above)
         self.assertIn('decent()', self.stage)
-        self.assertIn('const on = covers(w, ids), [top, legs] = spare(w);', self.stage)
-        self.assertIn("host.plain(w)", self.closet)
+        self.assertNotIn('spare', self.stage)
+        self.assertIn('...host.plain(b.who)', self.closet, 'a haircut is shown over a plain top')
 
     def test_the_room_is_waited_for(self):
         self.assertIn("lighting.den() !== 'loading'", self.stage)

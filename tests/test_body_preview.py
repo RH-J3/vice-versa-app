@@ -36,10 +36,10 @@ class View(unittest.TestCase):
 const source = %s, log = [], box = {classList: {add: c => log.push('+' + c), remove: c => log.push('-' + c)}};
 let there = 'lucia', dressed = true;
 const viewer = {asNow: w => w === there, tryBody: b => log.push(['try', b]), readyBody: async () => { log.push('ready'); }, turn: 1, zoom: 2, three: 3};
-globalThis.STAGE = {open: async (b, h, o) => { log.push(['open', b === box, h, {...o, spare: o.spare('x'), drawn: o.drawn()}]); return {viewer, lighting: {backdrop: k => log.push(k)}, spin: 4, dispose: 5,
+globalThis.STAGE = {open: async (b, h, o) => { log.push(['open', b === box, h, {...o, drawn: o.drawn()}]); return {viewer, lighting: {backdrop: k => log.push(k)}, spin: 4, dispose: 5,
   frame: (o, how) => log.push(['frame', o.az, how.instant]), wear: async (w, ids) => log.push(['wear', w, ids]), dressed: async (ms, s) => { log.push('dressed'); return dressed; }}; }};
 const M = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-const v = await M.open(box, 'host', {who: 'lucia', spare: w => 'spare ' + w, drawn: () => 'drawn'}), said = {open: log.splice(0)}, calm = {aborted: false};
+const v = await M.open(box, 'host', {who: 'lucia', drawn: () => 'drawn'}), said = {open: log.splice(0)}, calm = {aborted: false};
 said.first = await v.show('lucia', ['a'], calm); said.same = log.splice(0);
 await v.show('jason', ['b'], calm); said.other = log.splice(0);
 v.look('back'); v.look('nonsense'); said.looks = log.splice(0);
@@ -51,7 +51,7 @@ console.log(JSON.stringify(said));""" % json.dumps(VIEW.replace(stage, 'Promise.
 
     def test_it_is_the_small_stage(self):
         """With the page's own colours behind, breathing, and seen from the front."""
-        self.assertEqual(self.r['open'], [['open', True, 'host', {'who': 'lucia', 'spare': 'spare x', 'drawn': 'drawn', 'idle': True}], 'gradient', ['frame', 12, False]])
+        self.assertEqual(self.r['open'], [['open', True, 'host', {'who': 'lucia', 'drawn': 'drawn', 'idle': True}], 'gradient', ['frame', 12, False]])
         self.assertEqual(self.r['rest'], [1, 2, 3, 4, 5])
 
     def test_the_person_comes_in_dressed(self):

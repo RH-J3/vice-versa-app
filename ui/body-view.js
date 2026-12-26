@@ -12,11 +12,11 @@ export const VIEWS = Object.freeze({
   legs: {...BODY, fit: 1.15, up: -0.4, az: 12}, feet: {...BODY, fit: 0.92, up: -0.6, az: 32, el: 12},
 });
 
-// box: the element it fills; host: the page's bridge (app.js nw3Host) with the person picked on the page; spare: see
-// closet-stage.js; drawn: called after every picture that was drawn
-export async function open(box, host, {who, spare, drawn}) {
+// box: the element it fills; host: the page's bridge (app.js nw3Host) with the person picked on the page;
+// drawn: called after every picture that was drawn
+export async function open(box, host, {who, drawn}) {
   const {open: stage} = await import('./closet-stage.js' + new URL(import.meta.url).search);
-  const s = await stage(box, host, {who, spare, drawn, idle: true}), {viewer} = s;
+  const s = await stage(box, host, {who, drawn, idle: true}), {viewer} = s;
   let at = 'front';
   const look = (name = at, instant = false) => { at = VIEWS[name] ? name : 'front'; s.frame(VIEWS[at], {instant}); };
   s.lighting.backdrop('gradient');                             // (no room around: the page's own colours stand behind, extras-pages.css)

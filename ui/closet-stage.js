@@ -24,13 +24,13 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 
 // root: an element the stage fills; host: the page's bridge (app.js nw3Host)
 // isTop: id => true for a piece the 3D list calls an accessory that is a top all the same (a corset)
-// spare: who => [a plain top, plain trousers], worn when what is asked for has none that can be drawn
+// (what an outfit leaves bare is filled in by the viewer itself: wardrobe/viewer-dress.js)
 // lent: {who: {style: people}}: hairstyles with no 3D model of their own, and which of the game's people wear the same one (viewer.js lend)
 // rush: nobody is looking (the wall's pictures), so everything goes in at once with no fades and no waiting for frames
 // idle: the person breathes, as in the Wardrobe editor; drawn: called after every picture of the view
 // the code of all this, fetched before it is needed
 export const warm = () => { const v = query(); return Promise.all(['bus', 'store', 'viewer', 'lighting', 'avatar-stream', 'viewer-look', 'viewer-hair', 'viewer-live', 'viewer-lamps', 'viewer-film', 'viewer-cloth', 'viewer-coat', 'viewer-still', 'viewer-camera', 'viewer-idle', 'viewer-stances', 'viewer-npc', 'viewer-dress', 'viewer-style', 'viewer-fit', 'viewer-brow', 'viewer-muscle', 'viewer-tattoo', 'den'].map(n => import(`./wardrobe/${n}.js${v}`))).catch(() => {}); };
-export async function open(root, host, {who = 'lucia', light = 'body', spare = () => [], isTop = () => false, lent = {}, rush = false, idle = false, drawn = null} = {}) {
+export async function open(root, host, {who = 'lucia', light = 'body', isTop = () => false, lent = {}, rush = false, idle = false, drawn = null} = {}) {
   const v = query(), abort = new AbortController();
   const [Bus, Store, Viewer, Lighting] = await Promise.all(['bus', 'store', 'viewer', 'lighting'].map(n => import(`./wardrobe/${n}.js${v}`)));
   const ctx = {
@@ -90,9 +90,6 @@ export async function open(root, host, {who = 'lucia', light = 'body', spare = (
       viewer.dye(dye || {});
       await host.needPieces?.(w, ids);
       if (closed) return;
-      const on = covers(w, ids), [top, legs] = spare(w);
-      if (!on.top && top) ids = [...ids, top];
-      if (!on.legs && legs) ids = [...ids, legs];
       await viewer.dress([...new Set(ids)].map(id => ({id})));
     },
     dressed: (ms = 20000, signal) => until(settled, ms, signal),       // every piece on, in some quality

@@ -9,7 +9,7 @@ const query = () => { try { return new URL(import.meta.url).search; } catch { re
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const PIC = {w: 620, h: 1140};                  // a wall picture, in pixels
 const HERO = {w: 1120, h: 1050};                // the hair card's picture
-const PIC_V = 10;                               // raised when the pictures should be made again
+const PIC_V = 11;                               // raised when the pictures should be made again
 const KEEP = 80;                                // pictures kept
 const HEIGHTS = [1.62, 1.84, 1.84, 1.62, 1.5, 1.6];   // the cards' heights, as a share of their width
 
@@ -97,7 +97,7 @@ async function getStage(who, light) {
   clearTimeout(idleT);
   if (dead) return null;
   if (stage) { stage.relight(light); stage.rush(!big); return stage; }
-  opening ||= import('./closet-stage.js' + query()).then(m => m.open(box(), host.base, {who, light, spare: w => host.plain(w), isTop: id => host.isTop(id), lent: PICS.lent, rush: !big}).then(s => ({s, m}))).then(({s, m}) => { stage = Object.assign(s, {VIEW: m.VIEW}); stage.rush(!big); return stage; })
+  opening ||= import('./closet-stage.js' + query()).then(m => m.open(box(), host.base, {who, light, isTop: id => host.isTop(id), lent: PICS.lent, rush: !big}).then(s => ({s, m}))).then(({s, m}) => { stage = Object.assign(s, {VIEW: m.VIEW}); stage.rush(!big); return stage; })
     .catch(e => { dead = String(e?.message || e); console.error('Closet:', e); return null; }).finally(() => { opening = null; });
   return opening;
 }
@@ -267,7 +267,7 @@ async function show() {
     if (!stage || stage.who !== b.who || !b.shown) { behind(u); bg.classList.add('is-soft'); } }
   else {
     const r = b.kind === 'code' ? (b.fit && {ids: b.fit.ids}) : rowNow();
-    ids = [...p.ids, ...(r?.ids.length ? r.ids : host.plain(b.who))]; dye = p.dye;     // an empty slot: plain clothes, the picture is never bare
+    ids = [...p.ids, ...(r?.ids || [])]; dye = p.dye;     // an empty slot: the stage fills in what is bare
     const bg = $('[data-clo-bg]'), k = r?.ids.length ? picKey(b.who, r.ids) : '', u = k ? await recall(k) : '';
     if (big !== b || n !== b.run) return;
     if (b.shown !== `${b.who}|${ids?.join()}`) { behind(u); room?.classList.add('is-out'); }
