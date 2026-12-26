@@ -102,6 +102,9 @@ In detail:
 - [DriveBay](https://github.com/ImWeeabooTrash/DriveBay) by ImWeeabooTrash (GPL-3.0, a modified Save Garage): front, all or rear-wheel drive for a parked car (`engine/garagedrive.py`, its parts of `engine/garage.py` and `ui/app.js`), and the made-up save in `tests/fixtures/drive-save.bin`.
 - [gtaboss.gg](https://gtaboss.gg): the mod shops' snorkel lists.
 - Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN (GPL-3.0): four of the race challenge medal codes in `engine/activities2.py`.
+- [theofficialrhett](https://github.com/theofficialrhett): what the game's meal, sleep and training timers mean, and the PS5 test behind No hunger, tiredness or fitness loss (`engine/extras_needs.py`).
+- [Nicholas-Ferguson](https://github.com/Nicholas-Ferguson): the proof, on an Xbox, that Jason can be at the top strength and heavy (`engine/levels.py`).
+- Astra XO's 2.4.1 release notes: that a new face stays on a clean character (`engine/charlooks.py`, CLEAN FACE). None of its code is used for it.
 - [GTA VI Save Library](https://github.com/whiteshark-1975/gta-vi-save-library) by whiteshark-1975 (GPL-3.0): the fifth medal code, and the names of the race challenges.
 - [gta6-runtime-hashes](https://github.com/shyncf-source/gta6-runtime-hashes) by shyncf-source: the item names behind the barber's hairstyle sets (`engine/hairsets.py`, worked out from `data/items/cosmetics.tsv`).
 - [VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots (MIT): its list of the game's 19,828 wearable pieces, which the pieces of those sets were checked against. None of its code is in here.

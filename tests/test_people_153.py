@@ -39,7 +39,7 @@ class PeopleSections(unittest.TestCase):
         self.assertIn('class="pp3-switch" role="group"', chars)
         self.assertIn('data-act="pp3-who"', chars)
         self.assertIn('class="pp3-duo"', chars)
-        group = between('  function characterGroup(P, c, dc, L, dl, G, dg) {', '  function relationshipGroup(P, d) {')
+        group = between('  function characterGroup(P, c, dc, L, dl, G, dg, N, dn) {', '  function relationshipGroup(P, d) {')
         self.assertIn('id="who-${c.key}"', group)                       # the glance card's Edit scrolls here
         self.assertIn('data-what="everything"', group)
         self.assertIn("if (a === 'pp3-who') {", JS)

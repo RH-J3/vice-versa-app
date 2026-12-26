@@ -40,6 +40,7 @@
 
   // ---- where each change lives in the draft, so Remove can take that one part out
   const WORLD = [[/^Time of day$/, ['time']], [/^Health$/, ['health']], [/^Armour$/, ['armour']], [/^Unread news articles$/, ['news']],
+    [/^No hunger, tiredness or fitness loss \(Lucia\)$/, ['needs', 'lucia']], [/^No hunger, tiredness or fitness loss \(Jason\)$/, ['needs', 'jason']],
     [/^Relationship$/, ['relationship']], [/^Load-in position$/, ['teleport']], [/^Radio station: The Vault Radio$/, ['radio', 'vault']],
     [/^Locked radio tracks$/, ['radio', 'unlock']], [/^(Map regions uncovered|Named regions visited|Region left for the game)$/, ['fog']]];
   const COMP = [[/^Compendium: /, 'compendium'], [/^Map: every shop/, 'discovery'], [/^Challenges: /, 'challenges'], [/^Gym memberships/, 'gyms'],
