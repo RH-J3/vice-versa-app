@@ -959,16 +959,25 @@ export function create(ctx = {}) {
     const gone = () => { if (fetched.get(src.url) === p) fetched.delete(src.url); };
     p.then(() => setTimeout(gone, 20000), gone);
   }
+  // the clothes of somebody who isn't on the stage yet, one [id, entry] each. Not those that are made on the body they lie on
+  function ahead(signal, kept) {
+    return clothed(asked).filter(p => !slots.has(p.id) && drawable(p.id)).map(p => itemOf(p.id)).filter(it => !it.m3d.hair && !it.m3d.lent && it.part !== 'hair').map((it, i) => {
+      const src = M.S.tiersFor(srcOf(it.m3d), 'web')[0].src, best = hdWanted() && !phone() && !rush() ? bestOf(it.m3d) : null;
+      if (/[?&]src=lp&/.test(src.url)) return [it.id, null];
+      if (best && best.tier !== 'web') early(best.src, 'hd', signal);
+      return template(src, 'web', {signal, priority: i, item: clothOf(it)}).then(e => [it.id, {...hold(e, kept), tier: 'web'}], () => [it.id, null]);
+    });
+  }
   // EXTRAS: somebody the pointer rests on, or a finger has just come down on, is read in ahead, so picking them is quick. One at a time,
   // never with the browser's data saver on, and never while the stage itself is waiting for something
   let peekCtl = null, peeked = '', peekTimer = 0;
   async function peek(w, id) {
     const word = `${w}|${id}`;
-    if (word === peeked || w !== who || !id || paused || charBusy || rush() || !view?.renderer || !M?.N || globalThis.navigator?.connection?.saveData) return;
-    const look = M.N.lookId({id});
-    if (!look || look === npcWant) return;
+    if (word === peeked || (w === who) === !id || paused || charBusy || rush() || !view?.renderer || !M?.N || globalThis.navigator?.connection?.saveData) return;
+    const look = w === who ? M.N.lookId({id}) : npcNow(w);       // (no id: the other one of the two, as they are now)
+    if (w === who && (!look || look === npcWant)) return;
     peeked = word; peekCtl?.abort();
-    const {signal} = peekCtl = new AbortController(), v = view, n = (await npcIndex())?.[w]?.[look], c = n && M.N.charFor(charOf(w), n);
+    const {signal} = peekCtl = new AbortController(), v = view, n = look && (await npcIndex())?.[w]?.[look], own = charOf(w), c = n ? M.N.charFor(own, n) : w !== who && own;
     if (!c || signal.aborted || v !== view) return;
     const {src, tier} = readyBodyOf(c), body = template(src, tier, {signal, priority: 4, kind: 'base'}), head = shapeSoon(src, body), hairs = strandsOf(c).map(x => template(...hairFile(c, x, head, {signal, priority: 5})));
     await Promise.allSettled([body, ...hairs]);
@@ -976,7 +985,9 @@ export function create(ctx = {}) {
   }
   const overPerson = e => {
     clearTimeout(peekTimer);
-    const down = e.type === 'pointerdown';                    // (a finger on a card may just be scrolling: only the button counts)
+    const down = e.type === 'pointerdown', two = e.target.closest?.('[data-wdx-who]')?.dataset.wdxWho;
+    if (two && two !== who) { if (down) peek(two).catch(() => {}); else if (e.pointerType === 'mouse') peekTimer = setTimeout(() => peek(two).catch(() => {}), 90); return; }
+    // (a finger on a card may just be scrolling: only the button counts)
     const at = e.target.closest?.(`[data-act="cl-use"], [data-act="ns-use"]${down ? '' : ', .ns-card'}`), b = at && (at.matches('[data-act]') ? at : at.querySelector('[data-act="ns-use"], [data-act="cl-use"]')), {who: w, id} = b?.dataset || {};
     if (!id || b.disabled) return;
     if (down) peek(w, id).catch(() => {}); else if (e.pointerType === 'mouse') peekTimer = setTimeout(() => peek(w, id).catch(() => {}), 90);
@@ -1045,6 +1056,8 @@ export function create(ctx = {}) {
         if (buildWas) await wrapped()?.ahead(e.root, [...slots.values()].filter(s => !s.item.m3d.hair).map(s => cache.get(s.key)?.root).filter(Boolean), () => slicer.yield());
       }), marks = read();
       ready.catch(() => {}); marks.catch(() => {});
+      // what the other one of the two wears comes with them, not after them
+      const dressed = drawn === w ? [] : ahead(signal, kept);
       const [eb, ...ehs] = await Promise.all([body,
         ...strands.map(x => template(...hairFile(C, x, head, {signal, priority: -5})).then(e => hold(e, kept)).catch(e => { if (isAbort(e)) throw e; return null; }))]);
       const [files] = await Promise.all([shapes, ready]);
@@ -1053,6 +1066,11 @@ export function create(ctx = {}) {
       if (cj !== charJob || v !== view) throw abortErr();
       const worn = new Map();                                     // what they wear stays on, in the quality it has
       for (const [id, s] of slots) { const e = cache.get(s.key); if (e) { hold({key: s.key}, kept); worn.set(id, {...e, key: s.key, tier: s.tier}); } }
+      if (dressed.length) {
+        const all = await Promise.race([Promise.all(dressed), new Promise(r => setTimeout(r, 1500, []))]);
+        if (cj !== charJob || v !== view) throw abortErr();
+        for (const [id, e] of all) if (e) worn.set(id, e);
+      }
       // put together while the last picture stays, a step a frame, so the page answers meanwhile
       const breath = async () => { if (!rush()) await Promise.race([new Promise(r => requestAnimationFrame(() => setTimeout(r))), new Promise(r => setTimeout(r, 60))]); if (cj !== charJob || v !== view || !v.renderer) throw abortErr(); };
       swapping = false;

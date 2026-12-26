@@ -894,7 +894,12 @@ async function setWho(ctx, who) {
   syncBar(ctx);
   drawFooter(ctx);
   charsCard(ctx);
-  try { await ctx.data.load(who); await ctx.viewer.setCharacter(who); await ctx.viewer.dress(ctx.store.outfit(who).pieces); } catch (e) { ctx.bus.emit('error', {module: 'index', code: 'load', detail: String(e?.message || e)}); }
+  try {
+    await ctx.data.load(who);
+    if (ctx.store.get().who !== who) return;                    // the other one was picked meanwhile
+    const there = ctx.viewer.setCharacter(who);
+    await Promise.all([there, ctx.viewer.dress(ctx.store.outfit(who).pieces)]);         // (their clothes are asked for with them)
+  } catch (e) { ctx.bus.emit('error', {module: 'index', code: 'load', detail: String(e?.message || e)}); }
   ctx.browse.refresh();
 }
 
@@ -1138,6 +1143,11 @@ export async function mount(root, host = {}) {
   syncBar(ctx);
   drawFooter(ctx);
   debugHook(ctx, me);
+  // the other one's list is read in a quiet moment, so changing over needn't wait for it
+  if (typeof window !== 'undefined' && !globalThis.navigator?.connection?.saveData) {
+    const soon = setTimeout(() => ctx.data.load(ctx.store.get().who === 'jason' ? 'lucia' : 'jason').catch(() => {}), 3000);
+    me.offs.push(() => clearTimeout(soon));
+  }
   await openEdit(ctx);
   return {ctx, update, unmount};
 }

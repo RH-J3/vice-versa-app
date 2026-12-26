@@ -7,6 +7,7 @@ import unittest
 from test_wardrobe3d_viewer import NODE, WD, Sandbox, node
 
 VIEWER = (WD / 'viewer.js').read_text('utf-8')
+CELL = next(x for x in (WD / 'viewer-look.js').read_text('utf-8').splitlines() if x.startswith('export const cellOf')).replace('export ', '')
 
 
 def function(name):
@@ -38,7 +39,7 @@ const ring = (x, y, r) => { const p = []; for (let i = 0; i < 40; i++) { const a
 class Loose(unittest.TestCase):
     def run_js(self, js):
         with Sandbox() as d:
-            return node(BODY + ''.join(function(n) for n in ('carried', 'bodyGrid', 'nearestBone')) + js, d)
+            return node(CELL + BODY.replace('M = {THREE}', 'M = {THREE, L: {cellOf}}') + ''.join(function(n) for n in ('carried', 'bodyGrid', 'nearestBone')) + js, d)
 
     def test_a_bracelet_stays_round_the_wrist(self):
         out = self.run_js(r'''
