@@ -479,7 +479,7 @@ def apply(b, edits):
     one choice per Completion part, 'cheats' (challenges.apply_cheats: {'cheats': 'all' | [ids], 'story_flag': bool}, or
     the older {'trackers': ...}) among them; 'world' holds world.py's time, health
     and armour, player.py's 'lucia', 'jason' and 'relationship', levels.py's 'levels', growth.py's 'growth', fog.py's
-    'fog', radio.py's 'radio', phonecontacts.py's 'contacts', newsapp.py's 'news' and, while TELEPORT is on, teleport.py's 'teleport' (refused
+    'fog', radio.py's 'radio', phonecontacts.py's 'contacts', newsapp.py's 'news', extras_needs.py's 'needs' and, while TELEPORT is on, teleport.py's 'teleport' (refused
     as bad_request otherwise). A bad_request names
     the part and the field it was about (named).
     An edit may leave a character's inventory with as many Items entries as it had when the edit began, when that is
@@ -687,7 +687,7 @@ def _apply(b, edits, items0):
             b, clog = checklist.apply(b, {'overall': 'recompute'})     # the 100% figure, as the game works it out
             log += [dict(x, what='completion', step=x.get('what'), label='100% completion') for x in clog]
     if edits.get('world'):
-        import world, player, levels, growth, fog, teleport, radio, phonecontacts, newsapp
+        import world, player, levels, growth, fog, teleport, radio, phonecontacts, newsapp, extras_needs
         w = edits['world']
         if w.get('teleport') is not None and not TELEPORT:     # see TELEPORT
             raise named(SaveError(BAD), 'world.teleport')
@@ -705,6 +705,7 @@ def _apply(b, edits, items0):
                                   ('world.growth', growth, w.get('growth')), ('world.fog', fog, w.get('fog')),
                                   ('world.radio', radio, w.get('radio')), ('world.contacts', phonecontacts, w.get('contacts')),
                                   ('world.news', newsapp, w.get('news')),
+                                  ('world.needs', extras_needs, w.get('needs')),       # EXTRAS: no hunger, tiredness or fitness loss
                                   ('world.teleport', teleport, TELEPORT and w.get('teleport'))):
             if choice:
                 b, plog = _step(part, mod.apply, b, choice)

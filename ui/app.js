@@ -412,6 +412,7 @@
     save_not_jsav: 'This file isn’t a GTA VI save Save Garage can read.',
     save_ledger_not_found: 'This save’s money records aren’t where Save Garage expects them, so nothing was changed.',
     save_growth_layout: 'This save’s health, stamina, melee and focus bars don’t look the way Save Garage expects, so they are left as they are.',
+    save_needs_layout: 'This save’s meal, sleep and training times don’t look the way Vice Versa expects, so they are left as they are.',
     save_levels_layout: 'This save’s strength, cardio and focus levels don’t look the way Save Garage expects, so they are left as they are.',
     save_weight_withdrawn: 'Setting the weight isn’t working yet, so it is switched off in this version.',   // levels.py BODY STUCK (1.53.0)
     save_tattoo_layout: 'The tattoos or looks in this save aren’t stored the way the game writes them, so no tattoo is changed.',
@@ -5513,7 +5514,7 @@
   // World edits: each key is one change, except a character's object ({meter, skills, profile, vest}), where each counts,
   // and the levels and capacities ({lucia: {muscle, cardio, focus}, jason: {...}}), where each value counts
   // (1.55.0: phone contacts count one per contact put back or added)
-  const worldCount = w => Object.entries(w || {}).reduce((n, [k, v]) => n + (k === 'lucia' || k === 'jason' ? Object.keys(v || {}).length
+  const worldCount = w => Object.entries(w || {}).reduce((n, [k, v]) => n + (k === 'lucia' || k === 'jason' || k === 'needs' ? Object.keys(v || {}).length
     : k === 'levels' || k === 'growth' ? Object.values(v || {}).reduce((m, c) => m + Object.keys(c || {}).length, 0)
     : k === 'contacts' ? (v?.restore || []).length + (v?.add || []).length
     : k === 'radio' ? (v?.unlock ? 1 : 0) + (v?.vault ? 1 : 0) : 1), 0);
@@ -11586,6 +11587,9 @@
   // a pick (or put-back, or body sliders) staged but not saved yet: the draft's differs from what the save has
   const clPending = (s, who) => clSig(clEdit(draftOf(s.file).charLooks)[who] || null) !== clSig(clEdit(s?.applied?.charLooks)[who] || null);
   const CL_WAIT = 'Not in the save yet: it goes in when you press Save edits.';
+  // EXTRAS: a new face goes in with the sweat and dirt off (charlooks.py CLEAN FACE); a look written whole does it itself
+  const CL_CLEAN = 'This also cleans sweat and dirt off the character. In saves that were compared, the game often took a new face off again when the character wasn’t clean. Not proven on a console yet.';
+  const clCleans = (p, pick) => !!pick && p.id !== 'own' && !clWhole(p) && (pick.faceFrom === p.id || pick.preset === p.id && (!Array.isArray(pick.parts) || pick.parts.includes('face')));
   function clRow(s, who, p, pick, on, room) {
     const picked = pick?.preset === p.id, n = p.kits.face + p.kits.hair + p.kits.body;
     const use = picked ? `<span class="of-srow-state is-on">${esc('Picked')}</span><button type="button" class="btn small quiet" data-act="cl-unpick" data-who="${who}">${esc('Remove pick')}</button>`
@@ -11602,6 +11606,7 @@
     // 1.58.0 (npcall): looks generated from the game's ped data for the game's other people, never tried in the game
     if (p.gen) notes.push(`<li>${esc('Made from the game’s data for this character. Nobody has tried this look in the game yet.')}</li>`);
     if (clPieces(p) && p.pieces.note) notes.push(`<li class="cl-pieces">${esc(p.pieces.note)}</li>`);   // 1.60.0 (kodakchain): Kodak's chain
+    if (clCleans(p, pick)) notes.push(`<li class="cl-clean">${esc(CL_CLEAN)}</li>`);   // EXTRAS
     if (clSkinU(p)) notes.push(`<li class="cl-skin">${esc(CL_SKIN)}</li>`);   // 1.60.0 (npcskin): and Keep the own skin under What to change
     if (clNote(p)) notes.push(`<li class="cl-note">${esc(clNote(p))}</li>`);   // 1.61.0 (bones): how the look's tattoos come
     // 1.58.0 (playaswrite): a story character whose skin in the game's data is the player's own: head, face and hair only
@@ -13275,10 +13280,10 @@
       : gives.length ? gives.map(g => `<span class="pa-tile-s">${ic('check')}<span>${esc(g === 'face' ? 'Face picked' : 'Hair picked')}</span></span><button type="button" class="btn small quiet" data-act="ns-from-x" data-one="${g}" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove')}</button>`).join('') + (P ? '' : ones)
       : P && one ? `<button type="button" class="btn small" data-act="ns-use" data-one="${one}" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T(one === 'face' ? 'Only the face' : 'Only the hair'))}: ${esc(p.name)}" ${on && can.includes(one) ? '' : 'disabled'}>${esc(one === 'face' ? 'Only the face' : 'Only the hair')}</button>`
       : `<button type="button" class="btn small${st === 'untested' ? '' : ' primary'}" data-act="ns-use" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T('Select'))}: ${esc(p.name)}" ${on ? '' : 'disabled'}>${esc('Select')}</button>${P ? '' : ones}`;
-    if (P) return P.card(p, {st, picked, gives, act, now: nowId === p.id, from: nsFrom(p, who), tag: CL_TAG[st](p), notes: mix + (skin && clSkinNote(who, pick)) + pc + [clSkinU(p) ? CL_SKIN : '', clNote(p)].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('') + lost, cov: nsCov(p)});
+    if (P) return P.card(p, {st, picked, gives, act, now: nowId === p.id, from: nsFrom(p, who), tag: CL_TAG[st](p), notes: mix + (skin && clSkinNote(who, pick)) + pc + [clCleans(p, pick) ? CL_CLEAN : '', clSkinU(p) ? CL_SKIN : '', clNote(p)].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('') + lost, cov: nsCov(p)});
     return `<li class="ns-card is-${st}${picked || gives.length ? ' is-picked' : ''}" data-nsid="${esc(p.id)}">${npcfFace(p, paAv(p.id, p.name))}
         <span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(p.name)}</b>${nowId === p.id ? ` <span class="ns-card-now">${esc('Look now')}</span>` : ''}
-          <span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}${skin && clSkinNote(who, pick)}</span>
+          <span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clCleans(p, pick) ? `<span class="ns-card-note">${esc(CL_CLEAN)}</span>` : ''}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}${skin && clSkinNote(who, pick)}</span>
         <span class="ns-card-act">${act}</span></li>`;
   }
   // the search, the filters (with their counts) and the cards, a page at a time; a picked look always shows, at the top
@@ -29852,10 +29857,10 @@
     const who = P.characters.some(c => c.key === S.pp3Who) ? S.pp3Who : P.characters[0]?.key;
     // a phone shows one character at a time: this switch picks which (wider screens show both and hide it)
     const sw = P.characters.length > 1 ? `<div class="pp3-switch" role="group" aria-label="Lucia or Jason">${P.characters.map(c => `<button type="button" class="pp3-sw" data-act="pp3-who" data-who="${c.key}" aria-pressed="${who === c.key}" aria-controls="who-${c.key}">${person(c.key === 'jason' ? 'jason' : 'lucia', c.name)}<span class="tag" data-count="world-${c.key}"></span></button>`).join('')}</div>` : '';
-    return `${sw}<div class="pp3-duo" data-show="${esc(who || '')}">${P.characters.map(c => characterGroup(P, c, d[c.key] || {}, L, d.levels?.[c.key] || {}, G, d.growth?.[c.key] || {})).join('')}</div>`;
+    return `${sw}<div class="pp3-duo" data-show="${esc(who || '')}">${P.characters.map(c => characterGroup(P, c, d[c.key] || {}, L, d.levels?.[c.key] || {}, G, d.growth?.[c.key] || {}, S.world[s.file].needs, d.needs?.[c.key])).join('')}</div>`;
   }
   // one character's World edits waiting, for the Edits waiting tag on the switch and the column (renderCounts)
-  const worldWho = (w, who) => Object.keys(w?.[who] || {}).length + Object.keys(w?.levels?.[who] || {}).length + Object.keys(w?.growth?.[who] || {}).length;
+  const worldWho = (w, who) => Object.keys(w?.[who] || {}).length + Object.keys(w?.levels?.[who] || {}).length + Object.keys(w?.growth?.[who] || {}).length + (w?.needs?.[who] != null ? 1 : 0);
 
   // strength, cardio and focus: the save counts levels from 0, the page from 1 as the game shows them
   const LEVELS = ['muscle', 'cardio', 'focus'];
@@ -29888,7 +29893,7 @@
       + ' The game keeps each level in two places, and both are changed together.'
       + ' A level at the top can’t go higher in the game.'
       + (c.weight ? ' Strength also sets the body’s muscle; the weight below is kept.'
-        + ' At the top strength level the weight is set to the lowest, as in the game’s own saves.' : '');   // TOP OF THE SCALE (levels.py)
+        + (c.levels.muscle.heavyAtTop ? '' : ' At the top strength level the weight is set to the lowest, as in the game’s own saves.') : '');   // TOP OF THE SCALE, JASON STRONG AND HEAVY (levels.py)
     // a level past that top (or a copy of it): the fix sets the top in both places, as choosing it does
     const stuck = LEVELS.filter(a => c.levels[a].stuck);
     const fixed = stuck.length && stuck.every(a => dl[a] === c.levels[a].max);
@@ -29907,8 +29912,8 @@
     const c = L && !L.problem ? L.characters.find(x => x.key === key) : null, x = c?.weight;
     if (!x) return '';
     const top = L.weightMax ?? x.max;
-    // the top strength (as it is, or as picked) is written with the lowest weight (levels.py TOP OF THE SCALE)
-    const lv = c.levels.muscle, atTop = (dl.muscle ?? dl.body ?? Math.min(lv.value, lv.max)) >= lv.max;
+    // Lucia's top strength (as it is, or as picked) is written with the lowest weight (levels.py TOP OF THE SCALE)
+    const lv = c.levels.muscle, atTop = !lv.heavyAtTop && (dl.muscle ?? dl.body ?? Math.min(lv.value, lv.max)) >= lv.max;
     if (!L.weightOffered) return worldField('Weight', 'notWorking', `Weight level ${x.value + 1} of ${top + 1}. Setting the weight is switched off for now: after a weight or strength edit some players found the body stuck in the game, and why isn’t known yet.`, '');
     const pick = dl.weight != null && atTop ? 0 : dl.weight, cur = pick ?? x.value;
     const opts = Array.from({length: top + 1}, (_, v) => `<button type="button" class="btn small${cur === v ? ' primary' : ''}" data-act="world-fill" data-what="weight" data-who="${key}" data-to="${v}" aria-pressed="${cur === v}"${atTop && v > 0 ? ' disabled' : ''}>${v + 1}</button>`).join(' ');
@@ -29935,7 +29940,7 @@
       : lookOnly ? 'The body fat and muscle values don’t match the strength and weight levels, most likely after an earlier edit, so the body can look low whatever the levels say.'
       : 'The body value doesn’t match the strength and weight levels, most likely after an earlier edit. The game only changes the body when a level moves, so it stays stuck.')
       + ' The repair writes them back as the game does, at the strength level you pick, and keeps the weight.'
-      + ' At the top strength level the weight is set to the lowest, as in the game’s own saves.'
+      + (c.levels.muscle.heavyAtTop ? '' : ' At the top strength level the weight is set to the lowest, as in the game’s own saves.')
       + (topWeight && B.pick < c.levels.muscle.max ? ` Suggested: strength level ${B.pick + 1}, which keeps the weight and leaves the gym room to raise strength again.` : '')
       + ' A strength at the top can’t go higher in the game, so pick a lower level if the gym should still raise it. Not tested on a PS5 yet.';
     const note = pick != null ? ` <span class="note">Will be repaired at strength level ${pick + 1}. Save edits to apply it.</span> <button class="btn small" data-act="world-undo" data-what="body" data-who="${key}">Undo</button>` : '';
@@ -29987,11 +29992,28 @@
       <p class="note">${esc(held)}</p><p class="note">${esc(why)}</p>${shorter}${ctl ? `<div class="world-acts">${ctl}</div>` : ''}</div>`;
   }
 
-  function characterGroup(P, c, dc, L, dl, G, dg) {
+  // EXTRAS: no hunger, tiredness or fitness loss (extras_needs.py): one switch, d.needs[who] true or false. The parts the
+  // game has started again by itself (a meal, a night's sleep, a workout) are named, so it can be turned on again.
+  const NEEDS_NAME = 'No hunger, tiredness or fitness loss';
+  function needsField(N, key, pick) {
+    const c = N?.characters?.find(x => x.key === key);
+    if (!c || c.problem) return worldField(NEEDS_NAME, 'experimental', c ? ERR['save_' + c.problem] || ERR.save_layout_changed : 'This part of the save can’t be read yet.', '');
+    const state = c.on ? 'On in this save.' : c.any ? 'Partly on: the game has started the rest again.' : 'Off in this save.';
+    const help = 'Holds the last meal, the last sleep and the fitness times still, so this character doesn’t get hungry or tired and doesn’t lose strength or cardio.'
+      + ' Eating a meal, sleeping or finishing a gym session ends that part, so turn it on again afterwards.'
+      + ' A night at a safehouse can end it for both characters. The weight still moves.'
+      + ' A player tested this kind of edit on a PS5. Nobody has tried it on an Xbox yet.';
+    const btn = (to, text, primary) => `<button class="btn small${primary ? ' primary' : ''}" data-act="world-fill" data-what="needs" data-who="${key}" data-to="${to}">${text}</button>`;
+    const ctl = pick != null ? pp3Waiting(pick ? 'Will be turned on.' : 'Will be turned off.', `data-act="world-undo" data-what="needs" data-who="${key}"`)
+      : [c.on ? '' : btn('on', c.any ? 'Turn it on again' : 'Turn it on'), c.any ? btn('off', 'Turn it off') : ''].filter(Boolean).join(' ');
+    return worldField(NEEDS_NAME, 'experimental', help, `<div class="world-acts">${ctl}</div>`, `${state} Eating a meal, sleeping or finishing a gym session ends that part.`);
+  }
+
+  function characterGroup(P, c, dc, L, dl, G, dg, N, dn) {
     const pending = (what, text) => pp3Waiting(text, `data-act="world-undo" data-what="${what}" data-who="${c.key}"`);
     const key = c.key === 'jason' ? 'jason' : 'lucia';
     // body and skills first, then the meter and attribute skills, the criminal profile and the vest
-    let rows = levelsField(L, c.key, dl) + capacityField(G, c.key, dg) + weightField(L, c.key, dl) + bodyField(L, c.key, dl);
+    let rows = levelsField(L, c.key, dl) + capacityField(G, c.key, dg) + weightField(L, c.key, dl) + bodyField(L, c.key, dl) + needsField(N, c.key, dn);
     if (c.attributesProblem || !c.skills) rows += worldField('Special meter and skills', 'experimental', ERR['save_' + c.attributesProblem] || ERR.save_layout_changed, '');
     else {
       const full = c.meter >= P.meterFull, lo = Math.min(...c.skills), hi = Math.max(...c.skills), now = lo === hi ? String(lo) : `${lo} to ${hi}`;
@@ -30220,7 +30242,7 @@
       const all = d.levels || {}, ch = all[who] || {};
       if (!ok || same) delete ch[what]; else ch[what] = v - 1;
       if (what === 'muscle' && ch.muscle != null) delete ch.body;   // a strength change writes the body too (levels.py BODY STUCK)
-      if (what === 'muscle' && ch.muscle >= x.max && ch.weight > 0) delete ch.weight;   // the top: the lowest weight (TOP OF THE SCALE)
+      if (what === 'muscle' && ch.muscle >= x.max && !x.heavyAtTop && ch.weight > 0) delete ch.weight;   // Lucia's top: the lowest weight (TOP OF THE SCALE)
       if (Object.keys(ch).length) all[who] = ch; else delete all[who];
       if (Object.keys(all).length) d.levels = all; else delete d.levels;
       mark(el.closest('.cell'), ok && !same, el);
@@ -31665,7 +31687,7 @@
     missingAmmo: 'Ammo', ammo: 'Ammo', money: 'Money', stats: 'Stats', raw: 'Save data', outfits: 'Saved outfits',
     outfitEditor: 'Outfit editor', equip: 'Equip item by hash', 'completion.missedEvents': 'Missed events',
     'completion.storyFixes': 'Story fixes', 'completion.hideoutWatches': 'Hideout watch repair', 'completion.heistPrep': 'Heist prep', 'completion.shopIntros': 'Mod shop intros', 'completion.rangeRewards': 'Shooting range rewards', 'completion.storyBlock': 'Stuck story missions', 'completion.encounters': 'Street encounters', 'world.radio': 'Radio tracks', 'world.contacts': 'Phone contacts', 'world.news': 'News articles', 'completion.cheats': 'Cheats', 'completion.sidemissions': 'Record optional tasks', 'world.teleport': 'Teleport', 'world.fog': 'Map',
-    'world.levels': 'Strength, cardio and focus', 'world.growth': 'Health, stamina, melee and focus bars'};
+    'world.levels': 'Strength, cardio and focus', 'world.growth': 'Health, stamina, melee and focus bars', 'world.needs': 'No hunger, tiredness or fitness loss'};
   function badRequestMessage(part, field) {
     const p = String(part);
     const name = BAD_PART[p] || (p.startsWith('completion.') ? 'Completion' : p.startsWith('world.') ? 'World' : 'Save data');
@@ -33460,7 +33482,7 @@
         const cur = d.world[k] || {};
         for (const [who, c] of Object.entries(v)) cur[who] = {...(cur[who] || {}), ...c};
         d.world[k] = cur;
-      } else if ((k === 'lucia' || k === 'jason') && v && typeof v === 'object') d.world[k] = {...(d.world[k] || {}), ...v};
+      } else if ((k === 'lucia' || k === 'jason' || k === 'needs') && v && typeof v === 'object') d.world[k] = {...(d.world[k] || {}), ...v};
       else d.world[k] = v;
     }
     d.completion = {...(d.completion || {}), ...(e.completion || {})};
@@ -33664,6 +33686,8 @@
         const c = now?.growth?.characters?.find(x => x.key === k), name = c?.name || (k === 'lucia' ? 'Lucia' : 'Jason');
         return Object.entries(ch || {}).map(([q, v]) => ({label: `${CAPACITY_REVIEW[q] || q} (${name})`, value: c?.capacities?.[q]?.value ?? '', newValue: v}));
       }),
+      ...Object.entries(w.needs || {}).map(([k, v]) => ({label: `${NEEDS_NAME} (${k === 'lucia' ? 'Lucia' : 'Jason'})`,
+        value: (x => !x || x.problem ? '' : x.on ? 'on' : x.any ? 'partly on' : 'off')(now?.needs?.characters?.find(x => x.key === k)), newValue: v ? 'on' : 'off'})),
       w.relationshipForce && {label: 'Relationship', value: P?.relationship?.value ?? '', newValue: `${P?.relationship?.cap ?? 100} (${(P?.relationship?.forceLevel ?? 3) + 1}/4)`},
       w.relationship != null && {label: 'Relationship', value: P?.relationship?.value ?? '', newValue: w.relationship}].filter(Boolean);
     const cp = d.completion || {};
@@ -35217,8 +35241,8 @@
         const c = w.levels?.characters?.find(x => x.key === who), all = d.levels || {}, ch = {};
         for (const a of LEVELS) { const x = c?.levels?.[a]; if (x && (x.value !== x.max || x.stuck)) ch[a] = x.max; }
         if (all[who]?.body != null && ch.muscle == null) ch.body = all[who].body;   // a body repair stays unless strength moves
-        // the top strength is written with the lowest weight (levels.py TOP OF THE SCALE): a higher weight pick goes
-        if (all[who]?.weight != null && !(all[who].weight > 0 && ch.muscle != null && ch.muscle >= c.levels.muscle.max)) ch.weight = all[who].weight;
+        // Lucia's top strength is written with the lowest weight (levels.py TOP OF THE SCALE): a higher weight pick goes
+        if (all[who]?.weight != null && !(all[who].weight > 0 && !c.levels.muscle.heavyAtTop && ch.muscle != null && ch.muscle >= c.levels.muscle.max)) ch.weight = all[who].weight;
         if (Object.keys(ch).length) all[who] = ch; else delete all[who];
         if (Object.keys(all).length) d.levels = all; else delete d.levels;
       } else if (what === 'levelsFix') {          // a level stuck past what Save Garage writes: its top, in both places (levels.py)
@@ -35238,9 +35262,13 @@
         const c = w.levels?.characters?.find(x => x.key === who), all = d.levels || {}, ch = all[who] || {};
         const to = Number(b.dataset.to);
         if (a === 'world-undo' || !c?.body || !Number.isInteger(to) || to < 0 || to > c.levels.muscle.max) delete ch.body;
-        else { ch.body = to; delete ch.muscle; if (to >= c.levels.muscle.max && ch.weight > 0) delete ch.weight; }   // the top: the lowest weight
+        else { ch.body = to; delete ch.muscle; if (to >= c.levels.muscle.max && !c.levels.muscle.heavyAtTop && ch.weight > 0) delete ch.weight; }   // Lucia's top: the lowest weight
         if (Object.keys(ch).length) all[who] = ch; else delete all[who];
         if (Object.keys(all).length) d.levels = all; else delete d.levels;
+      } else if (what === 'needs') {              // EXTRAS: no hunger, tiredness or fitness loss (extras_needs.py)
+        const c = w.needs?.characters?.find(x => x.key === who), all = d.needs || {}, to = b.dataset.to === 'on';
+        if (a === 'world-undo' || !c || c.problem || (to ? c.on : !c.any)) delete all[who]; else all[who] = to;
+        if (Object.keys(all).length) d.needs = all; else delete d.needs;
       } else if (what === 'capacities') {         // one character's four bars, each to the maximum the game writes
         const c = w.growth?.characters?.find(x => x.key === who), all = d.growth || {}, ch = {};
         if (all[who]) for (const q of CAPACITIES) if (c?.capacities?.[q]?.outOfStep && all[who][q] != null) ch[q] = all[who][q];   // a line-up stays

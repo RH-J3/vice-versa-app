@@ -203,10 +203,22 @@ TOP OF THE SCALE (1.57.0; blackcat0173 on Discord, 10 Dec: after Save Garage edi
   RISK: experimental, not tested on a PS5. What would settle it: the locked save as sent back, then Repair body at the
   suggested level, one gym level-up and one "Weight gained" in the game, and the next save after each.
 
+JASON STRONG AND HEAVY (this unofficial version; corrects TOP OF THE SCALE for him)
+  Jason can hold the top strength with a weight. An Xbox player ate him up to the highest weight at strength 4 of 4 in
+  the game, and the game's own body page says "Overweight Strong", Muscle Max, Body Fat Max; he looks big and strong
+  there, and a strength from the gym and one from the editor behave the same (Save Garage's issue list, 25 Dec 2026,
+  with screenshots; its owner agreed and changed it there too). None of the saves compared for TOP OF THE SCALE held
+  that body, so his 13 to 15 were called broken, and Repair body, a strength edit and Max all took his weight to the
+  lowest. Now his weight stays beside the top strength (HEAVY_AT_TOP), is offered there, and 13 to 15 need no repair;
+  a body of his past the scale is repaired at the top with its weight. The checks for copies that disagree stay: a
+  body value of 0 beside those levels is still stuck. (Why both of TOP OF THE SCALE's reporter's characters stayed thin
+  isn't known for Jason, so the page still marks his weight as experimental.) Lucia is unchanged: the same player reports she can't be at her
+  fifth level and heavy, and the story writes the lowest weight with it.
+
 REPAIR (repair(), and the World tab's fix): a save that holds Jason's strength above 3 in either copy, or a body value
   past level 3, gets the consistent level 3 state, the one a game save holds at that level (BODY STUCK above), and
   every body whose copies disagree is written as above at the record's strength and weight (one level below the top
-  for a body past the scale, TOP OF THE SCALE). That is the same write as choosing those levels, so running it again
+  for a body of Lucia's past the scale, TOP OF THE SCALE). That is the same write as choosing those levels, so running it again
   changes nothing.
 
 REFUSED (FeatureError, nothing written): levels_layout (a record, level or stat isn't where or what this module
@@ -239,6 +251,7 @@ KEEP_COUNTS = ('cardio', 'focus', 'weight')          # currentlevel = numlevelup
 WEIGHT_LEVEL, WEIGHT_POINTS = '$0x1f03ac22', '$0x08afad69'   # the weight level and its points (WEIGHT above)
 WEIGHT_MAX = 3                                       # the highest weight level a game-written save holds (THE BODY)
 WEIGHT_AT_TOP = 0                                    # the weight with the top strength level (TOP OF THE SCALE)
+HEAVY_AT_TOP = ('jason',)                            # who keeps a weight there (JASON STRONG AND HEAVY)
 WEIGHT_OFFERED = True                                # 1.53.0: written with the body (BODY STUCK); False refuses it
 # the sessions done toward the next level (0 to 2), set back to 0 by the game at a level-up (THE BODY)
 METER = {'muscle': '$0x9e5680ec', 'cardio': '$0x62d12a89'}
@@ -334,8 +347,8 @@ def _in_range(v):
 
 
 def _weight_with(who, strength, weight):
-    """The weight written beside that strength: WEIGHT_AT_TOP at the character's top strength (TOP OF THE SCALE)."""
-    return WEIGHT_AT_TOP if strength >= CHAR_MAX[who]['muscle'] else weight
+    """The weight written beside that strength: WEIGHT_AT_TOP at Lucia's top strength (TOP OF THE SCALE)."""
+    return WEIGHT_AT_TOP if strength >= CHAR_MAX[who]['muscle'] and who not in HEAVY_AT_TOP else weight
 
 
 def _count(st, a, o, v, label):
@@ -375,7 +388,7 @@ def _body(ph, st, who, look=None):
         problems.append('weight_copies')             # the stats' weight differs from the record's
     if ph[who]['muscle']['points'][1] or w['points'][1]:
         problems.append('points')                    # 0 in every game-written save
-    if (lvl >= top and raw > WEIGHT_AT_TOP) or 4 * top + WEIGHT_AT_TOP < prog < 4 * (top + 1):
+    if who not in HEAVY_AT_TOP and ((lvl >= top and raw > WEIGHT_AT_TOP) or 4 * top + WEIGHT_AT_TOP < prog < 4 * (top + 1)):
         problems.append('top_weight')                # the top strength with a weight: past the scale (TOP OF THE SCALE)
     pick, weight = min(lvl, top), _in_range(raw)
     shown = None
@@ -384,7 +397,7 @@ def _body(ph, st, who, look=None):
         want = _look_of(who, pick, weight)
         if any(look[i][1] != v for i, v in want.items()):
             problems.append('look')                  # the fat and muscle slots differ from the levels' (THE LOOK)
-    if pick == top and weight > WEIGHT_AT_TOP:
+    if pick == top and weight > _weight_with(who, top, weight):
         pick = top - 1                               # the weight kept, and room for the gym (TOP OF THE SCALE)
     return {'value': prog, 'level': lvl, 'weight': weight, 'pick': pick,
             'expected': 4 * pick + _weight_with(who, pick, weight), 'look': shown, 'problems': problems,
@@ -405,7 +418,8 @@ def read(b):
                 lv[a] = {'value': ph[who][a]['level'][1], 'stat': st.value('currentlevel', a, OWNER[who]),
                          'max': CHAR_MAX[who][a]}
             prog = ph[who]['muscle']['progress'][1]
-            lv['muscle'].update(progress=prog, progressConsistent=prog // 4 == lv['muscle']['value'])
+            lv['muscle'].update(progress=prog, progressConsistent=prog // 4 == lv['muscle']['value'],
+                                heavyAtTop=who in HEAVY_AT_TOP)          # the page offers a weight at the top
             for a in ATTRS:                               # past what Save Garage writes: the repair takes it back
                 top, x = CHAR_MAX[who][a], lv[a]
                 x['stuck'] = x['value'] > top or (x['stat'] or 0) > top or (a == 'muscle' and prog // 4 > top)

@@ -31,6 +31,9 @@ Everything in Save Garage, plus an **Extras** section in the editor:
 | Part tests | Inner lens tint, Tow hitch, Police kit and Engine swap: put one of the game's own parts on a car its mod shop doesn't offer it for. | Experimental; the Rebla hitch tows on a '92 Patriot, the rest untested |
 | Missable clothes | Reopens the two yard sales the game closes for good, and gives the two clothing prizes a player can miss. | Experimental |
 | Clock lab, Tough lab | Test tools for the time of day and for health and armour values. | Experimental, untested |
+| No hunger, tiredness or fitness loss | One switch each for Lucia and Jason, beside strength and weight. A meal, a night's sleep or a finished gym session ends its own part, so turn it on again afterwards. | Experimental; a player tried this kind of edit on a PS5, not on an Xbox |
+| Clean with a new face | A face swap also takes the character's sweat and dirt off, because in compared saves the game often removed a new face from a character who wasn't clean. | Experimental, not proven on a console |
+| Heavy, strong Jason | Jason keeps his weight at the top strength level, as the game itself allows. Repair body, Max all and the Xbox safety scan leave him alone. | The body was seen in the game on an Xbox; this edit is untested |
 | Standout spawns | Put a gang hideout car back so the hideout can give it again, and park a standout as "just parked" (not owned), the way the game keeps a car you never registered. | Experimental, untested |
 | Forced looks | Puts one of your outfits into one of the game's own outfit slots (for example the nightwear it puts on you when you sleep). | Lucia's nightwear on Xbox; other slots untested |
 | Encounters and waits | Re-arms finished street encounters and ends gang or robbery spot waits. | Untested |

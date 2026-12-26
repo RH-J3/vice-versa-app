@@ -482,6 +482,16 @@ WHAT IT CHANGES ({'experimental': True, 'lucia': {'preset': id, 'parts': ['face'
   byte the same, and the same edit again changes nothing. A save whose records already hold the chosen look is left
   as it is.
 
+CLEAN FACE (this unofficial version; clean_face())
+  A write that puts another face on (a look with the 'face' part, a face put back, a custom head) also sets the
+  character's sweat and dirt to 0 in the same edit: the three RPGData values the confirmed Niko recipe clears
+  (NK.FIELDS: SweatScale, DirtinessSkin, Dirtiness). Why: Astra XO's author counted, in saves the game had written
+  again, that a new face stayed all 6 times on a clean character and was gone 20 of 23 times on one that wasn't (its
+  2.4.1 release notes, marked Trial there: not proven on a console, and the game may still take a face off after more
+  play). A save that doesn't hold the values, or holds them in a way the game writes none, gets the look without them.
+  Blood is not touched: no value for it is known in the save. "Put back" writes the values the kept copy holds, so it
+  still gives the save back byte for byte.
+
 CUSTOM HASHES (1.62.0, anyhash-162; engine/charlookshash.py has the rules)
   {who: {'custom': [{'part', 'hash', 'slot', 'anyway'}], 'hashes': [...]}}: one kit the player types on one part of
   the look (head, hair, hair colour, brows, Jason's beard, make-up or skin overlay, skin tone, tattoo, or a piece of
@@ -1993,8 +2003,8 @@ def _whole_copy(who, w):
     kept it: an empty one, or entries the game wrote otherwise (their kit not first: CACHE_SKIP), go back as they were
     (1.60.0 fixtests2: Put back refused those, while the look writes over them)."""
     bad = fl.FeatureError('bad_request', who)
-    if not any(w_ == who for w_, _ in RECIPE) or not isinstance(w, dict) or set(w) - {'records', 'cache', 'fields', 'director'}:
-        raise bad
+    if not isinstance(w, dict) or set(w) - ({'records', 'cache', 'fields', 'director'} if has_recipe(who) else {'fields'}):
+        raise bad                                  # (CLEAN FACE: without a recipe look, the sweat and dirt alone)
     out = {}
     recs = w.get('records', {})
     if not isinstance(recs, dict) or len(recs) > 8:
@@ -2022,7 +2032,7 @@ def _whole_copy(who, w):
         out['cache'] = cb
     if 'fields' in w:
         f = w['fields']
-        keys = {NK.ARMOUR[0]} | set(NK.FIELDS)
+        keys = set(NK.FIELDS) | ({NK.ARMOUR[0]} if has_recipe(who) else set())
         if not isinstance(f, dict) or set(f) - keys or not all(isinstance(v, str) and FIELD_TOKEN.match(v) for v in f.values()):
             raise bad
         out['fields'] = dict(f)
@@ -2234,6 +2244,11 @@ def _slots(t, who):
     return out
 
 
+def has_recipe(who):
+    """Whether a character has a look written whole (RECIPE)."""
+    return any(w == who for w, _ in RECIPE)
+
+
 def recipe_list(nk, slot):
     """The recipe's kits of a record [(kit, state)], or None for a record it doesn't write."""
     ks = nk.RECORDS.get('%08x' % slot)
@@ -2329,6 +2344,40 @@ def field_spans(t, who):
 RECIPE_FIELDS = {NK.ARMOUR[0]: NK.ARMOUR[1], **NK.FIELDS}
 
 
+def dirt(t, who):
+    """{key: ((start, end), token)} of the character's sweat and dirt that aren't 0 (CLEAN FACE); {} where the save
+    doesn't hold them as the game writes them."""
+    try:
+        got = field_spans(t, who)
+        return {k: v for k, v in got.items() if k in NK.FIELDS and float(v[1]) != 0}
+    except (fl.FeatureError, ValueError):
+        return {}
+
+
+def new_face(t, who, choice):
+    """Whether this write puts another face on the character (CLEAN FACE): a look with its face, a face put back where
+    a record lost its own, or a custom head. Not the player's own look, nor a recipe, which sets the values itself."""
+    kind, arg = choice[:2]
+    if kind == 'custom':
+        return any(e['part'] == 'head' for e in arg)
+    if kind != 'preset' or 'face' not in arg[1]:
+        return False
+    p = arg[0]
+    if p.get('repair'):
+        return p['repair'] == 'face' and bool(LM().bare(t, who, not records(t, who)))
+    return not (recipe_of(p) or p.get('kept') or p.get('id') == 'own')
+
+
+def clean_face(t, who, choice, out, info):
+    """extras() with the sweat and dirt at 0 when the write puts a face on (CLEAN FACE)."""
+    if new_face(t, who, choice):
+        for k, (sp, _) in dirt(t, who).items():
+            out.append((sp[0], sp[1], NK.FIELDS[k].encode()))
+            info.setdefault('fields', {})[k] = NK.FIELDS[k]
+            info['cleaned'] = True
+    return out, info
+
+
 def director_rows(t):
     """((start, end) of the director rows array, [(row bytes, CharacterHash or None)]); looks_layout 'director' when it
     can't be read or isn't written compact, as the game writes it (the way back must give it back byte for byte)."""
@@ -2407,8 +2456,9 @@ def recipe_copy(t, who, b, recs):
     """read()'s 'own' 'whole' for a character with a recipe look (1.60.0, nikolook): what the recipe changes that the
     rest of the copy doesn't hold, as the save has it ({} when nothing can be read)."""
     nk = next((nk for (w, _), nk in RECIPE.items() if w == who), None)
-    if nk is None:
-        return None
+    if nk is None:                             # CLEAN FACE: what a look with a face sets to 0
+        kept = {k: tok.decode('ascii') for k, (_, tok) in dirt(t, who).items()}
+        return {'fields': kept} if kept else None
     out = {}
     allr = _slots(t, who)
     have = {s for s, _, _ in recs}
@@ -2773,7 +2823,12 @@ CACHE_SKIP = {
 
 
 def extras(t, who, choice):
-    """[(start, end, new bytes)] for the worn record, the cache and the two outfit pointers, and what they become."""
+    """[(start, end, new bytes)] for the worn record, the cache and the two outfit pointers, and what they become; with
+    a new face, the sweat and dirt too (CLEAN FACE)."""
+    return clean_face(t, who, choice, *_extras(t, who, choice))
+
+
+def _extras(t, who, choice):
     kind, arg, _size = choice[:3]
     if kind in ('shape', 'reset'):                 # BODY SLIDERS alone / reset: the look records only (no drawn piece changes)
         return [], {}
@@ -2834,7 +2889,7 @@ def extras(t, who, choice):
     # 1.69.0 (npcoutfits): the entries of those hashes only (custom_cache)
     takes_custom = (kind == 'restore' and len(choice) > 6 and choice[6]) or (kind == 'preset' and arg[0].get('hashes'))
     cache = custom_cache(_unsaved(t, who, takes_custom, new)) if takes_custom else ALL_CACHE
-    if not whole:
+    if not (whole and has_recipe(who)):            # (CLEAN FACE: a copy without a recipe look holds sweat and dirt alone)
         have = {k for k, _ in looked}
         looked += [x for x in unworn(t, who, st, drawn, gone, cache, choice) if x[0] not in have]
     _cache_extras(t, who, st, new, drawn, looked, arg[0] if kind == 'preset' else None, whole, out, info, gone, cache)
@@ -3846,6 +3901,8 @@ def apply(b, choice):
             log[-1]['note'] = (log[-1]['note'] + ' ' + note) if log[-1].get('note') else note   # (a custom hash's own too)
         if 'fields' in info:                          # 1.60.0 (nikolook)
             log[-1]['fields'] = sorted(info['fields'])
+        if info.get('cleaned'):                       # CLEAN FACE
+            log[-1]['cleaned'] = True
         if dir_done:
             log[-1]['director'] = dir_done
         elif dir_why in ('missing', 'layout', 'changed'):

@@ -89,7 +89,7 @@ class Look(unittest.TestCase):
             self.assertEqual(slots(out), (muscle, 80 if lvl < 4 else 40))
         for lvl, muscle in enumerate(L.MUSCLE_LOOK['jason']):
             out, _ = L.apply(b, {'jason': {'muscle': lvl}})
-            self.assertEqual(slots(out, 'jason'), (muscle, 60 if lvl < 3 else 40))
+            self.assertEqual(slots(out, 'jason'), (muscle, 60))                 # his weight stays at the top too
 
     def test_cardio_leaves_the_look(self):
         b = save(strength=(2, 1), weight=(3, 2), slots={'lucia': (40, 40), 'jason': (60, 80)})
