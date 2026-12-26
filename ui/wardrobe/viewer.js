@@ -634,13 +634,28 @@ export function create(ctx = {}) {
   const heads = new WeakMap();
   const headOf = (root, of) => { let h = heads.get(root); if (!h) heads.set(root, h = {root, eye: eyeOf(root), inside: o => M.L.insideOf(M.THREE, o, M.L.hairline(of))}); return h; };
   const headSent = h => h.sent ||= M.Gr.packHead(M.THREE, h, M.L.isSkin);
+  // the workers' code runs at its full speed only once it has run a while: the last hair is done again over there, for nothing, in a
+  // quiet moment, so that the first person picked needn't wait for that
+  let warmed = false;
+  function warmHair(data) {
+    if (warmed || !away.on) return;
+    warmed = true;
+    setTimeout(() => {
+      const root = view?.base?.root, e = base && cache?.get(base.key);
+      if (!root || !e || charBusy || loading.size) { warmed = false; return; }
+      const h = headOf(e.root, who), on = {key: away.keyOf(h.root), data: () => headSent(h)};
+      for (let i = phone() ? 1 : 2; i; i--) away.run('hair', {...data, on, own: null, person: true}, ['on']).catch(() => {});
+    }, 2500);
+  }
   let grooms = null;
   async function dressHair(obj, how, draw) {
     const {THREE, H, L, Gr, Ft, Hs, Br} = M, lines = H.linesOf(obj), work = {...how, draw: {tier: draw.tier, lamps: !!draw.lamps}};
     let got = null;
     if (away.on) try {
       const sent = h => h && {key: away.keyOf(h.root), data: () => headSent(h)};
-      got = await away.run('hair', {...work, lines: Gr.packLines(THREE, obj, lines), on: sent(how.on), own: sent(how.own)}, ['on', 'own']);
+      const data = {...work, lines: Gr.packLines(THREE, obj, lines)};
+      got = await away.run('hair', {...data, on: sent(how.on), own: sent(how.own)}, ['on', 'own']);
+      warmHair(data);
       got.count = Gr.unpackCount(THREE, got, lines);
     } catch { got = null; }
     if (!got) {
@@ -669,9 +684,11 @@ export function create(ctx = {}) {
     if (!job || job.ctl.signal.aborted) {                       // a job everyone left is finishing: start afresh
       const ctl = new AbortController();
       job = {ctl, askers: 0};
+      job.here = new Promise(res => { job.came = res; });          // (its file is here)
       job.shaped = new Promise(res => { job.shape = res; });      // (a body as hair needs it: its shape is done, its pictures aren't up yet)
       job.promise = (async () => {
         const buf = await (fetched.get(src.url)?.catch(() => null) || null) || await queue.get(src, {tier, priority, signal: ctl.signal});
+        job.came();
         await slicer.yield();
         if (!view?.renderer) throw abortErr();
         const v = view, obj = await v.parse(buf, {meshopt: !!src.meshopt});
@@ -731,7 +748,7 @@ export function create(ctx = {}) {
         if (v !== view) { freeTemplate(entry); throw abortErr(); }
         cache.set(key, entry, bytes);
         return entry;
-      })().finally(() => { job.shape(null); if (inflight.get(key) === job) inflight.delete(key); });
+      })().finally(() => { job.came(); job.shape(null); if (inflight.get(key) === job) inflight.delete(key); });
       job.promise.catch(() => {});
       inflight.set(key, job);
     }
@@ -993,6 +1010,8 @@ export function create(ctx = {}) {
     if (down) peek(w, id).catch(() => {}); else if (e.pointerType === 'mouse') peekTimer = setTimeout(() => peek(w, id).catch(() => {}), 90);
   };
 
+  // a pause in which the page can answer, without waiting for the next frame
+  const nextTask = () => new Promise(r => setTimeout(r));
   // ---- the character
   async function setCharacter(w, opts = {}) {
     const cj = ++charJob;
@@ -1058,8 +1077,11 @@ export function create(ctx = {}) {
       ready.catch(() => {}); marks.catch(() => {});
       // what the other one of the two wears comes with them, not after them
       const dressed = drawn === w ? [] : ahead(signal, kept);
-      const [eb, ...ehs] = await Promise.all([body,
-        ...strands.map(x => template(...hairFile(C, x, head, {signal, priority: -5})).then(e => hold(e, kept)).catch(e => { if (isAbort(e)) throw e; return null; }))]);
+      const hairs = Promise.all(strands.map(x => template(...hairFile(C, x, head, {signal, priority: -5})).then(e => hold(e, kept)).catch(e => { if (isAbort(e)) throw e; return null; })));
+      hairs.catch(() => {});
+      // (the hair takes longest: on a computer they are dressed while it is still being laid)
+      const eb = await body;
+      await (phone() ? hairs : Promise.all(strands.map(x => { const [src, , {onto, turn}] = hairFile(C, x, head, {}); return inflight.get(fileKey(src, onto, turn))?.here; })));
       const [files] = await Promise.all([shapes, ready]);
       let [inks, pics] = await marks;
       if (inks !== inkNow(w)) [inks, pics] = await read();
@@ -1072,7 +1094,7 @@ export function create(ctx = {}) {
         for (const [id, e] of all) if (e) worn.set(id, e);
       }
       // put together while the last picture stays, a step a frame, so the page answers meanwhile
-      const breath = async () => { if (!rush()) await Promise.race([new Promise(r => requestAnimationFrame(() => setTimeout(r))), new Promise(r => setTimeout(r, 60))]); if (cj !== charJob || v !== view || !v.renderer) throw abortErr(); };
+      const breath = async () => { await nextTask(); if (cj !== charJob || v !== view || !v.renderer) throw abortErr(); };
       swapping = false;
       v.held = true; stance.rel = null;
       clearAll();
@@ -1101,10 +1123,14 @@ export function create(ctx = {}) {
         if (cj !== charJob || v !== view) throw abortErr();
         if (!slots.has(p.id)) dressOne({...p, item}, e, e.tier, true);
       }
+      await breath();
+      pose(true);
+      const ehs = await hairs;
+      if (cj !== charJob || v !== view) throw abortErr();
       const own = strands.map((x, i) => ({slot: x.slot, entry: ehs[i], tier: 'web', only: x.only})).filter(x => x.entry);
       if (own.length) putBaseHair(own, {fade: false});
       await breath();
-      pose(true);
+      pose();
       await breath();
       gate(); if (slots.size) hairCover();
       v.cull(false); layering(); coverSoon();
