@@ -322,7 +322,8 @@ function sheetOf(THREE, key, make) {
 }
 let none = null;
 const blank = THREE => { if (!none) { none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true; } return none; };
-const partOf = (o, layerOf) => { const m = Array.isArray(o.material) ? null : o.material; return !o.isMesh || !m?.map?.image?.width ? '' : layerOf(o) || (/_379efcef/.test(m.name || '') && o.geometry.getAttribute('position').count > 2000 ? HEAD : ''); };
+// (a picture that is on the graphics card already may have let its canvas go: 0 wide, but it is there)
+const partOf = (o, layerOf) => { const m = Array.isArray(o.material) ? null : o.material; return !o.isMesh || !m?.map?.image ? '' : layerOf(o) || (/_379efcef/.test(m.name || '') && o.geometry.getAttribute('position').count > 2000 ? HEAD : ''); };
 // the tattoos of pics (from load()) on the skin of a body; called again with others they change in place. small: for a
 // phone or a slow machine
 export function ink(THREE, root, layerOf, who, pics, {small = false} = {}) {
