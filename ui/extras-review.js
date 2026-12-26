@@ -68,6 +68,7 @@
     clock: ['Clock test (Extras)', 'spare', () => 'on'],
     tough: ['Tough lab (Extras)', 'spare', x => Object.keys(x).filter(k => k !== 'experimental').join(', ') || 'on'],
     radio: ['Car radio stations (Extras)', 'spare', x => { const c = Object.values(x.cars || {}); return `${c.length} car${c.length === 1 ? '' : 's'}: ${[...new Set(c)].map(st => globalThis.SGCarFun?.stationName(st) || st).join(', ')}`; }],
+    modes: ['Game mode (Extras)', 'spare', x => T(globalThis.SGCarFun?.modeName(x.mode) || x.mode)],
     spec: ['Car spec test (Extras)', 'spare', x => `${Object.keys(x.cars || {}).length} car${Object.keys(x.cars || {}).length === 1 ? '' : 's'}`],
   };
   function extrasItems(d) {

@@ -48,7 +48,7 @@
       {id: 'ammo', name: 'Weapons', count: 'ammo', has: ['ammo']}, {id: 'gunparts', name: 'Weapon parts', has: [['wardrobe|weapons', '#gear'], 'wardrobe|weapons']}, {id: 'consumables', name: 'Consumables', count: 'consumables', has: ['consumables']}]},
     {id: 'money', name: 'Money', tabs: [{id: 'money', name: 'Money', count: 'money', has: ['money']}]},
     {id: 'progress', name: 'Progress', tabs: [
-      {id: 'completion', name: '100%', count: 'completion', has: ['completion', {g: 'Extras'}, ['extras', '#encounters']]}, {id: 'missions', name: 'Missions', count: 'missions', has: ['missions']},
+      {id: 'completion', name: '100%', count: 'completion', has: ['completion', {g: 'Extras'}, ['extras', '#encounters']]}, {id: 'missions', name: 'Missions', count: 'missions', has: ['missions']}, {id: 'modes', name: 'Game modes', has: [['extras', '#mode-tough', '#mode-broke', '#mode-rich']]},
       {id: 'trophies', name: 'Trophies', count: 'trophies', has: ['trophies']}, {id: 'stats', name: 'Stats', count: 'stats', has: ['stats']}]},
     {id: 'map', name: 'Map', tabs: [
       {id: 'teleport', name: 'Teleport', count: 'teleport', has: ['teleport']},
@@ -71,6 +71,7 @@
     'Car check': ['Will it fit?', 'Checks your parts before you send'], 'Factory parts': ['Factory parts', 'No shop sells these'], 'Pickup tail lights': ['Tail lights', 'Tint for pickups'], 'Inner lens tint': ['Inner tail lights', 'Test: tint the inside'],
     'Engine swap test': ['Engine swap', 'Test: another car’s engine'], 'Tow hitch test': ['Tow hitch', 'Test: another car’s hitch'], 'Police kit test': ['Police lights', 'Test: light bar and siren'],
     'BuckMe pending': ['BuckMe pending', 'On its way to the bank'], 'Reveal the map, but leave one region': ['Reveal all but one', 'Leaves one region dark'], 'Clock lab': ['Clock speed', 'Test: a slow or stopped clock'],
+    'Unstoppable': ['Unstoppable', 'Hard to kill, everything maxed'], 'From nothing': ['From nothing', 'Broke, weak and at night'], 'Living large': ['Living large', 'Rich, liked and at noon'],
     'Bring back encounters': ['Bring back encounters', 'People you met on the street'], 'Compare, Vault and Scout': ['Save history', 'Older saves and what changed']};
   const called = t => CALLED[t] || CALLED[Object.keys(CALLED).find(k => tr(k) === t)] || null;
   const tabOf = src => src.split('|')[0], srcOf = x => typeof x === 'string' ? x : Array.isArray(x) ? x[0] : '';
@@ -112,7 +113,7 @@
     trophies: {'': 'party'},
     stats: {'': 'skyline', 'Progress': 'road-trip', 'Skills': 'jason-bike', 'Time and distance': 'swamp', 'Money earned': 'till', 'Wanted levels': 'news-chase', 'Records': 'range', 'Trophy counters': 'party', 'Gadgets': 'gadget'},
     teleport: {'': 'map-poster'},
-    extras: {'': 'workshop', 'Forced looks': 'clothes-shop', 'Bring back encounters': 'street', 'Compare, Vault and Scout': 'vault', 'Pickup tail lights': 'tail-light', 'Inner lens tint': 'tail-light', 'My garage': 'collection', 'Tow hitch test': 'mud-truck', 'Factory parts': 'suv', 'Police kit test': 'news-chase', 'Engine swap test': 'hood-up', 'Clock lab': 'sunset-tree', 'Tough lab': 'jason-sparks', 'Missable clothes': 'shop-counter', 'Standout spawns': 'pickup', 'Vice Studio 3D': 'cheetah'},
+    extras: {'': 'workshop', 'Forced looks': 'clothes-shop', 'Bring back encounters': 'street', 'Compare, Vault and Scout': 'vault', 'Pickup tail lights': 'tail-light', 'Inner lens tint': 'tail-light', 'My garage': 'collection', 'Tow hitch test': 'mud-truck', 'Factory parts': 'suv', 'Police kit test': 'news-chase', 'Engine swap test': 'hood-up', 'Clock lab': 'sunset-tree', 'Tough lab': 'jason-sparks', 'Missable clothes': 'shop-counter', 'Standout spawns': 'pickup', 'Unstoppable': 'jason-sparks', 'From nothing': 'motel-bed', 'Living large': 'cash-shop', 'Vice Studio 3D': 'cheetah'},
     fix: {'': 'workshop', 'Pairing, sending and PS Plus': 'phone-call'},
     all: {'': 'skyline'},
     data: {'': 'skyline'},
