@@ -18204,7 +18204,7 @@
   function ga3CarCount(file, v) {
     if (!v) return 0;
     const g = gaDraft(file), k = v.key;
-    return gaCarStagedCount(file, v) + (k && g.untrack[k] ? 1 : 0) + (k && geChangedN(file, k) ? 1 : 0);
+    return gaCarStagedCount(file, v) + (k && g.untrack[k] ? 1 : 0) + (k && geChangedN(file, k) ? 1 : 0) + (globalThis.SGCarFun?.count(file, v) || 0);   // EXTRAS: its radio station (ui/extras-carfun.js)
   }
   // before and after, for every change waiting on a parked car
   function ga3Diff(file, v) {
@@ -19399,6 +19399,7 @@
     }
     const specHtml = gaSpecCtl(file, v);
     if (specHtml) secs.push(specHtml);
+    secs.push(...(globalThis.SGCarFun?.sections(file, v, sid) || []));      // EXTRAS: its guns and its radio station (ui/extras-carfun.js)
     if (v.plateEdit && v.key) {
       const edited = !!g.plates[v.key];
       secs.push(`<div class="ga-mod-sec"><div class="ga-mod-sec-head"><span class="ga-mod-sec-title">License plate${v.plateTested === false ? ` ${riskTag('experimental')}` : ''}</span>
@@ -31929,6 +31930,8 @@
     ['Trophies', [W_EDIT], 'trophy trophies platinum awards', {tab: 'trophies'}],
     ['Profile awards', [W_EDIT, 'Trophies'], 'awards profile', {tab: 'trophies', find: 'Profile awards'}],
     ['Extras', [W_EDIT], 'extras forced look nightwear game slot bulletproof windows run-flat tyres tires armor encounters cooldowns re-rob safety scan did it stick vault scout standout spawn respawn hideout car just parked unregistered', {tab: 'extras'}],   // EXTRAS
+    ['Guns on a car', [W_EDIT, 'Garage'], 'gun guns on any car turret roof gun rocket pods missiles machine gun weapon vehicle armed car bike', {tab: 'garage'}],   // EXTRAS: ui/extras-carfun.js
+    ['Radio station of a car', [W_EDIT, 'Garage'], 'radio station car music flash fm v-rock emotion default station', {tab: 'garage'}],
     ['Fix a problem', [W_EDIT], 'repair broken stuck fix', {tab: 'fix'}]];
   // the problems players bring to Discord, in their words, each opening the tool or answer that fixes it (Fix a problem):
   // [problem, what to do, target]

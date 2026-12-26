@@ -268,3 +268,20 @@ body.vvs-flow .route, body.vvs-flow .sgxb-nav { display: none; }
   .nt-n { padding-block: .35rem; }
   .nt-q ~ .nt-n { flex-basis: 100%; }
 }
+/* a car's guns and radio station, game modes (extras-carfun.js) */
+.cf-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.cf-row select { flex: 1 1 12rem; min-width: 0; max-width: 100%; }
+.cf-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr)); gap: .5rem; }
+.cf-gun { display: grid; gap: .1rem; align-content: center; min-height: 3.4rem; padding: .5rem .7rem; text-align: start; font: inherit; color: var(--sg-text-1); background: none; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-sm); cursor: pointer; overflow-wrap: anywhere; }
+.cf-gun small { color: var(--sg-text-2); font-size: var(--sg-text-small); }
+@media (hover: hover) { .cf-gun:hover { border-color: var(--sg-text-2); } }
+.cf-gun.is-on { border-color: var(--sg-accent-solid); box-shadow: inset 0 0 0 1px var(--sg-accent-solid); background: color-mix(in srgb, var(--sg-accent-solid) 16%, transparent); }
+.cf-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.cf-steps > li { display: flex; gap: .55rem; align-items: flex-start; }
+.cf-steps > li > div { min-width: 0; display: grid; gap: .1rem; }
+.cf-steps .icon { flex: none; margin-top: .15rem; }
+.cf-steps b { font-weight: 600; }
+.cf-steps small, .cf-steps summary { color: var(--sg-text-2); font-size: var(--sg-text-small); }
+.cf-steps .is-no, .cf-steps .is-same { color: var(--sg-text-2); }
+.cf-steps details ul { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .2rem; font-size: var(--sg-text-small); }
+.cf-steps details li { display: flex; flex-wrap: wrap; gap: .1rem .6rem; justify-content: space-between; }

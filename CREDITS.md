@@ -100,8 +100,9 @@ In detail:
 - [GTA 6 Guides](https://gta6guides.cc): the colours of the barber's and the salon's hair dyes, read from its swatches (`engine/haircolours.py`).
 - Florinida (GPL-3.0-or-later) and [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT): the factory parts data and part names.
 - [DriveBay](https://github.com/ImWeeabooTrash/DriveBay) by ImWeeabooTrash (GPL-3.0, a modified Save Garage): front, all or rear-wheel drive for a parked car (`engine/garagedrive.py`, its parts of `engine/garage.py` and `ui/app.js`), and the made-up save in `tests/fixtures/drive-save.bin`.
+- [Vice Custom](https://github.com/NexusRisen/Vice-Custom) by NexusRisen (GPL-3.0): which part is which gun (`ui/extras-carfun.js`).
 - [gtaboss.gg](https://gtaboss.gg): the mod shops' snorkel lists.
-- Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN (GPL-3.0): four of the race challenge medal codes in `engine/activities2.py`.
+- Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN (GPL-3.0): four of the race challenge medal codes in `engine/activities2.py`, and part of the gun list in `ui/extras-carfun.js`.
 - [theofficialrhett](https://github.com/theofficialrhett): what the game's meal, sleep and training timers mean, and the PS5 test behind No hunger, tiredness or fitness loss (`engine/extras_needs.py`).
 - [Nicholas-Ferguson](https://github.com/Nicholas-Ferguson): the proof, on an Xbox, that Jason can be at the top strength and heavy (`engine/levels.py`).
 - Astra XO's 2.4.1 release notes: that a new face stays on a clean character (`engine/charlooks.py`, CLEAN FACE). None of its code is used for it.
