@@ -20,6 +20,9 @@ sys.path.insert(0, str(HERE))
 import test_appearance as AP  # noqa: E402
 
 
+STUDIO = {'studio': 'garage'}      # a save without a car has nothing to open the Car Editor Studio with
+
+
 class Files(unittest.TestCase):
     def test_vice_studio_does_not_copy_the_look(self):
         page = (ROOT / 'ui' / 'index.html').read_text(encoding='utf-8')
@@ -67,16 +70,22 @@ class InTheBrowser(unittest.TestCase):
 
     def test_every_section_is_in_the_menu_and_opens(self):
         for _, m in self.each():
-            self.assertEqual(sorted(m['listed']), sorted(m['known']))
+            self.assertEqual(set(m['covered']), set(m['known']))       # no page of Save Garage's is without a tab
+            self.assertEqual(sorted(m['listed']), sorted(m['first']))
+            self.assertEqual(len(m['listed']), len(set(m['listed'])))
             for tab, got in m['menu'].items():
-                self.assertEqual(got, [tab, False, tab])
+                self.assertEqual(got, [m['first'][tab], False, STUDIO.get(tab, tab)])
+
+    def test_the_tap_view_is_off_until_it_is_turned_on(self):
+        for _, m in self.each():
+            self.assertFalse(m['tap'])
 
     def test_every_panel_on_home_goes_where_it_says(self):
         for _, m in self.each():
             self.assertGreaterEqual(len(m['doors']), 8)
             self.assertTrue(all(m['hits']) and len(m['hits']) >= 8, m['hits'])
             for want, got in m['doors'].values():
-                self.assertEqual(got, want)
+                self.assertEqual(got, STUDIO.get(want, want))
 
     def test_an_edit_reaches_home_and_the_save_bar(self):
         for _, m in self.each():

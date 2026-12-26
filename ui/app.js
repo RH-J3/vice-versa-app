@@ -31943,6 +31943,7 @@
     const list = FIND.map(([t, w, k, go]) => ({t, w, k, go}));
     for (const [g, name, , , answers] of HELP)
       for (const [id, q] of answers) list.push({t: stripTags(q), w: ['Help', name], k: '', go: {help: [g, id]}, help: true});
+    for (const e of globalThis.SGShell?.finds() || []) list.push(e);   // EXTRAS
     for (const [t, line, go] of FIXES) list.push({t, w: [W_EDIT, 'Fix a problem'], k: fold(line), go, line});
     return list;
   }
@@ -31998,7 +31999,7 @@
     const scored = [];
     for (const e of all) {
       // the search words in the page's language too, where an entry's words have a translation (1.61.x: qolfind-161)
-      const title = fold(T(e.t)) + ' ' + fold(e.t), where = e.w.map(x => fold(T(x)) + ' ' + fold(x)).join(' '), kw = e.k && !e.line ? fold(T(e.k)) : '';
+      const own = globalThis.SGShell?.called(e.t) || '', title = fold(T(e.t)) + ' ' + fold(e.t) + (own ? ` ${fold(T(own))} ${fold(own)}` : ''), where = e.w.map(x => fold(T(x)) + ' ' + fold(x)).join(' '), kw = e.k && !e.line ? fold(T(e.k)) : '';
       const hay = `${title} ${where} ${e.k} ${kw === e.k ? '' : kw} ${fold(T(e.line || ''))}`;
       if (!words.every(w => has(hay, w))) continue;
       const first = words[0];
@@ -32040,8 +32041,8 @@
     findList = findResults(q);
     const ul = $('#find-list', findDlg);
     ul.innerHTML = findList.length ? findList.map((e, i) => `<li role="option" id="find-o${i}" data-find-i="${i}" aria-selected="${i === findSel}">
-        <span class="fo-t">${e.help ? ic('help', 1) : e.go.view || e.go.lang || e.go.foot ? ic('arrow-right', 1) : ic('chevron-right', 1)}<span>${esc(e.t)}</span></span>
-        ${e.w.length ? `<span class="fo-w">${e.w.map(x => `<span>${esc(x)}</span>`).join('<span aria-hidden="true"> › </span>')}</span>` : ''}${e.line ? `<span class="fo-d">${esc(e.line)}</span>` : ''}</li>`).join('')
+        <span class="fo-t">${e.help ? ic('help', 1) : e.go.view || e.go.lang || e.go.foot ? ic('arrow-right', 1) : ic('chevron-right', 1)}<span>${esc(!e.help && globalThis.SGShell?.called(e.t) || e.t)}</span></span>
+        ${e.w.length ? `<span class="fo-w">${(!e.go.vv && globalThis.SGShell?.where(e.go) || e.w).map(x => `<span>${esc(x)}</span>`).join('<span aria-hidden="true"> › </span>')}</span>` : ''}${e.line ? `<span class="fo-d">${esc(e.line)}</span>` : ''}</li>`).join('')
       : `<li class="find-none" role="presentation">Nothing found. Try another word, or open Help.</li>`;
     $('#find-live', findDlg).textContent = q ? T(findList.length === 1 ? '1 result' : `${findList.length} results`) : '';
     findMark();
@@ -32075,6 +32076,7 @@
         show(available('download', st) ? 'download' : 'connect');
         return;
       }
+      if (go.vv) { show('edit'); globalThis.SGShell.openAt(...go.vv); return; }   // EXTRAS: a tab or a part as extras-nav.js has it
       if (go.paste) findPaste(go.paste, slotOf(S.slot).file);
       S.tab = go.tab;
       if (go.part) globalThis.SGBodyParts?.open(go.part);   // EXTRAS: a part of Face and body
@@ -36051,6 +36053,14 @@
     gaDraft, gaTidy, redraw: () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); }, go: tab => { S.tab = tab; S.mainKey = ''; renderMain(); renderCounts(); window.scrollTo(0, 0); },
     find: FIND, findGo, TASKS, MORE_TOOLS, SECTIONS, view: () => (S.state ? viewFor(S.state) : ''), T, onState, xboxUI, counts: renderCounts,
     // the home page (ui/extras-home.js)
+    closet: closetHost, carList: s => { const X = gaIndex(S.garage[s.file]); return geCars(s, gaPlan(s.file)).filter(c => c.kind !== 'model').map(c => ({id: c.id, label: c.label, where: c.where, pic: gaPicImg(c.kind === 'add' ? gaPickModel(X.byId.get(c.model), c.a) : X.byId.get(c.model), c.v), edits: stCount(s, c)})); },   // EXTRAS: tap the person or the car (ui/extras-touch.js)
+    editCount: s => editCount(draftOf(s.file), s.file), slideText: clAmt,
+    looks: async file => {   // EXTRAS: what they wear and look like, read for the home page
+      if (S.items[file] || S.itemsBusy?.[file]) return;
+      (S.itemsBusy ??= {})[file] = true; m3dLoad(); gmLoad();
+      try { S.items[file] = await itemsGet(file); if (!S.items[file].failed) ofPrune(file); } catch (e) { S.items[file] = {failed: e.code || 'request_failed'}; }
+      delete S.itemsBusy[file];
+    },
     woGet, woSet, ppNames, wdRender, whoName, dkSchedule,   // EXTRAS: a whole outfit put on now (ui/extras-outfits.js)
     nf, nf2, label, missionName, slotTag, saved, noteBlock, removeSaveBtn, saveInfo, overallOf, afterOf, pendingDec, gaArt, weaponArt, ART, testedBadge, expMark, paPicked, ERR, ttDraw, ttBody: {ver: m3dVer, open: (el, o) => import('./closet-stage.js' + m3dVer()).then(m => m.open(el, nw3Host(), {spare: w => CLO_PLAIN[w], ...o}))}, morph, nsGrow};   // EXTRAS: the frame (ui/extras-nav.js)
   globalThis.SGShell?.tick();

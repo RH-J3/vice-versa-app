@@ -168,7 +168,7 @@ class Page(unittest.TestCase):
             self.assertIn(f, ui['index.html'])
         self.assertIn('SGBodyParts.panel(s)', ui['app.js'])
         self.assertIn("['bodyparts', 'Face and body'", ui['app.js'])
-        self.assertIn("'body', 'bodyparts', 'npcswap'", ui['extras-nav.js'])
+        self.assertIn("['bodyparts', '*eyes', '*brows',", ui['extras-nav.js'])
         self.assertIn('SGBodyParts?.own(d)', ui['extras-main.js'])
         self.assertIn('SGBodyParts.items(d)', ui['extras-review.js'])
         self.assertIn('Not tested on a console', PAGE.read_text(encoding='utf-8'))

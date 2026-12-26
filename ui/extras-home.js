@@ -2,7 +2,7 @@
 // the place of the title, the task cards and At a glance: the game's cover art as a menu, one slanted panel for each
 // group of sections. The panel under the pointer (or with the focus) opens wide and says what the save holds there now,
 // or will with the edits waiting, and lists its sections. The save itself (its name, note, other saves, sending or
-// closing a file) is on the second screen. Every way in is Save Garage's own button (data-act="tab").
+// closing a file) is on the second screen. The panels, their tabs and what is in them: GROUPS in extras-nav.js.
 // Called by viewEdit and panelOverview in ui/app.js; the groups are extras-nav.js's. Looks: ui/extras-shell.css.
 (() => {
   'use strict';
@@ -44,7 +44,7 @@
   function face(id, s) {
     const h = H(), {esc, T, nf, nf2, S} = h, items = s.items || [], one = k => items.find(x => x.kind === k), line = (...x) => x.filter(Boolean).map(y => `<span>${y}</span>`).join('');
     if (id === 'crew') return {img: 'art/scenes/crew.webp', at: '66% 20%', more: levels(s)};
-    if (id === 'closet') return {img: 'art/scenes/shirt.webp', at: '42% 20%', more: line(esc(T('Clothes, hair, tattoos, weapons and saved outfits')))};
+    if (id === 'closet') return {img: 'art/scenes/shirt.webp', at: '42% 20%', more: line(esc(T('Clothes, shoes, jewellery and saved outfits')))};
     if (id === 'garage') {
       const G = S.garage[s.file], cars = G && !G.failed && !G.problem ? G : null, n = cars?.vehicles?.length || 0;
       const names = [...new Set((cars?.vehicles || []).map(v => v.label || v.nice || '').filter(Boolean))].slice(0, 3);
@@ -69,12 +69,18 @@
   let soon = 0;
   const fit = () => {
     soon = 0;
+    // the name stands on what is under it (its tabs), however many lines that takes
+    for (const e of document.querySelectorAll('.vh2-in')) { if (grown && !watched.has(e)) { watched.add(e); grown.observe(e); } if (e.offsetHeight) e.parentElement.style.setProperty('--in', e.offsetHeight + 'px'); }
     for (const n of document.querySelectorAll('.vh2-n')) {
       const w = n.offsetWidth / parseFloat(getComputedStyle(n).fontSize);
       if (w) n.style.setProperty('--n', Math.max(6, w / .52).toFixed(2));
     }
   };
+  // its tabs take another line when their words come in another language
+  const grown = globalThis.ResizeObserver && new ResizeObserver(() => fitSoon()), watched = new WeakSet();
   const fitSoon = () => { soon ||= requestAnimationFrame(fit); };
+  window.addEventListener('resize', fitSoon, {passive: true});
+  document.addEventListener('transitionend', e => { if (e.propertyName === 'flex-grow') fitSoon(); });      // a panel is as wide as it gets: its lines are what they stay
   document.fonts?.addEventListener?.('loadingdone', fitSoon);
 
   let last = 'crew';      // the panel that is open; the one touched last stays open
@@ -85,9 +91,9 @@
       const f = face(g.id, s), many = g.tabs.length > 1;
       return `<li class="vh2-p is-${g.id}${g.id === last ? ' is-open' : ''}" data-g="${g.id}">
         <div class="vh2-art" aria-hidden="true">${f.rack ? GUNS.map(x => `<img src="art/weapons/${x}-192.webp" alt="" decoding="async">`).join('') : `<img src="${esc(f.img)}" alt="" decoding="async"${f.at ? ` style="object-position:${f.at}"` : ''}>`}</div>
-        <button type="button" class="vh2-go" data-act="tab" data-tab="${esc(g.tabs[0])}"><span class="vh2-n" style="--n:${Math.max(6, T(g.name).length)}">${esc(T(g.name))}</span></button>
-        <span class="vh2-t">${g.tabs.map(t => `<span class="tag" data-count="${esc(t)}"></span>`).join('')}</span>
-        <div class="vh2-in">${f.fig || ''}${f.more ? `<div class="vh2-l">${f.more}</div>` : ''}${many ? `<div class="vh2-subs">${g.tabs.map(t => `<button type="button" data-act="tab" data-tab="${esc(t)}">${esc(Sh.nameOf(t))}</button>`).join('')}</div>` : ''}</div>
+        <button type="button" class="vh2-go" data-vm="go" data-v="${esc(g.tabs[0].id)}"><span class="vh2-n" style="--n:${Math.max(6, T(g.name).length)}">${esc(T(g.name))}</span></button>
+        <span class="vh2-t">${g.tabs.filter(t => t.count).map(t => `<span class="tag" data-count="${esc(t.count)}"></span>`).join('')}</span>
+        <div class="vh2-in">${f.fig || ''}${f.more ? `<div class="vh2-l">${f.more}</div>` : ''}${many ? `<div class="vh2-subs">${g.tabs.map(t => `<button type="button" data-vm="go" data-v="${esc(t.id)}">${esc(Sh.nameOf(t.id))}</button>`).join('')}</div>` : ''}</div>
       </li>`;
     }).join('')}</ul>${!W ? `<p class="vh" role="status">${esc(T('Reading this save…'))}</p>` : ''}`;
   }

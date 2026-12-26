@@ -15,17 +15,81 @@
   const NARROW = window.matchMedia('(max-width: 899.98px)');
   const tr = s => (H().T || (x => x))(s);
 
-  // the panels on the home page, and the tabs across the top inside one. A section named in none of them joins the last
+  // The panels on the home page, and the tabs across the top inside one. A tab is not a section of Save Garage's: it is what
+  // belongs together for a player, wherever Save Garage keeps it. `has` is its list, in order:
+  //   'src'                          every part of that page no other tab names
+  //   ['src', 'part', ...]           these parts of that page, by their English title (or '#' and the button's own key)
+  //   {g: 'heading'}                 a heading over what follows
+  // src: a section, or section|sub (wardrobe|barber, garage|add). Parts of a page that isn't open are doors to it: pressed,
+  // that page opens at that part with the same list beside it. count: the section whose number of edits the tab shows.
+  // A page named in no tab gets one of its own in the last group, so nothing an update adds can be lost.
   const GROUPS = [
-    {id: 'crew', name: 'Crew', tabs: ['world', 'body', 'bodyparts', 'npcswap']}, {id: 'closet', name: 'Closet', tabs: ['wardrobe']}, {id: 'garage', name: 'Garage', tabs: ['garage']},
-    {id: 'guns', name: 'Guns', tabs: ['ammo', 'consumables']}, {id: 'money', name: 'Money', tabs: ['money']}, {id: 'progress', name: 'Progress', tabs: ['completion', 'missions', 'trophies', 'stats']},
-    {id: 'map', name: 'Map', tabs: ['teleport']}, {id: 'tools', name: 'Extras', tabs: ['extras', 'fix', 'all', 'data']}];
+    {id: 'crew', name: 'Crew', tabs: [
+      {id: 'world', name: 'Lucia and Jason', count: 'world', has: ['world', ['extras', '#tough']]},
+      {id: 'hair', name: 'Face and hair', count: 'bodyparts', has: [{g: 'Hair'}, ['wardrobe|barber', 'Hairstyle'], ['wardrobe|clothing', '#hair'], ['wardrobe|tools', 'Story hairstyles'],
+        {g: 'Face'}, ['bodyparts', '*eyes', '*brows', '*lashes', '*beard', '*teeth', '*grillz', '*chestHair'], ['wardrobe|clothing', '#cosmetics', '#piercings'], ['npcswap', 'Body piercings'], ['wardrobe|barber', 'Character looks'],
+        {g: 'Fix a problem'}, ['wardrobe|tools', 'Why the salon may be stuck']]},
+      {id: 'tattoos', name: 'Tattoos', has: [{g: ''}, ['wardrobe|clothing', '#tattoos'], ['npcswap', 'Tattoos from others']]},
+      {id: 'body', name: 'Body shape', count: 'body', has: ['body']},
+      {id: 'npcswap', name: 'Play as', count: 'npcswap', has: ['npcswap', {g: 'Extras'}, ['wardrobe|tools', 'Character glitches']]}]},
+    {id: 'closet', name: 'Closet', tabs: [
+      {id: 'wardrobe', name: 'Clothes', count: 'wardrobe', has: ['wardrobe|clothing', {g: 'Extras'}, ['extras', '#missables']]},
+      {id: 'outfits', name: 'Outfits', has: [['wardrobe|outfits', '#slots', '#ready', '#story'], ['wardrobe|people', 'Outfits people wear'], ['wardrobe|fursuit', 'Fursuit'], ['extras', '#looks'], 'wardrobe|outfits']},
+      {id: 'editor', name: 'Outfit editor', has: ['wardrobe|editor']},
+      {id: 'closetmore', name: 'Codes and fixes', has: ['wardrobe|tools']}]},
+    {id: 'garage', name: 'Garage', tabs: [
+      {id: 'garage', name: 'My cars', count: 'garage', has: ['garage|mine', {g: 'Extras'}, ['extras', '#garage', '#restore', '#studio'], ['garage|share', 'Share your cars']]},
+      {id: 'studio', name: 'Mod shop', has: ['garage|merge']},
+      {id: 'addcar', name: 'Add a car', has: ['garage|add', {g: 'Edition & Special'}, ['garage|share', 'Import a shared car'], ['garage|special', 'Edition cars', 'Standout vehicles'], ['extras', '#standouts'], ['garage|special', 'Special vehicles'], {g: 'Police & emergency'}, 'garage|police']},
+      {id: 'trunks', name: 'Trunks', has: ['garage|trunks']},
+      {id: 'props', name: 'Properties', has: ['garage|props']},
+      {id: 'garagemore', name: 'Special parts', has: [['extras', '#carcheck', '#factory', '#tint', '#lens', '#engine', '#hitch', '#cop']]}]},
+    {id: 'guns', name: 'Guns', tabs: [
+      {id: 'ammo', name: 'Weapons', count: 'ammo', has: ['ammo']}, {id: 'gunparts', name: 'Weapon parts', has: [['wardrobe|weapons', '#gear'], 'wardrobe|weapons']}, {id: 'consumables', name: 'Consumables', count: 'consumables', has: ['consumables']}]},
+    {id: 'money', name: 'Money', tabs: [{id: 'money', name: 'Money', count: 'money', has: ['money']}]},
+    {id: 'progress', name: 'Progress', tabs: [
+      {id: 'completion', name: '100%', count: 'completion', has: ['completion', {g: 'Extras'}, ['extras', '#encounters']]}, {id: 'missions', name: 'Missions', count: 'missions', has: ['missions']},
+      {id: 'trophies', name: 'Trophies', count: 'trophies', has: ['trophies']}, {id: 'stats', name: 'Stats', count: 'stats', has: ['stats']}]},
+    {id: 'map', name: 'Map', tabs: [
+      {id: 'teleport', name: 'Teleport', count: 'teleport', has: ['teleport']},
+      {id: 'time', name: 'World', has: [['world', 'Time of day'], ['extras', '#clock'], ['world', 'Reveal the map', 'Reveal the map, but leave one region', 'Radio tracks', 'The Vault Radio', 'News articles', 'Phone contacts']]}]},
+    {id: 'tools', name: 'Save file', tabs: [
+      {id: 'fix', name: 'Fix a problem', count: 'fix', has: ['fix']}, {id: 'extras', name: 'Check my save', count: 'extras', has: [['extras', '#check', '#vault'], 'extras']},
+      {id: 'all', name: 'Every stat', count: 'all', has: ['all']}, {id: 'data', name: 'Raw data', count: 'data', has: ['data']}]}];
+  // What a part is called here, and the small line under it, where Save Garage's own title says how the tool works and not
+  // what a player gets. The title itself stays what the lists, the pictures and the tests go by, and Find knows both.
+  const CALLED = {
+    'Strength, cardio and focus': ['Fitness', 'Strength, cardio and focus'], 'Health, stamina, melee and focus bars': ['Bars', 'Health, stamina, melee and focus'],
+    'Repair body after an edit': ['Body repair', 'When strength or weight is stuck'], 'Tough lab': ['Toughness', 'Test: harder to kill'],
+    'Hair': ['Barber unlocks', 'Cuts to pick at the barber’s'], 'Character looks': ['Face swap', 'Another character’s face, hair and body'], 'Why the salon may be stuck': ['Stuck salon', 'When the barber won’t open'],
+    'Tattoos from others': ['NPC tattoos', ''], 'Worn by other characters': ['NPC clothes', ''], 'Outfits people wear': ['NPC outfits', ''],
+    'Character glitches': ['Mix and match', 'Any piece of any character'], 'Custom hash': ['Look by code', 'For a code somebody gave you'], 'Advanced: Player model swap': ['Full body swap', 'The whole character, by code'],
+    'Add by item code': ['Add by code', 'Puts an item in the closet'], 'Equip item by hash': ['Wear by code', 'Puts an item on'],
+    'Forced looks': ['Vest over an outfit', 'Or swap single clothes in it'], 'Missable clothes': ['Missed clothes', 'Yard sales and prizes that are gone'], 'Space in this save': ['Room left', 'How full this save is'],
+    'My garage': ['Car specs', 'Speed, power and price of each'], 'Car restore': ['Get a car back', 'From an older download'], 'Vice Studio 3D': ['3D showroom', 'Only to look'],
+    'Standout vehicles': ['Rare cars', 'One-off looks of ordinary cars'], 'Standout spawns': ['Rare car respawn', 'Make taken ones show up again'], 'Undo an out-of-order safehouse give': ['Take back a safehouse', 'For one given too early'],
+    'Car check': ['Will it fit?', 'Checks your parts before you send'], 'Factory parts': ['Factory parts', 'No shop sells these'], 'Pickup tail lights': ['Tail lights', 'Tint for pickups'], 'Inner lens tint': ['Inner tail lights', 'Test: tint the inside'],
+    'Engine swap test': ['Engine swap', 'Test: another car’s engine'], 'Tow hitch test': ['Tow hitch', 'Test: another car’s hitch'], 'Police kit test': ['Police lights', 'Test: light bar and siren'],
+    'BuckMe pending': ['BuckMe pending', 'On its way to the bank'], 'Reveal the map, but leave one region': ['Reveal all but one', 'Leaves one region dark'], 'Clock lab': ['Clock speed', 'Test: a slow or stopped clock'],
+    'Bring back encounters': ['Bring back encounters', 'People you met on the street'], 'Compare, Vault and Scout': ['Save history', 'Older saves and what changed']};
+  const called = t => CALLED[t] || CALLED[Object.keys(CALLED).find(k => tr(k) === t)] || null;
+  const tabOf = src => src.split('|')[0], srcOf = x => typeof x === 'string' ? x : Array.isArray(x) ? x[0] : '';
+  let made = null, madeFor = '';
   function groups() {
-    const known = new Set(GROUPS.flatMap(g => g.tabs)), all = H().SECTIONS.map(x => x[0]), rest = all.filter(x => x !== 'overview' && !known.has(x));
-    return GROUPS.map((g, i) => ({...g, tabs: [...g.tabs.filter(t => all.includes(t)), ...(i === GROUPS.length - 1 ? rest : [])]})).filter(g => g.tabs.length);
+    const all = H().SECTIONS.map(x => x[0]).filter(x => x !== 'overview'), key = all.join();
+    if (made && madeFor === key) return made;
+    madeFor = key;
+    made = GROUPS.map(g => ({...g, tabs: g.tabs.map(t => ({...t, has: t.has.filter(x => !srcOf(x) || all.includes(tabOf(srcOf(x))))})).filter(t => t.has.some(srcOf))})).filter(g => g.tabs.length);
+    const known = new Set(made.flatMap(g => g.tabs.flatMap(t => t.has.map(srcOf).filter(Boolean).map(tabOf))));
+    for (const x of all) if (!known.has(x)) made.at(-1).tabs.push({id: x, name: H().SECTIONS.find(y => y[0] === x)[1], count: x, has: [x]});
+    return made;
   }
-  const SHORT = {world: 'Lucia and Jason', body: 'Body shape', npcswap: 'Play as', ammo: 'Weapons and ammo', completion: '100%'};
-  const nameOf = id => tr(SHORT[id] || H().SECTIONS.find(x => x[0] === id)?.[1] || id);
+  const vtabs = () => groups().flatMap(g => g.tabs), vtab = id => vtabs().find(t => t.id === id), groupOf = t => groups().find(g => g.tabs.includes(t)) || groups()[0];
+  const has = (t, src) => t.has.some(x => srcOf(x) === src);
+  const restOf = src => vtabs().find(t => t.has.includes(src)) || vtabs().find(t => has(t, src)) || vtabs().find(t => t.has.some(x => tabOf(srcOf(x)) === tabOf(src))) || vtabs()[0];
+  // the parts of Face and body, which is a page without a list
+  const FACE = {eyes: 'Eyes', brows: 'Eyebrows', lashes: 'Eyelashes', beard: 'Beard', teeth: 'Teeth', grillz: 'Grillz', chestHair: 'Body hair'};
+  const nameOf = id => tr(vtab(id)?.name || H().SECTIONS.find(x => x[0] === id)?.[1] || id);
   // The picture behind each part: Rockstar's own screenshots and artwork (art/scenes, credited in art/CREDITS.md). A key is
   // a section (or section|tab): '' is its picture, '@lucia' and '@jason' the one for their parts, and the others are parts by
   // their English title, with lucia/ or jason/ before it where the two differ. A part with no picture of its own gets its section's.
@@ -83,7 +147,7 @@
   const HEAD = 'summary .cp3-sum-t, summary .pm-text > span, .mg3-name, .pp3-field-head .name, .me-event .name, h2, h3, h4, legend, summary';
   const part = (els, o = {}) => { els = [els].flat().filter(Boolean); return els.length ? {els, title: o.title ? tr(o.title) : words($(HEAD, els[0])), ...o, ...(o.title ? {title: tr(o.title)} : {})} : null; };
   const parts = (p, sel, o = {}) => $$(sel, p).map(e => part(e, typeof o === 'function' ? o(e) : o));
-  const press = (btn, els, o = {}) => ({btn, els: [els].flat().filter(Boolean), title: words(btn), on: btn.getAttribute('aria-pressed') === 'true' || btn.getAttribute('aria-selected') === 'true' || btn.classList.contains('is-on'), ...o});
+  const press = (btn, els, o = {}) => ({btn, els: [els].flat().filter(Boolean), title: words(btn), k: btn.dataset.cat ?? btn.dataset.k ?? btn.dataset.v ?? '', on: btn.getAttribute('aria-pressed') === 'true' || btn.getAttribute('aria-selected') === 'true' || btn.classList.contains('is-on'), ...o});
   const count = (n, one, many) => n ? `${H().nf.format(n)}` : '';
   const HELP = 'About';
   const money = el => { const i = $('input[data-edit="money"]', el); return i && i.value !== '' ? '$' + H().nf.format(+i.value) : $('.mg3-now .fig', el)?.textContent || ''; };
@@ -161,8 +225,12 @@
   const INTRO = '.mx-head, #panel > .section-head:first-child, .pp3-adv, .mg3 > .section-head, .ns-head, .bs-head, .rx > .section-head, .rx > .section-head + .detail, .fix > .section-head, .fix > .section-head + .detail, .ga3-lead, .ga-sum, .ga-own > .note, .ga-own > .section-head + .note, .gp > .section-head, .ga-add > .section-head, .ms-credit';
 
   // ---------------------------------------------------------------- the frame
-  let ui = null, sheet = null, rail = null, back = null, rows = [], cur = null, lastKey = '', timer = 0;
-  const pick = {};      // section|sub -> the key of the row chosen there
+  let ui = null, sheet = null, rail = null, back = null, live = [], rows = [], cur = null, lastKey = '', timer = 0;
+  const pick = {};      // page and tab -> the key of the row chosen there
+  let at = '', want = null, metFor = '';            // the tab that is open; a part to open as soon as its page is there; whose save met is of
+  const met = new Map();                            // page -> its parts as last seen, for the doors to it
+  const src = () => { const t = tabNow(), S = H().S; return t === 'wardrobe' ? 'wardrobe|' + (S.wd?.sub || 'clothing') : t === 'garage' ? 'garage|' + (S.ga?.sub || 'mine') : t; };
+  const place = () => src() + '|' + at;
   const shown = () => { const h = H(); return h.view() === 'edit' && !!h.slotOf(h.S.slot) && h.S.shownView !== 'vv-start'; };
   const tabNow = () => { const h = H(); return h.SECTIONS.some(x => x[0] === h.S.tab) ? h.S.tab : 'overview'; };
   const subs = tab => tab === 'garage' ? $$('#panel .ga-subtabs [role="tab"]') : tab === 'wardrobe' ? $$('#panel .wd3-tabs [role="tab"]') : [];
@@ -184,35 +252,110 @@
     return out;
   }
 
+  const same = (r, t) => r.title === tr(t) || r.title.startsWith(tr(t) + ' (');
+  const isIt = (r, x) => x[0] === '#' ? r.k === x.slice(1) : same(r, x);
+  // which tab each part of this page is in (r.v; none: a page's own words, which stay with it), and which tab is open
+  function sort(from) {
+    const named = [];
+    for (const t of vtabs()) for (const x of t.has) if (Array.isArray(x) && x[0] === from) for (const k of x.slice(1)) named.push([k, t.id]);
+    const rest = restOf(from).id;
+    for (const r of live) r.v = r.group === HELP ? '' : (named.find(([k]) => isIt(r, k)) || [0, rest])[1];
+    const f = H().S.slot;
+    if (metFor !== f) { met.clear(); metFor = f; }
+    if (live.length) met.set(from, live.filter(r => r.v).map(r => ({k: r.k, title: r.title, group: r.group, val: r.val, v: r.v})));
+    const on = live.find(r => r.btn && r.on && r.v);
+    if (on && !want) at = on.v;                                             // Save Garage's own button says where we are
+    else if (!vtab(at) || !has(vtab(at), from)) at = rest;
+  }
+  // the open tab's list: the parts of this page, and doors to those of others
+  function list(from) {
+    const out = [];
+    let g = null;
+    const door = (s, r) => { if (!out.some(x => x.link && x.src === s && x.title === r.title)) out.push({link: true, src: s, els: [], k: r.k || '', title: r.title, val: r.val || '', group: g ?? r.group, part: r.part, key: 'l' + s + '/' + (r.k || r.title)}); };
+    const put = r => { if (!out.includes(r)) { if (g != null) r.group = g; out.push(r); } };
+    for (const x of vtab(at).has) {
+      const s = srcOf(x);
+      if (!s) { g = x.g; continue; }
+      if (typeof x === 'string') { if (s === from) live.filter(r => r.v === at).forEach(put); else (met.get(s) || []).filter(r => r.v === at).forEach(r => door(s, r)); if (s !== from && !met.has(s) && s === 'garage|police') door(s, {title: tr('Police')}); continue; }
+      for (const k of x.slice(1)) {
+        if (k[0] === '*') { if (k !== '*grillz' || H().S.wd?.who === 'jason') door(s, {title: tr(FACE[k.slice(1)]), part: k.slice(1)}); continue; }
+        if (s === from) { live.filter(r => r.v === at && isIt(r, k)).forEach(put); continue; }
+        const seen = met.get(s), r = seen?.find(y => isIt(y, k));
+        if (r) door(s, r); else if (!seen) door(s, k[0] === '#' ? {k: k.slice(1), title: tr(KEYS[k] || (window.SGExtras?.SUBS || []).find(y => y[0] === k.slice(1))?.[1] || '')} : {title: tr(k)});
+      }
+    }
+    out.push(...live.filter(r => !r.v));
+    for (const r of out) { const c = called(r.title); r.show = c ? tr(c[0]) : ''; r.sub = c?.[1] ? tr(c[1]) : ''; }
+    return out.filter(r => r.title);
+  }
+  const KEYS = {'#hair': 'Hair', '#cosmetics': 'Makeup, nails and grillz', '#piercings': 'Piercings', '#tattoos': 'Tattoos'};
+  // opens a page (and a part of it) in a tab
+  function open(id, s, o = {}) {
+    const h = H(), S = h.S, [tab, sub] = s.split('|'), away = src() !== s;
+    at = id; want = {src: s, title: o.title || '', k: o.k || '', open: !!o.open, till: Date.now() + 15000};
+    document.body.classList.remove('vm-detail');
+    if (tab === 'wardrobe') {
+      S.wd.sub = sub;
+      if (sub === 'clothing') { const cats = vtab(id).has.find(x => Array.isArray(x) && x[0] === s); S.wd.cat = o.k || (cats ? cats[1].slice(1) : CLOTHES.has(S.wd.cat) ? S.wd.cat : 'tops'); if (away || o.k) { S.wd.q = ''; S.wd.partKind = ''; } want.k = ''; if (!o.title) want.title = ''; }
+      if (sub === 'weapons' && away) S.wd.gearCat = 'gear';
+    }
+    if (tab === 'extras') window.SGExtras?.sub(o.k || vtab(id).has.find(x => Array.isArray(x) && x[0] === 'extras')?.[1].slice(1));
+    if (o.part) window.SGBodyParts?.open(o.part);
+    if (tab === 'garage' && sub === 'merge') { want = null; S.ga.sub = S.ga.sub === 'merge' ? 'mine' : S.ga.sub; if (S.tab !== 'garage') h.go('garage'); studio(40); return; }
+    if (tab === 'garage') S.ga.sub = sub;
+    h.go(tab); sync(); apply();
+  }
+  // the Car Editor Studio is opened by its own button, which is there once the garage has been read
+  function studio(n) { const b = $('#ga-tab-merge'); if (b) b.click(); else if (n && tabNow() === 'garage') setTimeout(() => studio(n - 1), 250); }
+  const CLOTHES = new Set(['tops', 'bottoms', 'shoes', 'hats', 'glasses', 'jewellery', 'underwear', 'bags', 'other', 'npc']);
+  // a tab: its first page. Pressed again: back to its first part
+  function openTab(id) {
+    const t = vtab(id);
+    if (!t) return;
+    open(id, t.has.map(srcOf).find(Boolean));
+    window.scrollTo(0, 0);
+  }
+
   // shows the chosen part and switches the others off; safe to run as often as wanted
   function apply() {
     const p = $('#panel');
-    if (!ui || !shown() || tabNow() === 'overview' || !p) { rows = []; cur = null; document.body.classList.remove('vm-has', 'vm-wide', 'vm-full', 'vm-about', 'vm-car', 'vm-photo', 'vm-nobody', 'vm-studio', 'vm-detail', 'vm-notabs'); return; }
-    rows = read(p);
-    const c = ctx(), all = searching(p);
-    cur = rows.find(r => r.key === pick[c]) || null;
-    if (cur?.btn && !cur.on) cur = rows.find(r => r.btn && r.on) || cur;      // Save Garage's own button says which one is on
-    cur ||= rows.find(r => r.btn && r.on) || rows[0] || null;
-    const want = new Set(all ? rows.filter(r => !r.about).flatMap(r => r.els) : cur?.els || []), off = new Set(), path = new Set(), on = new Set();
-    for (const r of rows) for (const e of r.els) {
-      if (!want.has(e)) off.add(e);
-      for (let a = e.parentElement; a && a !== p; a = a.parentElement) (want.has(e) ? on : path).add(a);
+    if (!ui || !shown() || tabNow() === 'overview' || !p) { live = []; rows = []; cur = null; document.body.classList.remove('vm-has', 'vm-wide', 'vm-full', 'vm-about', 'vm-car', 'vm-photo', 'vm-nobody', 'vm-studio', 'vm-detail', 'vm-notabs'); return; }
+    live = read(p);
+    const all = searching(p), from = src();
+    sort(from);
+    // a part that was asked for from another page: chosen as soon as its page has it
+    if (want && want.src !== from) want = null;
+    if (want && live.length) {
+      const r = want.k ? live.find(x => x.v === at && x.k === want.k) : want.title ? live.find(x => same(x, want.title)) : live.find(x => x.v === at && x.on) || live.find(x => x.v === at);
+      if (r) { const w = want; want = null; pick[place()] = r.key; if (w.open) { fresh = false; document.body.classList.add('vm-detail'); } if (r.btn && !r.on) { r.btn.click(); return apply(); } }
+      else if (Date.now() > want.till) want = null;
     }
-    for (const a of path) if (!on.has(a) && !want.has(a)) off.add(a);
-    for (const e of [...want]) for (let a = e; a && a !== p; a = a.parentElement) off.delete(a);
+    const mine = live.filter(r => !r.v || r.v === at);
+    cur = mine.find(r => r.key === pick[place()]) || null;
+    if (cur?.btn && !cur.on) cur = mine.find(r => r.btn && r.on) || cur;      // Save Garage's own button says which one is on
+    cur ||= mine.find(r => r.btn && r.on) || mine[0] || null;
+    rows = live.length ? list(from) : [];
+    const show = new Set(all ? live.filter(r => !r.about).flatMap(r => r.els) : cur?.els || []), off = new Set(), path = new Set(), on = new Set();
+    for (const r of live) for (const e of r.els) {
+      if (!show.has(e)) off.add(e);
+      for (let a = e.parentElement; a && a !== p; a = a.parentElement) (show.has(e) ? on : path).add(a);
+    }
+    for (const a of path) if (!on.has(a) && !show.has(a)) off.add(a);
+    for (const e of [...show]) for (let a = e; a && a !== p; a = a.parentElement) off.delete(a);
     for (const e of $$('[data-vm-off]', p)) if (!off.has(e)) e.removeAttribute('data-vm-off');
     for (const e of off) if (!e.hasAttribute('data-vm-off')) e.setAttribute('data-vm-off', '');
-    const open = new Set([...want, ...on].filter(e => e.tagName === 'DETAILS'));
+    const open = new Set([...show, ...on].filter(e => e.tagName === 'DETAILS'));
     for (const e of $$('[data-vm-open]', p)) if (!open.has(e)) { e.removeAttribute('data-vm-open'); $(':scope > summary', e)?.removeAttribute('tabindex'); }
     // the chosen part's own fold stays open, and its summary is its heading (with its badges); one around it needs no heading
     for (const e of open) {
-      const v = !want.has(e) ? 'around' : $$('h3, h4, h5', e).some(x => !x.closest('summary') && words(x) === words($(HEAD, e))) ? 'twin' : '';
+      const v = !show.has(e) ? 'around' : $$('h3, h4, h5', e).some(x => !x.closest('summary') && words(x) === words($(HEAD, e))) ? 'twin' : '';
       if (!e.open) e.open = true;
       if (e.getAttribute('data-vm-open') !== v) { e.setAttribute('data-vm-open', v); $(':scope > summary', e)?.setAttribute('tabindex', '-1'); }
     }
     const b = document.body;
     b.classList.toggle('vm-has', rows.length > 0);
     b.classList.toggle('vm-wide', !rows.length);
+    b.dataset.vvAt = at;
     b.classList.toggle('vm-full', !!cur?.full || all);
     b.classList.toggle('vm-about', !!cur?.about);
     b.classList.toggle('vm-car', !!cur?.car && !all); b.classList.toggle('vm-nobody', !!cur && !cur.face && !all);
@@ -221,7 +364,7 @@
     if (!rows.length) b.classList.remove('vm-detail');
     // the outfit wall and the hair card are the page itself: on a phone they open at once, with the list a step back.
     // So does a page with a card that says a face is gone: behind the list nobody would find its button
-    else if (fresh && ($('[data-closet]', p) || $$('.cl-mend', p).some(e => !e.closest('[data-vm-off]')))) { fresh = false; b.classList.add('vm-detail'); }
+    else if (fresh && ((vtab(at)?.has.length === 1 && $('[data-closet]', p)) || $$('.cl-mend', p).some(e => !e.closest('[data-vm-off]')))) { fresh = false; b.classList.add('vm-detail'); }
     name(p, all);
     figures(p); sideways(p);
     duo();
@@ -233,7 +376,7 @@
   function name(p, all) {
     const card = !!cur && !cur.full && !all, twins = new Map(), set = (k, v) => { if (!v) p.removeAttribute(k); else if (p.getAttribute(k) !== v) p.setAttribute(k, v); };
     const over = !card ? '' : cur.over || (cur.group && cur.group !== HELP && cur.group !== cur.title && (cur.car || tabNow() === 'world') ? cur.group : '');
-    set('data-word', card ? cur.title : ''); set('data-over', over && tr(over));
+    set('data-word', card ? cur.show || cur.title : ''); set('data-over', over && tr(over));
     if (card) for (const box of cur.els) {
       const all = [...(box.matches(TWIN) ? [box] : []), ...$$(TWIN, box)], e = all.find(x => words(x) === cur.title), g = over && all.find(x => words(x) === over);
       if (e) twins.set(e, e.tagName === 'SUMMARY' && $('.risk, .tag, .cp3-sum-s, .note', e) ? 'badges' : '');
@@ -241,6 +384,11 @@
     }
     if (over && cur.face) { const h = $(`#who-${cur.face} > .pp3-char-head h3`, p); if (h) twins.set(h, ''); }
     else if (over) { const g = cur.els[0].closest('.pp3-group'), h = g && $$('h3, h2', g).find(x => words(x) === over); if (h) twins.set(h, ''); }
+    // a heading that still has the title Save Garage gives it shows the name it has here (the words stay, for Find and the lists)
+    for (const e of $$('h2, h3, h4', p)) {
+      const c = !e.childElementCount && !twins.has(e) && e.textContent.trim() !== tr('Hair') && called(e.textContent.trim()), n = c ? tr(c[0]) : '';
+      if (n && n !== e.textContent.trim()) { if (e.dataset.vmCalled !== n) e.dataset.vmCalled = n; } else if (e.dataset.vmCalled) delete e.dataset.vmCalled;
+    }
     for (const e of $$('[data-vm-twin]', p)) if (!twins.has(e)) e.removeAttribute('data-vm-twin');
     for (const [e, v] of twins) if (e.getAttribute('data-vm-twin') !== v) e.setAttribute('data-vm-twin', v);
   }
@@ -284,7 +432,9 @@
   }
   function choose(r, by) {
     if (!r) return;
-    pick[ctx()] = r.key;
+    if (r.link) { open(at, r.src, {title: r.k ? '' : r.title, k: r.k, part: r.part, open: true}); window.scrollTo(0, 0); return; }
+    want = null;
+    pick[place()] = r.key;
     if (r.btn && r.btn.isConnected && !r.on) r.btn.click();
     if (by) { document.body.classList.add('vm-detail'); window.scrollTo(0, 0); }
     apply();
@@ -295,10 +445,11 @@
   function reveal(el) {
     if (!shown() || !el?.closest?.('#panel')) return;
     apply();
-    let r = rows.find(x => !x.about && x.els.some(e => e.contains(el)) && (!x.btn || x.on)) || null;
+    let r = live.find(x => !x.about && x.els.some(e => e.contains(el)) && (!x.btn || x.on)) || null;
     // a heading over several parts: the first part under it
-    for (let a = el.parentElement; !r && a && a.id !== 'panel' && !a.parentElement?.matches('#panel'); a = a.parentElement) r = rows.find(x => !x.about && !x.btn && x.els.some(e => a.contains(e))) || null;
-    if (r && r !== cur) { pick[ctx()] = r.key; apply(); }
+    for (let a = el.parentElement; !r && a && a.id !== 'panel' && !a.parentElement?.matches('#panel'); a = a.parentElement) r = live.find(x => !x.about && !x.btn && x.els.some(e => a.contains(e))) || null;
+    want = null;
+    if (r && r !== cur) { if (r.v) at = r.v; pick[place()] = r.key; apply(); }
     if (rows.length) document.body.classList.add('vm-detail');
   }
   const hid = el => !!el.closest('#panel') && !el.closest(INTRO) && (!!el.closest('[data-vm-off]') || (NARROW.matches && document.body.classList.contains('vm-has') && !document.body.classList.contains('vm-detail')));
@@ -333,39 +484,38 @@
     if (NARROW.matches && long()) risk.classList.add('is-sign');
   }
   function draw() {
-    const h = H(), {esc, ic, nf, S} = h, tab = tabNow(), g = groups().find(x => x.tabs.includes(tab)) || groups()[0], own = subs(tab), s = h.slotOf(S.slot);
+    const h = H(), {esc, ic, nf, S} = h, tab = tabNow(), t = vtab(at) || restOf(src()), g = groupOf(t), s = h.slotOf(S.slot);
     // the name, and the way back
-    const here = own.find(b => b.getAttribute('aria-selected') === 'true');
-    const title = here ? words($('.ga-tab-lbl', here) || here) : nameOf(tab);
+    const title = nameOf(t.id);
     const risk = $('#panel .mx-eyebrow .risk, #panel > .section-head > .risk, #panel .pp3-adv-head .risk, #panel .section-head > .risk')?.outerHTML.replace(/ id="[^"]*"/g, '') || '';
     put(ui.ti, `<button type="button" class="vm-crumb" data-vm="back">${ic('chevron-right')}<span>${esc(title === tr(g.name) ? tr('Home') : tr(g.name))}</span></button><p class="vm-t" style="--n: ${wide(title)}">${esc(title)}</p>${risk}`);
     const d = h.draftOf(s.file), it = k => (s.items || []).find(x => x.kind === k), val = x => { const e = d.money[`${x.inv}:${x.idx}`]; return e ? e.newValue : x.value; };
     put(ui.cash, [['bank', 'Bank'], ['savings', 'Savings']].map(([k, n]) => [it(k), n]).filter(x => x[0]).map(([x, n]) => `<div><small>${esc(tr(n))}</small> <b data-no-i18n>$${nf.format(val(x))}</b></div>`).join(''));
     fitHead();
-    // the slanted tabs: a section's own, else the sections of this group
-    const tabs = own.length ? own.map((b, n) => `<button type="button" data-vm="sub" data-n="${n}"${b === here ? ' aria-current="true"' : ''}><span>${esc(words($('.ga-tab-lbl', b) || b))}</span></button>`)
-      : g.tabs.length > 1 ? g.tabs.map(t => `<button type="button" data-act="tab" data-tab="${esc(t)}"${t === tab ? ' aria-current="page"' : ''}><span>${esc(nameOf(t))}</span><span class="tag" data-count="${esc(t)}"></span></button>`) : [];
+    // the slanted tabs
+    const tabs = g.tabs.length > 1 ? g.tabs.map(x => `<button type="button" data-vm="go" data-v="${esc(x.id)}"${x === t ? ' aria-current="page"' : ''}><span>${esc(nameOf(x.id))}</span>${x.count ? `<span class="tag" data-count="${esc(x.count)}"></span>` : ''}</button>`) : [];
     const was = ui.tabs.contains(document.activeElement);
     if (put(ui.tabs, tabs.join(''))) { h.counts?.(); const a = $('[aria-current]', ui.tabs); a?.scrollIntoView?.({block: 'nearest', inline: 'center'}); if (was) a?.focus({preventScroll: true}); }
     ui.tabs.hidden = !tabs.length;
     document.body.classList.toggle('vm-notabs', !tabs.length);
+    drawRail();
     // the list
     let group;
     const html = rows.map((r, n) => {
       const head = r.group && r.group !== group ? `<li class="vm-g">${esc(tr(r.group))}</li>` : ''; group = r.group;
       const changed = r.els.some(e => $('.changed, .is-changed', e)) && !r.btn;
-      return `${head}<li><button type="button" class="vm-r" data-vm="row" data-n="${n}"${r === cur ? ' aria-current="true"' : ''}><span>${esc(r.title)}</span>${changed ? `<i class="vm-ch" title="${esc(tr('Changed'))}"></i>` : ''}${r.val ? `<b data-no-i18n>${esc(r.val)}</b>` : ''}</button></li>`;
+      return `${head}<li><button type="button" class="vm-r" data-vm="row" data-n="${n}"${r === cur ? ' aria-current="true"' : ''}><span>${esc(r.show || r.title)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>${changed ? `<i class="vm-ch" title="${esc(tr('Changed'))}"></i>` : ''}${r.val ? `<b data-no-i18n>${esc(r.val)}</b>` : ''}</button></li>`;
     }).join('');
     const top = ui.list.scrollTop, f = ui.list.contains(document.activeElement) ? document.activeElement.dataset.n : null;
     if (put(ui.list, rows.length ? `<ul>${html}</ul>` : '')) {
       ui.list.scrollTop = top;
       if (f != null) $('[aria-current]', ui.list)?.focus({preventScroll: true});
       const a = $('[aria-current]', ui.list);
-      if (a && ui.list.dataset.at !== ctx() + cur?.key) { ui.list.dataset.at = ctx() + cur?.key; const y = a.offsetTop; if (y < ui.list.scrollTop + 40 || y > ui.list.scrollTop + ui.list.clientHeight - 70) ui.list.scrollTop = y - ui.list.clientHeight / 3; }
+      if (a && ui.list.dataset.at !== place() + cur?.key) { ui.list.dataset.at = place() + cur?.key; const y = a.offsetTop; if (y < ui.list.scrollTop + 40 || y > ui.list.scrollTop + ui.list.clientHeight - 70) ui.list.scrollTop = y - ui.list.clientHeight / 3; }
     }
     if (cur?.img) stage(cur.img, !!cur.cut); else { const s = pictureOf(tab, cur); stage(s.img, false, s.at); }
-    const word = cur?.word || cur?.fig || cur?.title || title;
-    put(ui.hero, `<p class="${word.length > 13 || /\S{9}/.test(word) ? 'is-long' : ''}">${esc(word)}</p>${cur?.car && cur.val ? `<span data-no-i18n>${esc(cur.val)}</span>` : cur?.fig ? `<span>${esc(cur.title)}</span>` : cur?.group && !cur.about ? `<span>${esc(tr(cur.group))}</span>` : ''}`);
+    const word = cur?.word || cur?.fig || cur?.show || cur?.title || title;
+    put(ui.hero, `<p class="${word.length > 13 || /\S{9}/.test(word) ? 'is-long' : ''}">${esc(word)}</p>${cur?.car && cur.val ? `<span data-no-i18n>${esc(cur.val)}</span>` : cur?.fig ? `<span>${esc(cur.show || cur.title)}</span>` : cur?.group && !cur.about ? `<span>${esc(tr(cur.group))}</span>` : ''}`);
     fit($('p', ui.hero), 28);
     // what the buttons do from here
     const lead = words($('#panel :is(.mx-lead, .wd3-lead, .pp3-adv-line, .mg3-lead), #panel > .section-head > p, #panel .rx > .detail'));
@@ -411,10 +561,12 @@
     else [back, ...$$('[data-vm="menu"]')].find(b => b?.isConnected && b.offsetParent)?.focus({preventScroll: true});
   }
   function drawRail() {
-    const h = H(), {esc, ic} = h, at = tabNow();
-    const row = (id, name) => { const x = h.SECTIONS.find(y => y[0] === id); return `<li><button type="button" class="vr-s" data-act="tab" data-tab="${esc(id)}"${at === id ? ' aria-current="page"' : ''}>${ic(id === 'overview' ? 'grid' : x[2])}<span>${esc(name || nameOf(id))}</span><span class="tag" data-count="${esc(id)}"></span></button></li>`; };
-    if (put(rail, `<section><ul>${row('overview', tr('Home'))}</ul></section>` + groups().map(g => `<section><h2 class="vr-h">${esc(tr(g.name))}</h2><ul>${g.tabs.map(t => row(t)).join('')}</ul></section>`).join(''))) h.counts?.();
+    const h = H(), {esc, ic} = h, home = tabNow() === 'overview', icon = x => h.SECTIONS.find(y => y[0] === x)?.[2];
+    const row = t => `<li><button type="button" class="vr-s" data-vm="go" data-v="${esc(t.id)}"${!home && at === t.id ? ' aria-current="page"' : ''}>${ic(ICONS[t.id] || icon(tabOf(srcOf(t.has.find(srcOf)))) || 'grid')}<span>${esc(nameOf(t.id))}</span>${t.count ? `<span class="tag" data-count="${esc(t.count)}"></span>` : ''}</button></li>`;
+    const top = `<li><button type="button" class="vr-s" data-act="tab" data-tab="overview"${home ? ' aria-current="page"' : ''}>${ic('grid')}<span>${esc(tr('Home'))}</span></button></li>`;
+    if (put(rail, `<section><ul>${top}</ul></section>` + groups().map(g => `<section><h2 class="vr-h">${esc(tr(g.name))}</h2><ul>${g.tabs.map(row).join('')}</ul></section>`).join(''))) h.counts?.();
   }
+  const ICONS = {hair: 'scissors', tattoos: 'palette', outfits: 'hanger', editor: 'sliders', closetmore: 'wrench', studio: 'sliders', addcar: 'plus', garagemore: 'grid', gunparts: 'wrench', time: 'time'};
 
   function build() {
     const mast = $('#mast'), h = H();
@@ -460,7 +612,7 @@
         const k = b.dataset.vm;
         if (k === 'menu') setOpen(!isOpen());
         else if (k === 'row') choose(rows[+b.dataset.n], true);
-        else if (k === 'sub') { const t = subs(tabNow())[+b.dataset.n]; document.body.classList.remove('vm-detail'); t?.click(); window.scrollTo(0, 0); apply(); }
+        else if (k === 'go') { if (isOpen()) setOpen(false); openTab(b.dataset.v); }
         else if (k === 'back') goBack(b.classList.contains('vm-crumb') && !NARROW.matches);
         else if (k === 'find') $('#find-pill')?.click();
         else if (k === 'send') { const st = $$('#route .step').at(-1); st?.click(); }
@@ -473,7 +625,7 @@
       const exp = hit(EXP), asked = hit(EXP + ' > .note'), was = document.body.classList.contains('vm-exp');
       if (exp || was) document.body.classList.toggle('vm-exp', !!exp && !(asked && was));
       if (isOpen() && (hit('.vr-s') || e.target.closest?.('.mast button:not([aria-haspopup]), .mast a'))) setOpen(false);     // a dialog opens over the sheet and comes back to it
-      if (hit('.vm-tabs [data-act="tab"], .vr-s, #help-pill, .vh2-go, .vh2-subs button')) setTimeout(() => window.scrollTo(0, 0), 0);
+      if (hit('.vr-s, #help-pill')) setTimeout(() => window.scrollTo(0, 0), 0);
       setTimeout(tick, 0);
     });
     document.addEventListener('click', e => { if (e.target.closest?.('[data-vm-open] > summary') && !e.target.closest('button, a, input')) e.preventDefault(); }, true);
@@ -494,6 +646,9 @@
   // one step back: from a part to the list (phone), from the list to home
   function goBack(home) {
     if (!home && NARROW.matches && document.body.classList.contains('vm-detail')) { document.body.classList.remove('vm-detail'); window.scrollTo(0, 0); $('[aria-current]', ui.list)?.focus({preventScroll: true}); return; }
+    // a page without a list, opened from a list: back to that
+    const t = vtab(at), first = t?.has.map(srcOf).find(Boolean);
+    if (!home && tabNow() !== 'overview' && !live.length && first && first !== src() && src() !== 'garage|merge') { openTab(at); return; }
     $('.vr-s[data-tab="overview"]', rail)?.click();
   }
   // the game's own controls, on a keyboard: up and down in the list, Enter into the part, Esc back, Q and E along the tabs
@@ -552,5 +707,26 @@
     else if (shown() && tabNow() === 'overview') setBar(window.SGHome.bar(prompts));
   }
   setInterval(tick, 250);
-  window.SGShell = {tick, menu: setOpen, reveal, hid, groups, nameOf};
+  // where a target of Find a feature is: the panel and the tab
+  function where(go) {
+    if (!go?.tab || go.tab === 'overview') return null;
+    const s = go.tab === 'wardrobe' ? 'wardrobe|' + (go.wd || 'clothing') : go.tab === 'garage' ? 'garage|' + (go.ga || 'mine') : go.tab, keys = [go.cat && '#' + go.cat, go.part && '*' + go.part, go.find].filter(Boolean);
+    const t = vtabs().find(x => x.has.some(y => Array.isArray(y) && y[0] === s && y.slice(1).some(k => keys.includes(k)))) || restOf(s), g = groupOf(t);
+    return [g.name, ...(t.name !== g.name ? [t.name] : [])];
+  }
+  // what Find a feature gets from here: the tabs, and the parts Save Garage's own list doesn't have. The old name of each finds it too
+  function finds() {
+    const out = [], add = (t, g, id, src, o, k) => out.push({t, w: g ? [g.name, vtab(id).name] : [groupOf(vtab(id)).name], k: k.toLowerCase(), go: {tab: tabOf(src), vv: [id, src, o]}});
+    for (const g of groups()) for (const t of g.tabs) {
+      if (t.name !== g.name) add(t.name, null, t.id, srcOf(t.has.find(x => srcOf(x))), null, t.id === 'studio' ? 'car editor studio customize' : '');
+      for (const x of t.has) if (Array.isArray(x) && x[0] === 'extras') for (const k of x.slice(1)) {
+        const old = (window.SGExtras?.SUBS || []).find(y => y[0] === k.slice(1))?.[1] || '', c = CALLED[old];
+        if (old && old !== t.name) add(c?.[0] || old, g, t.id, 'extras', {k: k.slice(1), open: true}, [old, c?.[1]].join(' '));
+      }
+    }
+    for (const old of ['Strength, cardio and focus', 'Health, stamina, melee and focus bars', 'Repair body after an edit']) add(CALLED[old][0], groupOf(vtab('world')), 'world', 'world', {title: old, open: true}, old);
+    return out;
+  }
+  const openAt = (id, s, o) => { if (!o) return openTab(id); open(id, s, o); if (rows.length) document.body.classList.add('vm-detail'); window.scrollTo(0, 0); };
+  window.SGShell = {finds, openAt, tick, where, called: t => called(t)?.[0] || '', menu: setOpen, reveal, hid, groups, nameOf};
 })();

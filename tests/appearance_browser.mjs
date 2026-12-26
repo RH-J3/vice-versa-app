@@ -365,7 +365,7 @@ for (const theme of THEMES) for (const size of SIZES) for (const width of [390, 
   const { ctx, pg } = await newPage({ theme, size, width, scheme: 'light', synthetic: true });
   await open(pg);
   const st = await htmlState(pg);
-  const go = tab => pg.evaluate(t => document.querySelector(`[data-act="tab"][data-tab="${t}"]`).click(), tab);
+  const go = tab => pg.evaluate(t => document.querySelector(`[data-vm="go"][data-v="${t}"], [data-act="tab"][data-tab="${t}"]`).click(), tab);
   // EXTRAS: this version's home page is pictures: read the words in Money and the buttons in Fix a problem
   await go('money'); await pg.waitForTimeout(300);
   const body = await pg.evaluate(() => parseFloat(getComputedStyle(document.querySelector('main p.mx-lead') || document.body).fontSize));
@@ -609,7 +609,7 @@ for (const [width, size] of [[320, '100'], [390, '150'], [1280, '100']]) {
   await open(pg);
   await pg.locator('[data-act="slot"][data-file="sdimg_SAVEDATASARC0001"]').press('Enter');
   // EXTRAS: on a phone the menu waits behind Menu, so go the way a player goes: Money on the home page, then the bank account
-  await pg.locator('#panel [data-tab="money"]').first().press('Enter');
+  await pg.locator('#panel [data-vm="go"][data-v="money"]').first().press('Enter');
   await pg.locator('.vm-r').first().press('Enter');
   const field = pg.locator('input[data-edit="money"]').first();
   await field.fill('90000');

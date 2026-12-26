@@ -128,7 +128,33 @@
   // Support window are Save Garage's from top to bottom
   const VV_THEIRS = /\bHGM\b|[Oo]fficial Save Garage|[Ss]upport(?:ing)? Save Garage|Save Garage (?:Discord|website|pool|community|staff)|Save Garage[’']s (?:backup service|3D models|own(?:, exported| (?:3D models|services?|tool|high-detail)))|made in spare time|made by a very small team|telling a friend about/;
   const VV_PARTS = '[data-vv-keep], .credits, #support, .support-card, .support-nudge, .dc-head, .dc-body, #help-support';
-  const brand = (t, el, en = t) => !t || t.indexOf('Save Garage') < 0 || VV_THEIRS.test(en) || (el && el.closest && el.closest(VV_PARTS)) ? t
+  // Places have other names here than in Save Garage (GROUPS and CALLED in extras-nav.js), so a sentence that sends the player
+  // to one says that name: [the English sentences meant, the name in them, the name here]. A sentence that is only the old
+  // name stays (the lists, the pictures and Find go by it). In another language the two names are looked up in its words
+  const VV_PLACES = [
+    [/player model swap is in Tools & hair/, 'Tools & hair', 'Play as'], [/hairstyle.*Tools & hair/, 'Tools & hair', 'Face and hair'], [/Tools & hair/, 'Tools & hair', 'Codes and fixes'],
+    [/Wardrobe and gear/, 'Wardrobe and gear', 'Closet'], [/(?:in|In|from|now:|open|Open|Check it in|for it in) NPC swap/, 'NPC swap', 'Play as'],
+    [/(?:NPC swap,|under|look, in) Custom hash/, 'Custom hash', 'Look by code'], [/hash, in Player model swap/, 'Player model swap', 'Full body swap'],
+    [/(?:\bin|Open|Go to|body, and) Character looks/, 'Character looks', 'Face swap'], [/Add by item code/, 'Add by item code', 'Add by code'], [/Equip item by hash/, 'Equip item by hash', 'Wear by code'],
+    [/(?:under|Opens) Body sliders/, 'Body sliders', 'Body shape'], [/[Tt]attoo.*Clothing & style/, 'Clothing & style', 'Crew'], [/In Clothing & style/, 'Clothing & style', 'Clothes'],
+    [/Garages and properties/, 'Garages and properties', 'Properties'], [/Your garages/, 'Your garages', 'My cars'], [/under Edition & Special/, 'Edition & Special', 'Add a car'], [/Standout vehicles/, 'Standout vehicles', 'Rare cars'],
+    [/Car Editor Studio/, 'Car Editor Studio', 'Mod shop'], [/Guns and ammo page/, 'Guns and ammo', 'Weapons'], [/All stats/, 'All stats', 'Every stat'], [/All stats and Save data/, 'Save data', 'Raw data'],
+    [/World tab (?:takes Lucia|in the same save)/, 'World', 'Lucia and Jason'], [/Extras > Pickup tail lights/, 'Extras', 'Special parts'], [/Extras > Pickup tail lights/, 'Pickup tail lights', 'Tail lights'],
+    [/\(Compare, Vault and Scout\)/, 'Compare, Vault and Scout', 'Save history'], [/Car restore uses/, 'Car restore', 'Get a car back']];
+  const VV_ANY = new RegExp([...new Set(VV_PLACES.map(x => x[1]))].join('|'));
+  function places(t, en) {
+    if (!t || !VV_ANY.test(en)) return t;
+    const own = norm(en);
+    for (const [re, old, now] of VV_PLACES) {
+      if ((own === old && old !== 'Car Editor Studio') || !re.test(own)) continue;
+      const was = lang !== 'en' && one(old) || old, is = lang !== 'en' && one(now) || now;
+      t = t.split(was).join(is);
+      if (was !== old) t = t.split(old).join(is);       // a sentence that keeps the English name
+    }
+    return t;
+  }
+  const brand = (t, el, en = t) => places(ours(t, el, en), en);
+  const ours = (t, el, en) => !t || t.indexOf('Save Garage') < 0 || VV_THEIRS.test(en) || (el && el.closest && el.closest(VV_PARTS)) ? t
     : t.replace(VV_KEEP, m => m.replace('Save Garage', '\u0001')).replace(/Save Garage/g, 'Vice Versa').replace(/\u0001/g, 'Save Garage');
   const FIELDS = 'input[placeholder], input[aria-label], textarea[placeholder], textarea[aria-label]';
   function doText(node) {

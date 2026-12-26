@@ -35,13 +35,14 @@ for (const [name, width, height] of [['laptop', 1280, 900], ['phone', 390, 844]]
   const at = () => pg.evaluate(() => { window.SGShell.tick(); return document.body.dataset.vvTab; });
   const menuOpen = () => pg.evaluate(() => document.body.classList.contains('vv-menu'));
   const menu = () => pg.click('.vm-bar [data-vm="menu"]');
-  const go = async tab => { await menu(); await pg.click(`.vr-s[data-tab="${tab}"]`); };
+  const go = async tab => { await menu(); await pg.click(tab === 'overview' ? '.vr-s[data-tab="overview"]' : `.vr-s[data-v="${tab}"]`); };
   const home = () => go('overview');
-  const o = out[name] = { known: await pg.evaluate(() => window.SGExtrasHost.SECTIONS.map(x => x[0])), menu: {}, doors: {}, wide: [], over: [], errors };
-  o.listed = await pg.evaluate(() => [...document.querySelectorAll('.vr-s')].map(e => e.dataset.tab));
+  const o = out[name] = { known: await pg.evaluate(() => window.SGExtrasHost.SECTIONS.map(x => x[0])), covered: await pg.evaluate(() => ['overview', ...window.SGShell.groups().flatMap(g => g.tabs.flatMap(t => t.has.map(x => (Array.isArray(x) ? x[0] : typeof x === 'string' ? x : '').split('|')[0]))).filter(Boolean)]),
+    first: await pg.evaluate(() => Object.fromEntries([['overview', 'overview'], ...window.SGShell.groups().flatMap(g => g.tabs.map(t => { const x = t.has.find(y => Array.isArray(y) || typeof y === 'string'); return [t.id, (Array.isArray(x) ? x[0] : x).split('|')[0]]; }))])), tap: await pg.evaluate(() => document.body.classList.contains('vt-on')), menu: {}, doors: {}, wide: [], over: [], errors };
+  o.listed = await pg.evaluate(() => [...document.querySelectorAll('.vr-s')].map(e => e.dataset.v || e.dataset.tab));
   for (const tab of o.listed) {
     await go(tab);
-    o.menu[tab] = [await at(), await menuOpen(), await pg.locator('.vr-s[aria-current="page"]').getAttribute('data-tab')];
+    o.menu[tab] = [await at(), await menuOpen(), await pg.locator('.vr-s[aria-current="page"]').evaluate(e => e.dataset.v || e.dataset.tab)];
     if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) o.wide.push(tab);
     // nothing of the frame lies over the page: an empty list over a section without one took its presses
     if (await pg.evaluate(() => { const l = document.querySelector('.vm-list'); return !l.textContent.trim() && l.getClientRects().length > 0; })) o.over.push(tab);
@@ -54,12 +55,12 @@ for (const [name, width, height] of [['laptop', 1280, 900], ['phone', 390, 844]]
     return document.elementFromPoint(x, r.top + r.height / 2)?.closest('.vh2-p') === e.closest('.vh2-p');
   }));
   // a panel's own section buttons show when it is open (under the pointer or with the focus)
-  const n = await pg.locator('#panel [data-act="tab"]').count();
+  const n = await pg.locator('#panel [data-vm="go"]').count();
   for (let i = 0; i < n; i++) {
-    const d = pg.locator('#panel [data-act="tab"]').nth(i), want = await d.getAttribute('data-tab');
+    const d = pg.locator('#panel [data-vm="go"]').nth(i), want = await d.getAttribute('data-v');
     await d.evaluate(e => e.closest('.vh2-p').querySelector('.vh2-go').focus());
     if (!(await d.isVisible())) continue;
-    await d.press('Enter'); o.doors[i + ' ' + want] = [want, await at()]; await home();
+    await d.press('Enter'); await at(); o.doors[i + ' ' + want] = [want, await pg.evaluate(() => document.querySelector('.vr-s[aria-current]').dataset.v)]; await home();
   }
   if (phone) {
     await menu();
