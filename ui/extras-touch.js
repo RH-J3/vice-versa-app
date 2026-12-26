@@ -145,10 +145,10 @@
     const w = who(), n = ++asking, had = wearing(w), nm = nameNow(id, w);
     if (!had.length && !charOf(w)) { say(T('The clothes in this save can’t be read.'), 'err'); return; }
     let kits = off ? had.filter(k => k[0] !== id) : [...had.filter(k => k[0] !== id && !clash(w, id, k[0])), [id, stateOf(w, id)]];
-    // nobody goes out half dressed: what is left bare gets a plain piece
-    const c = covered(w, kits), [top, legs] = host().plain(w);
+    // clothes put on in place of others that leave the body bare: a plain piece goes on with them. Taken off is taken off: the
+    // stage fills in underwear, for the picture only (wardrobe/viewer-dress.js)
+    const c = covered(w, kits), [top, legs] = off ? [] : host().plain(w);
     const plain = [!c.top && top, !c.legs && legs].filter(Boolean);
-    if (off && plain.includes(id)) { say(T('Pick another one instead, so nobody goes out half dressed.')); return; }
     kits = [...kits, ...plain.map(x => [x, stateOf(w, x)])];
     busy(id);
     const r = await host().wearCheck(w, kits);
@@ -160,7 +160,7 @@
     experimental();
     const go = kits.filter(k => !left.has(k[0]));
     await change(nm, () => host().wearSet(w, go));
-    if (plain.length && !off) say(T('Plain clothes went on where it left the body bare.'));
+    if (plain.length) say(T('Plain clothes went on where it left the body bare.'));
   }
   function busy(id) { for (const b of $$('.vt-tile.is-busy')) b.classList.remove('is-busy'); if (id) $(`.vt-tile[data-id="${CSS.escape(id)}"]`)?.classList.add('is-busy'); }
 
