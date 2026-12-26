@@ -1,7 +1,7 @@
 # Extras layer of this unofficial version (not in official Save Garage). GNU GPL v3, as the rest of Save Garage.
 """One door for the Extras modules, so upstream files only carry three small EXTRAS hooks:
   POST /api/patch {'extras': {'cooldowns': {...}}}        -> apply(b, edits)  (savedit step 'extras')
-  GET  /api/extras/read?file=&what=clock|deep|cooldowns|scout|tough|summary|missables|standouts
+  GET  /api/extras/read?file=&what=clock|deep|cooldowns|scout|tough|summary|missables|standouts|radio
   GET  /api/extras/vault                                   -> upstream's backup list
   GET  /api/extras/vault/summary?backup=&container=        -> summary of one kept save
 """
@@ -13,6 +13,7 @@ import bodyparts
 import extras_clock
 import extras_cooldowns
 import extras_missables
+import extras_radio
 import extras_scout
 import extras_spec
 import extras_standouts
@@ -20,8 +21,9 @@ import extras_tough
 import extras_vault
 
 READERS = {'clock': extras_clock.read, 'deep': extras_clock.deep, 'cooldowns': extras_cooldowns.read, 'scout': extras_scout.read, 'tough': extras_tough.read,
-           'summary': extras_vault.summary, 'missables': extras_missables.read, 'standouts': extras_standouts.read, 'bodyparts': bodyparts.read}
-WRITERS = {'cooldowns': extras_cooldowns.apply, 'clock': extras_clock.apply, 'tough': extras_tough.apply, 'spec': extras_spec.apply, 'missables': extras_missables.apply, 'standouts': extras_standouts.apply, 'bodyparts': bodyparts.apply}
+           'summary': extras_vault.summary, 'missables': extras_missables.read, 'standouts': extras_standouts.read, 'bodyparts': bodyparts.read,
+           'radio': extras_radio.read}
+WRITERS = {'cooldowns': extras_cooldowns.apply, 'clock': extras_clock.apply, 'tough': extras_tough.apply, 'spec': extras_spec.apply, 'missables': extras_missables.apply, 'standouts': extras_standouts.apply, 'bodyparts': bodyparts.apply, 'radio': extras_radio.apply}
 
 
 class LayerError(Exception):

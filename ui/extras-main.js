@@ -51,7 +51,7 @@
   const gsCount = g => g ? ['lucia', 'jason'].reduce((n, w) => n + ((g[w] || []).length), 0) : 0;
   const soCount = so => so ? ['hideout', 'justParked', 'owned'].reduce((n, k) => n + ((so[k] || []).length), 0) : 0;
   const bpCount = d => globalThis.SGBodyParts?.own(d) || 0;   // the parts picked in Face and body (extras-bodyparts.js)
-  const rlKeys = d => ['cooldowns', 'clock', 'tough', 'spec', 'missables', 'standouts', 'bodyparts'].filter(k => d.extras && d.extras[k] && (k !== 'standouts' || soCount(d.extras[k])) && (k !== 'bodyparts' || bpCount(d)));
+  const rlKeys = d => ['cooldowns', 'clock', 'tough', 'spec', 'missables', 'standouts', 'bodyparts', 'radio'].filter(k => d.extras && d.extras[k] && (k !== 'standouts' || soCount(d.extras[k])) && (k !== 'bodyparts' || bpCount(d)));
   const count = d => gsCount(d.extrasGameSlots) + rlKeys(d).filter(k => k !== 'bodyparts').length + bpCount(d);
   const list = d => ({...(gsCount(d.extrasGameSlots) ? {extrasGameSlots: {...JSON.parse(JSON.stringify(d.extrasGameSlots)), experimental: true}} : {}),
     ...(rlKeys(d).length ? {extras: JSON.parse(JSON.stringify(Object.fromEntries(rlKeys(d).map(k => [k, d.extras[k]]))))} : {})});

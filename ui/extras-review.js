@@ -67,6 +67,7 @@
     missables: ['Missable clothes (Extras)', 'check', x => [x.yardSales ? 'yard sales reopened' : '', (x.prizes || []).length ? `${x.prizes.length} prize${x.prizes.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || 'on'],
     clock: ['Clock test (Extras)', 'spare', () => 'on'],
     tough: ['Tough lab (Extras)', 'spare', x => Object.keys(x).filter(k => k !== 'experimental').join(', ') || 'on'],
+    radio: ['Car radio stations (Extras)', 'spare', x => { const c = Object.values(x.cars || {}); return `${c.length} car${c.length === 1 ? '' : 's'}: ${[...new Set(c)].map(st => globalThis.SGCarFun?.stationName(st) || st).join(', ')}`; }],
     spec: ['Car spec test (Extras)', 'spare', x => `${Object.keys(x.cars || {}).length} car${Object.keys(x.cars || {}).length === 1 ? '' : 's'}`],
   };
   function extrasItems(d) {
