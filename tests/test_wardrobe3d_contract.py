@@ -47,9 +47,10 @@ class Files(unittest.TestCase):
         for f in sorted(WD.glob('*.js')):
             src = f.read_text('utf-8')
             with self.subTest(f.name):
-                self.assertTrue(src.startswith('// Save Garage - Copyright (C) 2026 NotHGM'), 'licence line')
+                self.assertTrue(src.startswith(('// Save Garage - Copyright (C) 2026 NotHGM', '// Vice Versa - GNU GPL v3')), 'licence line')      # (EXTRAS: ours)
                 self.assertNotRegex(src, r'(?m)^\s*import\s', 'no static imports: modules reach each other through ctx')
-                self.assertNotRegex(src, r'\bnew\s+(Shared)?Worker\b|serviceWorker|WebAssembly|\beval\s*\(|new\s+Function\b')
+                self.assertNotRegex(src, r'serviceWorker|WebAssembly|\beval\s*\(|new\s+Function\b')
+                if f.name != 'off-page.js': self.assertNotRegex(src, r'\bnew\s+(Shared)?Worker\b')      # (EXTRAS: the one place that starts them)
                 self.assertNotIn(EM, src)
                 for cls in re.findall(r'class="([^"$]*)"', src):
                     for c in cls.split():

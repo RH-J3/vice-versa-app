@@ -431,7 +431,13 @@ function rootGap(pos, idx, starts) {
 // a line object's strands as one instanced ribbon mesh (async: long hair is built in slices, yieldFn between them).
 // tier: 'web' | 'hd' | 'hdp' (the default widths); answers the mesh, or null for an empty line
 // fileSegs: the segments of the whole file (buildAll), so the budget is the file's, not one strand object's
-export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', phone = false, fileSegs = 0, occ = null, lamps = null, style = null, person = false, bare = false, yieldFn = async () => {}, chunk = 40000} = {}) {
+export async function buildHair(THREE, o, opts = {}) {
+  const s = await strandsOf(THREE, o, opts);
+  return s && ribbonsOf(THREE, s, opts);
+}
+// EXTRAS: the first half of it, all the counting: the numbers that go to the graphics card and what the material has to know. Plain
+// arrays, nothing of the page, so that it can be done beside it (viewer-groom.js)
+export async function strandsOf(THREE, o, {tier = 'web', occ = null, lamps = null, style = null, yieldFn = async () => {}, chunk = 40000} = {}) {
   const g = o.geometry, pos = g?.getAttribute('position'), col = g?.getAttribute('color');
   if (!pos || pos.count < 2) return null;
   const idx = lineIndex(o);
@@ -513,6 +519,28 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
     }
     if (s1 < segs) await yieldFn();
   }
+  // (baby: the short hairs along the hairline of a longer style, which are thinly sown and lie on the skin)
+  const each = long / ns, baby = slot === 'hair' && !!lamps && each > 0.012 && each < 0.05 && style?.long > 2 * each, gap = baby ? rootGap(pos, idx, starts) : 0;
+  // where the strands leave the skin, their mean colour and brightness
+  const every = Math.max(1, Math.ceil(ns / 30000)), roots = new Float32Array(Math.ceil(ns / every) * 3), mean = [0, 0, 0];
+  for (let i = 0, n = 0; i < ns; i += every, n += 3) {
+    const a = idx[starts[i] * 2];
+    roots[n] = pos.getX(a); roots[n + 1] = pos.getY(a); roots[n + 2] = pos.getZ(a);
+    if (col) { mean[0] += col.getX(a); mean[1] += col.getY(a); mean[2] += col.getZ(a); }
+  }
+  let over = null;
+  if (slot === 'hair' && long / Math.max(1, ns) > 0.02) {
+    const step = Math.max(1, Math.ceil(ns / 2500)), points = [];
+    for (let i = 0; i < ns; i += step) for (let s = starts[i]; s < segs && (s === starts[i] || idx[s * 2] === idx[s * 2 - 1]); s++) { const b = idx[s * 2 + 1]; points.push(pos.getX(b), pos.getY(b), pos.getZ(b)); }
+    over = {points: new Float32Array(points), step};
+  }
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  return {P, C, W, R, O, cum, segs, ns, wSum, long, turns, slot, stray, baby, gap, roots, over, mean: col ? mean.map(x => x / (roots.length / 3)) : [0.03, 0.02, 0.015], told: !!col, sphere: g.boundingSphere,
+    name: o.name, at: {position: o.position, quaternion: o.quaternion, scale: o.scale}, U, line: g};
+}
+// and the second: the mesh that is drawn
+export function ribbonsOf(THREE, s, {shared, msaa = true, tier = 'web', phone = false, fileSegs = 0, lamps = null, style = null, person = false, bare = false} = {}) {
+  const {P, C, W, R, O, cum, segs, ns, wSum, long, turns, slot, stray, baby, gap, roots, U} = s;
   const geo = new THREE.InstancedBufferGeometry();
   // a segment is drawn in M pieces at most, as many as its bend shows from close by (piecesAt; seg: the mean length)
   const seg = long / segs, bend = Math.sqrt(turns / Math.max(1, segs - ns)), M = Math.max(1, Math.min(phone ? 2 : 5, piecesAt(seg, bend, 4000))), at = [], tri = [];
@@ -530,8 +558,7 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   const whole = from0(0);
   for (const a in whole) geo.setAttribute(a, whole[a]);
   geo.instanceCount = segs * K;
-  if (!g.boundingSphere) g.computeBoundingSphere();
-  geo.boundingSphere = g.boundingSphere.clone();
+  geo.boundingSphere = s.sphere.clone();
   geo.boundingSphere.radius += 0.01;
   geo.userData.sgHairSegments = segs;
   // the level of detail (hairLod): strands, segments per prefix, the mean width, children per strand, whether it is
@@ -543,9 +570,8 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   if (slot === 'hair' || slot === 'brows') mesh.material.uniforms.sgWild.value = lamps ? Math.min(0.0015, long / ns * 0.0025) : Math.min(0.0045, long / ns * 0.007);
   // (as far as halfway to the next strand, were all of the style's spread over a scalp evenly; less for a curl or a braid, which would lose its shape)
   if (slot === 'hair' && lamps) {
-    // (baby: the short hairs along the hairline of a longer style, which are thinly sown and lie on the skin)
-    const each = long / ns, baby = each > 0.012 && each < 0.05 && style?.long > 2 * each, even = Math.sqrt(0.06 * segs / (ns * Math.max(segs, fileSegs || 0)));
-    const apart = baby ? Math.max(even, rootGap(pos, idx, starts)) : even, few = Math.max(0, Math.min(1, (apart - 0.0024) / 0.0022)), curl = baby ? 1 : 1 - 0.6 * Math.max(0, Math.min(1, (bend / seg - 20) / 50));      // (apart: from root to root)
+    const each = long / ns, even = Math.sqrt(0.06 * segs / (ns * Math.max(segs, fileSegs || 0)));
+    const apart = baby ? Math.max(even, gap) : even, few = Math.max(0, Math.min(1, (apart - 0.0024) / 0.0022)), curl = baby ? 1 : 1 - 0.6 * Math.max(0, Math.min(1, (bend / seg - 20) / 50));      // (apart: from root to root)
     const u = mesh.material.uniforms;
     let shade = 1;
     u.sgKin.value = Math.max(0.0006, Math.min(0.0017 + 0.0008 * few, 0.5 * apart) * curl);
@@ -568,30 +594,18 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   if (slot === 'brows' && !on && lamps && person) { mesh.material.uniforms.sgWidth.value *= 0.65; mesh.material.uniforms.sgKin.value = 0.0008; }      // (a person's: a third of the hairs a brow has)
   if (slot === 'lashes') { mesh.material.uniforms.sgTone.value = 0.3; mesh.material.uniforms.sgLift.value = 0.0012; }
   // where the strands leave the skin (viewer.js shades the scalp there), their mean colour and brightness
-  const every = Math.max(1, Math.ceil(ns / 30000)), roots = new Float32Array(Math.ceil(ns / every) * 3), mean = [0, 0, 0];
-  for (let i = 0, n = 0; i < ns; i += every, n += 3) {
-    const a = idx[starts[i] * 2];
-    roots[n] = pos.getX(a); roots[n + 1] = pos.getY(a); roots[n + 2] = pos.getZ(a);
-    if (col) { mean[0] += col.getX(a); mean[1] += col.getY(a); mean[2] += col.getZ(a); }
-  }
-  const nr = roots.length / 3;
   geo.userData.sgRoots = roots;
   // EXTRAS: and where longer hair lies: the points of up to 2,500 strands past their roots (viewer-look.js covered)
-  if (slot === 'hair' && long / Math.max(1, ns) > 0.02) {
-    const step = Math.max(1, Math.ceil(ns / 2500)), over = [];
-    for (let i = 0; i < ns; i += step) for (let s = starts[i]; s < segs && (s === starts[i] || idx[s * 2] === idx[s * 2 - 1]); s++) { const b = idx[s * 2 + 1]; over.push(pos.getX(b), pos.getY(b), pos.getZ(b)); }
-    geo.userData.sgOver = new Float32Array(over);
-    geo.userData.sgOver.step = step;
-  }
-  geo.userData.sgMean = col ? mean.map(x => x / nr) : [0.03, 0.02, 0.015];
+  if (s.over) { geo.userData.sgOver = s.over.points; geo.userData.sgOver.step = s.over.step; }
+  geo.userData.sgMean = s.mean;
   geo.userData.sgLong = long / Math.max(1, ns);                               // EXTRAS: how long a hair of it is
-  geo.userData.sgTold = !!col && Math.min(...geo.userData.sgMean) < 0.9;     // EXTRAS: whether the file says what colour they are (some are stored white)
-  mesh.name = o.name;
-  mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);
+  geo.userData.sgTold = s.told && Math.min(...geo.userData.sgMean) < 0.9;     // EXTRAS: whether the file says what colour they are (some are stored white)
+  mesh.name = s.name;
+  mesh.position.copy(s.at.position); mesh.quaternion.copy(s.at.quaternion); mesh.scale.copy(s.at.scale);
   mesh.castShadow = false; mesh.receiveShadow = false;
   mesh.userData = {...U, sgHair: slot, sgSegments: segs, ...(stray ? {sgStray: true} : {})};
   // a click on hair is tested against the strands' own lines (kept with the ribbons, never drawn)
-  geo.userData.sgLine = g;
+  geo.userData.sgLine = s.line;
   mesh.raycast = hairRaycast(THREE);
   mesh.onBeforeRender = hairLod(THREE);
   return mesh;
@@ -691,22 +705,32 @@ function stub(o) {
 
 // every strand line under root replaced by its ribbon mesh (slices between strands); answers the segments drawn
 export async function buildAll(THREE, root, opts = {}) {
-  const lines = [];
-  root.traverse(o => { if (o.isLineSegments || o.isLine) lines.push(o); });
-  let segs = 0;
+  const lines = linesOf(root);
+  return drawAll(THREE, lines, await countAll(THREE, root, lines, opts), opts);
+}
+export const linesOf = root => { const l = []; root.traverse(o => { if (o.isLineSegments || o.isLine) l.push(o); }); return l; };
+// EXTRAS: the two halves of it (strandsOf, ribbonsOf): all: for each line what is to be drawn, or null
+export async function countAll(THREE, root, lines, opts = {}) {
   if (opts.fit) await opts.fit(root, lines.filter(o => slotOf(o) === 'hair'));                    // EXTRAS (viewer-fit.js)
   if (opts.lash) for (const o of lines) if (slotOf(o) === 'lashes') opts.lash(o, lineIndex(o));     // EXTRAS (viewer-brow.js)
   const fileSegs = countSegments(root);
   const occ = await shellOcclusion(THREE, lines.filter(o => slotOf(o) === 'hair'), opts.yieldFn);
-  const style = opts.lamps && styleOf(lines.filter(o => slotOf(o) === 'hair'));                   // EXTRAS
+  const style = opts.lamps && styleOf(lines.filter(o => slotOf(o) === 'hair')), all = [];         // EXTRAS
   for (const o of lines) {
-    const m = await buildHair(THREE, o, {...opts, fileSegs, style, occ: occ.get(o) || null});
+    all.push(await strandsOf(THREE, o, {...opts, style, occ: occ.get(o) || null}));
     if (opts.yieldFn) await opts.yieldFn();
-    if (!o.parent) continue;
+  }
+  return {all, fileSegs, style};
+}
+export function drawAll(THREE, lines, {all, fileSegs, style}, opts = {}) {
+  let segs = 0;
+  lines.forEach((o, i) => {
+    const m = all[i] && ribbonsOf(THREE, all[i], {...opts, fileSegs, style});
+    if (!o.parent) return;
     if (m) { o.parent.add(m); segs += m.userData.sgSegments; }
     o.parent.remove(o);
     o.material?.dispose?.();
-  }
+  });
   return segs;
 }
 

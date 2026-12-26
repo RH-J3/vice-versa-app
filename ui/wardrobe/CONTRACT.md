@@ -823,6 +823,9 @@ breaks a caller.
   stand on the body, eyes and mouth of someone alike (`ui/wardrobe/npc-more.json`, a row's 6th part), with their own skin and head shape
   put on at run time. Viewer `stats().asked`: the look asked for (`model`: the one drawn, '' for the player's own). For a look
   that can't be shown (a mix, someone who isn't on the list) the footer says so (`data-wdx-stay`).
+- Contract 1, Extras (additions only): off-page.js, off-page-worker.js and viewer-groom.js (private parts of viewer.js): hair is counted,
+  clothes are fitted to a body and the seams of a face are found in workers beside the page; without workers the page does the same itself.
+  Whoever stands on the stage stays until the next one is ready. Viewer `peek(who, id)`: reads somebody in ahead.
 
 ## 16. Switch-over plan (later; not done in the preview)
 

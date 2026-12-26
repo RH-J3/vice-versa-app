@@ -21,7 +21,7 @@ WD = UI / 'wardrobe'
 NODE = shutil.which('node')
 MINE = ['viewer.js', 'avatar-stream.js', 'viewer-hair.js', 'viewer-look.js', 'viewer-camera.js']
 # Vice Versa's own parts of the viewer
-OURS = ['viewer-live.js', 'viewer-lamps.js', 'viewer-film.js', 'viewer-cloth.js', 'viewer-coat.js', 'viewer-fit.js', 'viewer-brow.js', 'viewer-muscle.js', 'viewer-style.js', 'viewer-recut.js', 'viewer-face.js']
+OURS = ['viewer-live.js', 'viewer-lamps.js', 'viewer-film.js', 'viewer-cloth.js', 'viewer-coat.js', 'viewer-fit.js', 'viewer-brow.js', 'viewer-muscle.js', 'viewer-style.js', 'viewer-recut.js', 'viewer-face.js', 'viewer-groom.js', 'off-page.js']
 EM = '—'
 
 
@@ -87,7 +87,7 @@ class Files(unittest.TestCase):
         for name in MINE[1:] + OURS:
             self.assertIn(f"import(`./{name}${{v}}`)", js)
         for f in WD.glob('*.js'):
-            if f.name in MINE + OURS:
+            if f.name in MINE + OURS or f.name == 'off-page-worker.js':       # (EXTRAS: the same parts, beside the page)
                 continue
             src = f.read_text('utf-8')
             for name in MINE[1:]:

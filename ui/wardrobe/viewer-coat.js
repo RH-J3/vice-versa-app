@@ -247,7 +247,7 @@ const EYE_COLOUR = `
 // them.) Its second number is how shut in a point of the face is (shut). The trunk is drawn a
 // little behind its clothes and the face is not (sginset): towards the neck that step is taken away, or it throws a shade
 // of its own. Answers how many points were marked
-export async function markSeams(THREE, root, isSkin, {far = 0.032, yieldFn = async () => {}} = {}) {
+export async function markSeams(THREE, root, isSkin, {far = 0.032, yieldFn = async () => {}, away = null} = {}) {
   const parts = [], v = new THREE.Vector3();
   root.traverse(o => { const m = [].concat(o.material)[0]; if (o.isMesh && o.geometry?.index && isSkin(m) && !m.aoMap) parts.push({o}); });
   if (parts.length < 2) return 0;
@@ -273,7 +273,7 @@ export async function markSeams(THREE, root, isSkin, {far = 0.032, yieldFn = asy
   let marked = 0;
   for (const {o, P, inset, own} of parts) {
     await yieldFn();
-    const n = P.length / 3, out = new Uint8Array(n * 2), face = !!inset && inset.reduce((s, x) => s + (x ? 0 : 1), 0) > n * 0.6, close = face ? await shut(THREE, o, P, own, yieldFn) : null;
+    const n = P.length / 3, out = new Uint8Array(n * 2), face = !!inset && inset.reduce((s, x) => s + (x ? 0 : 1), 0) > n * 0.6, close = face ? await shutIn(THREE, o, P, own, away, yieldFn) : null;
     for (let i = 0; i < n; i++) {
       if (close) out[i * 2 + 1] = Math.round(255 * close[own[i]]);
       let d = far, bare = far;
@@ -296,16 +296,24 @@ export async function markSeams(THREE, root, isSkin, {far = 0.032, yieldFn = asy
 // how shut in each point of a mesh is by the mesh itself, 0 to 1: it is looked at from many sides, each time through a
 // small picture of how near everything is, and what few of them can see lies between lips or deep in a nostril.
 // P: its points; own: which of them are one and the same
-async function shut(THREE, o, P, own, yieldFn, {sides = 36, dot = 0.001, slack = 0.0014} = {}) {
-  const n = P.length / 3, N = new Float32Array(n * 3), a = o.geometry.getAttribute('normal'), v = new THREE.Vector3(), out = new Float32Array(n), I = o.geometry.index.array, lo = [9, 9, 9], hi = [-9, -9, -9];
-  if (!a) return out;
-  for (let i = 0; i < n; i++) {
-    v.fromBufferAttribute(a, i); if (o.bindMatrix) v.transformDirection(o.bindMatrix); v.toArray(N, i * 3);
-    for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[i * 3 + k]); hi[k] = Math.max(hi[k], P[i * 3 + k]); }
-  }
+// away: off-page.js, which does it beside the page
+async function shutIn(THREE, o, P, own, away, yieldFn) {
+  const n = P.length / 3, a = o.geometry.getAttribute('normal'), v = new THREE.Vector3(), N = new Float32Array(n * 3);
+  if (!a) return new Float32Array(n);
+  for (let i = 0; i < n; i++) { v.fromBufferAttribute(a, i); if (o.bindMatrix) v.transformDirection(o.bindMatrix); v.toArray(N, i * 3); }
+  const data = {P, N, own, I: o.geometry.index.array};
+  if (away?.on) try { return await away.run('shut', data); } catch { /* on the page, then */ }
+  const f = shutting(data);
+  let x; while (!(x = f.next()).done) await yieldFn();
+  return x.value;
+}
+export function shut(data) { const f = shutting(data); let x; do x = f.next(); while (!x.done); return x.value; }
+function* shutting({P, N, own, I}, {sides = 36, dot = 0.001, slack = 0.0014} = {}) {
+  const n = P.length / 3, out = new Float32Array(n), lo = [9, 9, 9], hi = [-9, -9, -9];
+  for (let i = 0; i < P.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k], P[i]); hi[k] = Math.max(hi[k], P[i]); }
   const m = lo.map((x, k) => (x + hi[k]) / 2), R = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2, W = Math.ceil(2 * R / dot) + 2, near = new Float32Array(W * W), X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), got = new Float32Array(n), all = new Float32Array(n);
   for (let s = 0; s < sides; s++) {
-    if (s % 6 === 5) await yieldFn();
+    if (s % 6 === 5) yield;
     const dy = 1 - 2 * (s + 0.5) / sides, q = Math.sqrt(1 - dy * dy), g = s * 2.399963, dx = Math.cos(g) * q, dz = Math.sin(g) * q, l = Math.hypot(dx, dz) || 1, rx = dz / l, rz = -dx / l, ux = dy * rz, uy = dz * rx - dx * rz, uz = -dy * rx;
     for (let i = 0; i < n; i++) { const x = P[i * 3] - m[0], y = P[i * 3 + 1] - m[1], z = P[i * 3 + 2] - m[2]; X[i] = (x * rx + z * rz + R) / dot + 1; Y[i] = (x * ux + y * uy + z * uz + R) / dot + 1; Z[i] = x * dx + y * dy + z * dz; }
     near.fill(-9);

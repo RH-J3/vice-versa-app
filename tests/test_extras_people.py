@@ -493,9 +493,10 @@ class Files(unittest.TestCase):
         for name in OURS:
             src = (WD / name).read_text('utf-8')
             with self.subTest(name):
-                self.assertTrue(src.startswith('// Save Garage - Copyright (C) 2026 NotHGM'))
+                self.assertTrue(src.startswith(('// Save Garage - Copyright (C) 2026 NotHGM', '// Vice Versa - GNU GPL v3')))
                 self.assertNotRegex(src, r'(?m)^\s*import\s', 'only import() inside functions')
-                self.assertNotRegex(src, r'\bnew\s+(Shared)?Worker\b|serviceWorker|WebAssembly|\beval\s*\(|new\s+Function\b')
+                self.assertNotRegex(src, r'serviceWorker|WebAssembly|\beval\s*\(|new\s+Function\b')
+                if name != 'off-page.js': self.assertNotRegex(src, r'\bnew\s+(Shared)?Worker\b')      # (the one place that starts them: our own file, off-page-worker.js)
                 self.assertNotIn('\u2014', src)
 
 

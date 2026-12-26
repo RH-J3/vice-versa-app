@@ -462,6 +462,33 @@ export function onSkin(THREE, root, points, {near = 0.006, most = 1500} = {}) {
   }
   return all ? on / all : 0;
 }
+// three whole numbers (up to 65,535 either way) as one, for a Map to be asked for
+export const cellOf = (x, y, z) => ((x + 65536) * 131072 + (y + 65536)) * 131072 + (z + 65536);
+// the corners of a mesh of skin as covered() needs them, worked out once per file: where they are, which are one, and what joins them
+const skins = new WeakMap();
+function skinOnce(THREE, o) {
+  // corners in one place are one: the picture's seams cut the mesh there
+  const g = o.geometry, p = g.getAttribute('position'), idx = g.index.array, n = p.count, now = `${p.version}|${o.bindMatrix.elements.join()}`;
+  let k = skins.get(g);
+  if (k?.now === now) return k;
+  const v = new THREE.Vector3(), P = new Float32Array(n * 3), one = new Uint32Array(n), at = new Map();
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix).toArray(P, i * 3);
+    const w = cellOf(Math.round(v.x * 2e4), Math.round(v.y * 2e4), Math.round(v.z * 2e4)), first = at.get(w);
+    if (first === undefined) at.set(w, i);
+    one[i] = first ?? i;
+  }
+  const edges = [], up = Array.from({length: n}, () => []);
+  for (let t = 0; t + 2 < idx.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+    const x = one[idx[t + a]], y = one[idx[t + b]];
+    if (x === y) continue;
+    edges.push(x, y); up[x].push(y); up[y].push(x);
+  }
+  const long = new Float32Array(edges.length / 2);
+  for (let e = 0; e < long.length; e++) { const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3; long[e] = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]); }
+  skins.set(g, k = {now, P, one, edges, up, long});
+  return k;
+}
 // EXTRAS: a cropped cut covers the top of a head whole. Its file has few strands there, or none in some places (the game paints
 // them on the skin): from a little inside the hairline on, all of it is hair. part: what scalpShade found for each corner of a
 // mesh, 0 to 1, raised in place, on the skin that faces up; by: how much.
@@ -470,20 +497,7 @@ export function onSkin(THREE, root, points, {near = 0.006, most = 1500} = {}) {
 export function covered(THREE, o, part, by, fore = null, over = null, line = null, whole = false) {
   const g = o.geometry, p = g.getAttribute('position'), nor = g.getAttribute('normal'), idx = g.index?.array, n = p.count;
   if (!idx || !nor || !part.some(x => x > 0.3)) return;
-  // corners in one place are one: the picture's seams cut the mesh there
-  const v = new THREE.Vector3(), P = new Float32Array(n * 3), one = new Uint32Array(n), at = new Map();
-  for (let i = 0; i < n; i++) {
-    v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix).toArray(P, i * 3);
-    const k = `${Math.round(v.x * 2e4)},${Math.round(v.y * 2e4)},${Math.round(v.z * 2e4)}`;
-    if (!at.has(k)) at.set(k, i);
-    one[i] = at.get(k);
-  }
-  const edges = [], up = Array.from({length: n}, () => []);
-  for (let t = 0; t + 2 < idx.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
-    const x = one[idx[t + a]], y = one[idx[t + b]];
-    if (x === y) continue;
-    edges.push(x, y); up[x].push(y); up[y].push(x);
-  }
+  const v = new THREE.Vector3(), {P, one, edges, up, long} = skinOnce(THREE, o);
   // the bare skin: the largest piece of it is the face and the neck, any other is a hole in the cut
   const seen = new Uint8Array(n);
   const largest = free => {
@@ -498,8 +512,6 @@ export function covered(THREE, o, part, by, fore = null, over = null, line = nul
     return most;
   };
   const bare = largest(i => part[i] < 0.3);
-  const long = new Float32Array(edges.length / 2);
-  for (let e = 0; e < long.length; e++) { const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3; long[e] = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]); }
   const farFrom = (is, turns) => {                             // how far each corner is from these, over the skin (metres)
     const far = new Float32Array(n).fill(1);
     for (const i of is) far[i] = 0;

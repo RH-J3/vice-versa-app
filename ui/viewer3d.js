@@ -1459,7 +1459,7 @@ export class Viewer {
       // until then, so it doesn't ask for another frame as well
       try { more = !!this.onTick?.(now); } catch (e) { console.error('3D view:', e); }
       this.drawRaf = 0;
-      if (this.dirty) { this.dirty = false; this.draw(); }
+      if (this.dirty && !this.held) { this.dirty = false; this.draw(); }           // (held: the last picture stays while the next one is put together, viewer.js)
       if (more) this.wake();
     });
   }

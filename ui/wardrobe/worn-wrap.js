@@ -541,16 +541,37 @@ export function armsOut(arm, side, at, want) {
   return bent <= straight * 1.6 ? [bent, bent * ARMS.back] : [straight, 0];
 }
 
+// which skin a piece (r, points() below) lies on, a slice at a time. body: {cells: the skin, patches: made once}
+function* fitting(body, r) {
+  const f = seek(body.cells, r.q, {l: r.l}), n = r.q.length / 3;
+  for (let i = 0; i < n; i += 3000) { f.on(i, Math.min(n, i + 3000)); yield; }
+  const x = f.near;
+  if (!body.patches?.round) body.patches = patches(body.cells);
+  x.about = body.patches.round(x.foot, x.out, r.l); x.foot = null; yield;
+  x.web = patches(r); x.web.about = x.web.round(r.q, r.n, r.l); yield;
+  if (r.index && r.n && body.cells.n) x.under = yield* covers(body.cells, r);
+  return x;
+}
+// the same at one go beside the page (off-page.js), as plain arrays. first: the body's patches come along
+const said = ({round, ...rest}) => rest;
+export function fitOn(body, {first, ...r}) {
+  const f = fitting(body, r);
+  let x; do x = f.next(); while (!x.done);
+  const out = {...x.value, web: said(x.value.web)};
+  if (first) out.patches = said(body.patches);
+  return out;
+}
+
 const SKIN = 40000;                                                          // so many points of the skin are enough
 // which limb a bone belongs to: 0 an arm, 1 and 2 the legs, -1 the rest; and whether it is below the elbow
 const JOINT = /^SKEL_(L|R)_(UpperArm|Forearm|Thigh)$/;
 export function limbs(bones) {
   return bones.map(b => { let low = 0; for (let x = b; x; x = x.parent) { const m = JOINT.exec(x.name || ''); if (!m) continue; if (m[2] === 'Forearm') { low = 1; continue; } return {limb: m[2] === 'Thigh' ? (m[1] === 'L' ? 1 : 2) : 0, low, left: m[1] === 'L'}; } return {limb: -1, low: 0, left: false}; });
 }
-export function createWrap(THREE, view) {
+export function createWrap(THREE, view, away = null) {
   const read = new WeakMap(), fits = new WeakMap(), done = new WeakMap(), kept = new Map(), v = new THREE.Vector3(), m = new THREE.Matrix4();
   let body = null, ways = {word: null, skin: null};
-  const me = {view, ms: 0, lay, prepare, room, way, clear};
+  const me = {view, ms: 0, lay, prepare, ahead, room, way, clear};
   const flat = g => g.userData?.sgFlat || g.getAttribute('position'), facing = g => g.userData?.sgFace || g.getAttribute('normal'), skinned = o => !!(o.isSkinnedMesh && o.skeleton && o.geometry?.getAttribute('skinIndex') && o.geometry.getAttribute('position'));
   const meshes = root => { const out = [], seen = new Set(); root.traverse(o => { if (skinned(o) && !seen.has(flat(o.geometry))) { seen.add(flat(o.geometry)); out.push(o); } }); return out; };
   const bare = () => { const worn = new Set([...view.slots.values()].map(s => s.root)), out = [], walk = o => { if (worn.has(o)) return; if (skinned(o)) out.push(o); for (const c of o.children) walk(c); }; walk(view.base.root); return out; };
@@ -592,10 +613,46 @@ export function createWrap(THREE, view) {
     const base = view.base;
     if (!base) return null;
     if (body?.base === base) return body.cells ? body : null;
-    const list = bare(), r = list.length ? points(list, Math.max(1, Math.round(list.reduce((n, o) => n + flat(o.geometry).count, 0) / SKIN))) : null;
-    body = {base, r, rig: r && rigOf(list), cells: r?.q.length ? {...cells(r.q), n: r.n, l: r.l, index: r.index, one: r.twin?.at} : null, patches: null};
+    const list = bare();
+    // (somebody whose clothes were looked at before they came: ahead())
+    if (coming && coming.r && list.length === coming.r.of.length && list.every((o, i) => flat(o.geometry) === coming.r.of[i])) {
+      body = coming; coming = null; body.base = base; body.rig = rigOf(list);
+      ways = {word: null, skin: null};
+      return body;
+    }
+    body = bodyOf(list, base);
     ways = {word: null, skin: null};
     return body.cells ? body : null;
+  }
+  function bodyOf(list, base) {
+    const r = list.length ? points(list, Math.max(1, Math.round(list.reduce((n, o) => n + flat(o.geometry).count, 0) / SKIN))) : null;
+    return {base, r, rig: r && rigOf(list), cells: r?.q.length ? {...cells(r.q), n: r.n, l: r.l, index: r.index, one: r.twin?.at} : null, patches: null};
+  }
+  // somebody is on the way (root: their body, not on the stage yet) and these pieces with them: all of it is looked at before they come
+  let coming = null;
+  async function ahead(root, pieces, yieldFn = async () => {}) {
+    const list = []; root.traverse(o => { if (skinned(o)) list.push(o); });
+    if (!list.length) return;
+    const mine = coming = bodyOf(list, null);
+    if (mine.cells) await Promise.all(pieces.map(x => settle(mine, meshes(x), yieldFn)));
+  }
+  // one piece (its meshes) on that body: beside the page where that can be, else a slice at a time
+  async function settle(mine, list, yieldFn) {
+    if (!list.length) return;
+    const r = points(list), now = () => body === mine || coming === mine;
+    if (fits.get(r)?.body === mine) return;
+    if (away?.on) try {
+      const {q, n, l, index} = r, first = !mine.asked;
+      mine.asked = true;
+      const x = await away.run('wrap', {body: {key: away.keyOf(mine), data: () => ({cells: mine.cells})}, piece: {q, n, l, index, first}}, ['body']);
+      if (x.patches) { mine.patches ||= x.patches; delete x.patches; }
+      x.body = mine;
+      if (now()) fits.set(r, x);
+      return;
+    } catch { /* on the page, then */ }
+    await yieldFn();
+    if (!mine.patches?.round) { mine.patches = patches(mine.cells); await yieldFn(); }                     // (all of it once for a body)
+    for (const f = fit(r, mine); now() && !f.next().done;) await yieldFn();
   }
   // the bones of these meshes, one after the other, and where they stand
   const rigOf = list => ({bones: list.flatMap(o => o.skeleton.bones), inv: list.flatMap(o => o.skeleton.boneInverses.map(x => x.clone()))});
@@ -609,25 +666,16 @@ export function createWrap(THREE, view) {
   }
   function clear() { for (const g of [...kept.keys()]) putBack(g); }
   // which skin a piece lies on, a slice at a time
-  function* fit(r) {
-    const f = seek(body.cells, r.q, {l: r.l}), n = r.q.length / 3, mine = body;
-    for (let i = 0; i < n; i += 3000) { f.on(i, Math.min(n, i + 3000)); yield; }
-    const x = f.near;
-    x.about = (mine.patches ||= patches(mine.cells)).round(x.foot, x.out, r.l); x.foot = null; yield;
-    x.web = patches(r); x.web.about = x.web.round(r.q, r.n, r.l); x.body = mine; yield;
-    if (r.index && r.n && mine.cells.n) x.under = yield* covers(mine.cells, r);
+  function* fit(r, mine = body) {
+    const x = yield* fitting(mine, r);
+    x.body = mine;
     fits.set(r, x);
     return x;
   }
   function near(r) { const had = fits.get(r); if (had?.body === body) return had; const f = fit(r); let x; do x = f.next(); while (!x.done); return x.value; }
   async function prepare(root, yieldFn = async () => {}) {
-    const s = skin(), list = s && meshes(root);
-    if (!list?.length) return;
-    const r = points(list);
-    if (fits.get(r)?.body === s) return;
-    await yieldFn();
-    if (!s.patches) { s.patches = patches(s.cells); await yieldFn(); }                     // (all of it once for a body)
-    for (const f = fit(r); body === s && !f.next().done;) await yieldFn();
+    const s = skin();
+    if (s) await settle(s, meshes(root), yieldFn);
   }
   // the bones as the files have them, without a pose (A) and with this one (B): each of the rigs' matrices
   function both(pose, rigs) {
